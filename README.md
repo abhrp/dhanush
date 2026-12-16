@@ -77,6 +77,19 @@ Nothing counters the Narayanastra; as in the epic, lower your bow until it passe
 
 From level 5 the opponent carries 1–4 attack astras (the strongest open at that level) and every counter open there. Before loosing one he stands and invokes it for its mantra plus a second: an aura swells round him, a ring closes on your heart and the astra's name appears. A hit while he invokes breaks his mantra; so does a hit on you while you invoke. He answers your astras with his counters as often as he cuts down arrows (up to 70% at level 10), and lays down his bow before a Narayanastra. Lore lines follow the epic (Wikipedia's [Astra](https://en.wikipedia.org/wiki/Astra_(weapon)) article summarises the sources); the game powers are interpretations.
 
+## Art pipeline
+
+Rendered art goes from Blender to the screen through scripts in `tools/`:
+
+1. **Render** (`tools/blender/render_sprites.py`): an orthographic side camera renders a `.blend`'s animation as a beauty pass (Cycles, denoised, transparent) and a normal pass (camera-space, Y up), and writes `pack.json` (scale, pivot at the scene origin, `anchor.*` empties, animation).
+2. **Pack** (`npm run pack -- <renders> <out> [--ktx2]`): trims frames, packs them with MaxRects into pages shared by every pass, writes PNG + WebP (and KTX2 with `--ktx2`) and a validated manifest (`src/game/assets/manifest.ts`).
+3. **Load** (`loadAtlas` in the WebGL renderer): KTX2 if present (transcoded on the GPU's format, with mipmaps), else WebP, through the asset loader so the spinner shows progress.
+4. **Check** (`npm run budgets`, in CI): first-load JS, site size, and every atlas (valid, complete, within budget).
+
+`npm run art:test-chariot` runs it all on a procedural test chariot (about 7 s) into `public/atlases/test-chariot/`; open `/?atlas=test-chariot` (add `&pass=normal` for the normal map, `&hitboxes` to check the pivot against the simulation).
+
+Tools: Blender (`$BLENDER` or the macOS app) and, for KTX2, KTX-Software's `ktx` (`$KTX`, `~/.local/ktx/bin`, or the PATH). Work files go to `.art/` (gitignored); source `.blend` files for real art belong in a separate asset repo.
+
 ## Quick start
 
 ```bash
@@ -87,7 +100,7 @@ npm run lint
 npm run build      # static site -> ./out
 ```
 
-Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay.
+Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay, `?hitboxes` outlines what arrows can hit, `?atlas=<name>` shows a packed atlas on both chariots.
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 
@@ -133,6 +146,7 @@ src/
     PerfOverlay.tsx       # ?perf / F3 frame statistics
   game/
     engine/               # framework-agnostic: loop, input, scaling, rng, audio, assets, storage
+    assets/               # atlas manifest, MaxRects packer, validation, frame geometry, size budgets
     data/
       archers.ts          # every archer: army, looks, one-line story; the six heroes
       astras.ts           # astras: lore, powers, unlock levels, mantra difficulty
@@ -158,6 +172,10 @@ src/
         quality.ts        # quality presets and adaptive quality
         webgl/            # PixiJS renderer: canvas-texture bridge, GPU particles/arrows, post-processing
 scripts/bench.mjs         # renderer benchmark (npm run bench)
+tools/
+  pack/                   # sprite packer (npm run pack)
+  budget/                 # size budgets on ./out (npm run budgets)
+  blender/                # render scripts; test chariot (npm run art:test-chariot)
 ```
 
 The simulation (`sim.ts`, `ai.ts`, `ballistics.ts`, `intercept.ts`, `sway.ts`, `collision.ts`) has no rendering or DOM code, so it runs under Vitest. Rendering only reads simulation state; the game talks to audio through a small `SoundSink` interface.

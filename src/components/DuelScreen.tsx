@@ -191,6 +191,16 @@ export default function DuelScreen() {
       game.setRenderer(r);
       webglRef.current = r;
       setWebgl(true);
+      // Pipeline check: ?atlas=test-chariot (&pass=normal) shows a packed atlas on both chariots.
+      const q = new URLSearchParams(window.location.search);
+      const atlasName = q.get("atlas");
+      if (atlasName && /^[a-z0-9-]+$/.test(atlasName)) {
+        const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
+        const pass = q.get("pass") === "normal" ? "normal" : "beauty";
+        loadAtlas(asset(`/atlases/${atlasName}/${atlasName}.json`), loaderRef.current ?? new AssetLoader())
+          .then((atlas) => (disposed ? atlas.destroy() : r.showTestAtlas(atlas, pass)))
+          .catch((e: unknown) => console.warn(`Atlas ${atlasName}:`, e));
+      }
     })();
     return () => {
       disposed = true;

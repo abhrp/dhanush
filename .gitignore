@@ -43,3 +43,5 @@ next-env.d.ts
 docs
 bench.json
 public/transcoders
+.art
+public/atlases/test-*

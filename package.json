@@ -13,7 +13,8 @@
     "pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/pack/pack.ts",
     "predev": "node scripts/copy-transcoders.mjs",
     "prebuild": "node scripts/copy-transcoders.mjs",
-    "budgets": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/budget/check.ts"
+    "budgets": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/budget/check.ts",
+    "art:test-chariot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/test-chariot.ts"
   },
   "dependencies": {
     "next": "16.5.2",

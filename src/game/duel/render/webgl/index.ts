@@ -1,6 +1,7 @@
 import { AdjustmentFilter, AdvancedBloomFilter, OldFilmFilter } from "pixi-filters";
-import { Container, Graphics, Rectangle, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
-import { GROUND_Y, STAGE_H, STAGE_W } from "../../layout";
+import { Container, Graphics, Rectangle, Sprite, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
+import type { Pass } from "@/game/assets/manifest";
+import { FACING, GROUND_Y, STAGE_H, STAGE_W } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
@@ -8,6 +9,7 @@ import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
 import { AdaptiveQuality, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ArrowLayer } from "./arrows";
+import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
 import { ParticleLayer, StainLayer } from "./particles";
 
@@ -147,6 +149,22 @@ export class WebglRenderer implements WorldRenderer {
     return this.drawCallsLast;
   }
 
+  private testAtlas: { atlas: Atlas; pass: Pass; sprites: Record<"player" | "enemy", Sprite> } | null = null;
+
+  /**
+   * Pipeline check (?atlas=name): play an atlas's first animation at both
+   * chariots' origins, over today's art, mirrored for the enemy. With
+   * ?hitboxes the pivot can be checked against the simulation.
+   */
+  showTestAtlas(atlas: Atlas, pass: Pass = "beauty"): void {
+    this.testAtlas?.atlas.destroy();
+    const sprites = { player: new Sprite(), enemy: new Sprite() };
+    const above = this.world.getChildIndex(this.fighters.player.sprite) + 1;
+    this.world.addChildAt(sprites.enemy, above);
+    this.world.addChildAt(sprites.player, above + 1);
+    this.testAtlas = { atlas, pass, sprites };
+  }
+
   /** Current tier and render scale, for the perf overlay. */
   get qualityState(): { setting: Quality; tier: string; scale: number; res: number } {
     return { setting: this.quality.setting, tier: this.quality.tier, scale: this.quality.scale, res: this.res };
@@ -178,6 +196,19 @@ export class WebglRenderer implements WorldRenderer {
     this.stains.update(view.fx.stains);
     this.arrows.update(view);
     this.particles.update(view.fx.particles);
+    if (this.testAtlas) {
+      const { atlas, pass, sprites } = this.testAtlas;
+      const name = Object.keys(atlas.manifest.animations)[0];
+      const anim = atlas.manifest.animations[name];
+      const frame = anim.frames[Math.floor(view.time * anim.fps) % anim.frames.length];
+      for (const side of ["player", "enemy"] as const) {
+        const s = sprites[side];
+        s.texture = atlas.frame(frame, pass);
+        s.anchor.copyFrom(s.texture.defaultAnchor ?? { x: 0, y: 0 });
+        s.position.set(view.sim.fighters[side].x, GROUND_Y);
+        s.scale.set(FACING[side] / atlas.manifest.scale, 1 / atlas.manifest.scale);
+      }
+    }
     this.dim.alpha = view.astraFx.darkness;
     this.dim.visible = this.dim.alpha > 0.01;
 
@@ -224,6 +255,7 @@ export class WebglRenderer implements WorldRenderer {
     this.fighters.enemy.destroy();
     this.fighters.player.destroy();
     this.particles.destroy();
+    this.testAtlas?.atlas.destroy();
     this.stage.destroy({ children: true });
   }
 
