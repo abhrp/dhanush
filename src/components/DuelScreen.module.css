@@ -583,3 +583,77 @@
   font-size: 0.75rem;
   color: var(--muted);
 }
+
+/* Loading */
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  background: rgb(10 4 14 / 0.94);
+}
+
+.ringTrack {
+  fill: none;
+  stroke: rgb(246 236 216 / 0.15);
+  stroke-width: 5;
+}
+
+.ringFill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.15s linear;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pulseDot {
+  display: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.loadingLabel {
+  margin: 0;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+/* Reduced motion: a pulsing dot instead of a turning ring. */
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+  .loading svg.spin {
+    display: none;
+  }
+  .loading svg.spin ~ .pulseDot {
+    display: block;
+  }
+}

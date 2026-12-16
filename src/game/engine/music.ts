@@ -1,5 +1,5 @@
 import type { AudioEngine } from "./audio";
-import { asset } from "./assets";
+import { AssetLoader } from "./loader";
 
 /**
  * Background score: looping tracks that crossfade when the scene changes.
@@ -28,6 +28,7 @@ export class Music<Name extends string> {
   constructor(
     private readonly audio: AudioEngine,
     private readonly tracks: Record<Name, Track>,
+    private readonly loader: AssetLoader = new AssetLoader(),
   ) {}
 
   /** The track that should be playing now (null for silence). */
@@ -55,9 +56,9 @@ export class Music<Name extends string> {
     if (!p) {
       const o = this.audio.musicOutput;
       if (!o) return Promise.resolve(null);
-      p = fetch(asset(this.tracks[name].file))
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))))
-        .then((data) => o.ctx.decodeAudioData(data))
+      p = this.loader
+        .fetch(this.tracks[name].file)
+        .then((data) => o.ctx.decodeAudioData(data.slice(0))) // decoding detaches the buffer; keep the loader's copy
         .catch(() => null); // no music is better than a broken game
       this.buffers.set(name, p);
     }

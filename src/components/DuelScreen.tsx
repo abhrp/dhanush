@@ -13,13 +13,22 @@ import { HITS_TO_WIN } from "@/game/duel/sim";
 import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
 import { Music } from "@/game/engine/music";
+import { AssetLoader, type LoadItem } from "@/game/engine/loader";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
+import { LoadingSpinner } from "./LoadingSpinner";
 import { SettingsPanel } from "./SettingsPanel";
 
 type Status = "choose" | "intro" | "playing" | "paused" | "over";
 
 const LEVELS = 10;
+
+/** Loading shorter than this shows no spinner (no flicker on fast connections). */
+const SPINNER_DELAY_MS = 300;
+/** Once shown, the spinner stays at least this long. */
+const SPINNER_MIN_MS = 400;
+/** After this long without finishing, offer Retry and carrying on. */
+const STALL_MS = 15000;
 
 /** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123 */
 function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number } {
@@ -66,6 +75,10 @@ export default function DuelScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const audioRef = useRef<AudioEngine | null>(null);
   const musicRef = useRef<Music<TrackName> | null>(null);
+  const loaderRef = useRef<AssetLoader | null>(null);
+  /** The pending duel start while its assets load (null when none). */
+  const [loading, setLoading] = useState<{ shown: boolean; progress: number | null; stalled: boolean } | null>(null);
+  const loadTicket = useRef(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -83,7 +96,9 @@ export default function DuelScreen() {
     setStatus(first ? "intro" : "choose");
     const savedBlood = load<BloodLevel>("blood", "full");
     setBlood(savedBlood);
-    const music = new Music(audio, TRACKS);
+    const loader = new AssetLoader();
+    loaderRef.current = loader;
+    const music = new Music(audio, TRACKS, loader);
     music.setEnabled(load("music", true));
     setMusicOn(music.isEnabled);
     musicRef.current = music;
@@ -200,15 +215,11 @@ export default function DuelScreen() {
     });
   }, []);
 
-  const start = useCallback((at?: number) => {
-    // A click or key press is a user gesture: the browser now allows audio.
-    const m = load("muted", false);
-    setMuted(m);
-    audioRef.current?.setMuted(m);
-    audioRef.current?.unlock();
-    audioRef.current?.resume();
+  /** Start the duel at once (its assets are loaded, or the player chose not to wait). */
+  const begin = useCallback((at?: number) => {
+    loadTicket.current++;
+    setLoading(null);
     audioRef.current?.newRound();
-    setAudioReady(true);
     const lvl = at ?? levelRef.current;
     levelRef.current = lvl;
     setLevel(lvl);
@@ -227,6 +238,54 @@ export default function DuelScreen() {
     save("blood", level);
     gameRef.current?.configure({ blood: level });
   }, []);
+
+  /**
+   * Begin pressed: wake audio (this is a user gesture), load what the duel
+   * needs, then start. A spinner appears only if loading takes a while.
+   */
+  const start = useCallback(
+    (at?: number) => {
+      const m = load("muted", false);
+      setMuted(m);
+      audioRef.current?.setMuted(m);
+      audioRef.current?.unlock();
+      audioRef.current?.resume();
+      setAudioReady(true);
+
+      const loader = loaderRef.current;
+      const items: LoadItem[] = load("music", true) ? [{ path: TRACKS.battle.file }] : [];
+      if (!loader || items.length === 0) return begin(at);
+      const ticket = ++loadTicket.current;
+      const live = () => loadTicket.current === ticket;
+      let shownAt = 0;
+      setLoading({ shown: false, progress: null, stalled: false });
+      const showTimer = setTimeout(() => {
+        if (!live()) return;
+        shownAt = performance.now();
+        setLoading((l) => l && { ...l, shown: true });
+      }, SPINNER_DELAY_MS);
+      const stallTimer = setTimeout(() => live() && setLoading((l) => l && { ...l, stalled: true }), STALL_MS);
+      const finish = (go: boolean) => {
+        clearTimeout(showTimer);
+        clearTimeout(stallTimer);
+        if (!live() || !go) return;
+        const wait = shownAt ? Math.max(0, SPINNER_MIN_MS - (performance.now() - shownAt)) : 0;
+        setTimeout(() => live() && begin(at), wait);
+      };
+      loader
+        .loadAll(items, (p) => {
+          if (live()) setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null });
+        })
+        .then(
+          () => finish(true),
+          () => {
+            clearTimeout(showTimer);
+            if (live()) setLoading((l) => l && { ...l, shown: true, stalled: true });
+          },
+        );
+    },
+    [begin],
+  );
 
   const pause = useCallback(() => {
     engineRef.current?.pause();
@@ -362,6 +421,16 @@ export default function DuelScreen() {
         <button className={`${styles.pauseButton} ${styles.gear}`} onClick={() => setSettingsOpen(true)} aria-label="Settings">
           ⚙
         </button>
+      )}
+
+      {loading?.shown && (
+        <LoadingSpinner
+          label="Preparing the field…"
+          progress={loading.progress}
+          stalled={loading.stalled}
+          onRetry={() => start()}
+          onSkip={() => begin()}
+        />
       )}
 
       {settingsOpen && (
