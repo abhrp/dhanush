@@ -221,3 +221,22 @@
   outline: 2px solid var(--fg);
   outline-offset: 3px;
 }
+
+.off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.credits {
+  position: absolute;
+  bottom: 0.6em;
+  left: 0;
+  right: 0;
+  font-size: 0.7em;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.credits a {
+  color: inherit;
+}

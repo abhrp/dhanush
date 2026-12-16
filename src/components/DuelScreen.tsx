@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS } from "@/game/data/archers";
 import { BATTLEFIELD, FIRST_DUEL } from "@/game/data/duels";
+import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { HITS_TO_WIN } from "@/game/duel/sim";
 import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
+import { Music } from "@/game/engine/music";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
 
@@ -33,13 +35,19 @@ export default function DuelScreen() {
   const [score, setScore] = useState({ player: 0, enemy: 0 });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
+  const [musicOn, setMusicOn] = useState(true);
   const audioRef = useRef<AudioEngine | null>(null);
+  const musicRef = useRef<Music<TrackName> | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const audio = new AudioEngine();
     audioRef.current = audio;
+    const music = new Music(audio, TRACKS);
+    music.setEnabled(load("music", true));
+    setMusicOn(music.isEnabled);
+    musicRef.current = music;
     const sound: SoundSink = {
       play(name, pan) {
         const o = audio.output;
@@ -68,8 +76,36 @@ export default function DuelScreen() {
       engineRef.current = null;
       gameRef.current = null;
       audioRef.current = null;
+      musicRef.current = null;
     };
   }, []);
+
+  // Browsers allow audio only after a gesture: the first click or key press
+  // anywhere starts the narration theme behind Sanjaya's telling.
+  const [audioReady, setAudioReady] = useState(false);
+  useEffect(() => {
+    const wake = () => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      audio.setMuted(load("muted", false));
+      audio.unlock();
+      musicRef.current?.preload("battle");
+      setAudioReady(true);
+    };
+    window.addEventListener("pointerdown", wake, { once: true });
+    window.addEventListener("keydown", wake, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, []);
+
+  // The score follows the scene: battle music while fighting, narration otherwise.
+  // (While paused the whole AudioContext is suspended.)
+  useEffect(() => {
+    if (!audioReady) return;
+    musicRef.current?.play(status === "playing" || status === "paused" ? "battle" : "narration");
+  }, [status, audioReady]);
 
   // Dev only: render a sound offline and report its level, for automated checks.
   useEffect(() => {
@@ -103,6 +139,14 @@ export default function DuelScreen() {
     });
   }, []);
 
+  const toggleMusic = useCallback(() => {
+    setMusicOn((on) => {
+      musicRef.current?.setEnabled(!on);
+      save("music", !on);
+      return !on;
+    });
+  }, []);
+
   const start = useCallback(() => {
     // A click or key press is a user gesture: the browser now allows audio.
     const m = load("muted", false);
@@ -111,6 +155,7 @@ export default function DuelScreen() {
     audioRef.current?.unlock();
     audioRef.current?.resume();
     audioRef.current?.newRound();
+    setAudioReady(true);
     gameRef.current?.configure(urlOverrides());
     setScore({ player: 0, enemy: 0 });
     setResult(null);
@@ -175,6 +220,14 @@ export default function DuelScreen() {
                 ❚❚
               </button>
             )}
+            <button
+              className={`${styles.pauseButton} ${musicOn ? "" : styles.off}`}
+              onClick={toggleMusic}
+              aria-label={musicOn ? "Music off" : "Music on"}
+              aria-pressed={musicOn}
+            >
+              ♫
+            </button>
             <button className={styles.pauseButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
               {muted ? "🔇" : "🔊"}
             </button>
@@ -223,6 +276,22 @@ export default function DuelScreen() {
           <button className={styles.button} onClick={start}>
             Begin the duel
           </button>
+          <p className={styles.credits}>
+            Music:{" "}
+            {MUSIC_CREDITS.map((c, i) => (
+              <span key={c.title}>
+                {i > 0 && ", "}“{c.title}”
+              </span>
+            ))}{" "}
+            by Kevin MacLeod (
+            <a href="https://incompetech.com" target="_blank" rel="noreferrer">
+              incompetech.com
+            </a>
+            ),{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC BY 4.0
+            </a>
+          </p>
         </div>
       )}
 

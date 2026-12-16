@@ -87,3 +87,13 @@ In development, `window.__renderSfx("shoot")` renders a sound effect offline and
 ## Static export limits
 
 `output: "export"` means no server features: no API routes, Server Actions, cookies, rewrites/redirects, ISR, or default `next/image` optimization (disabled via `images.unoptimized`). Save game state in the browser (`storage.ts`). `cacheComponents` / `partialPrefetching` are off because static export does not support them yet.
+
+## Music
+
+Background score by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+- "Dhaka" (sarod, dilruba, drone): narration, menus and results
+- "Vadodora" (sitar, tambura, bansuri, percussion): duels
+
+Both were transcoded from MP3 to 96 kbps AAC (`public/music/`); see `public/music/CREDITS.txt`. The ♫ button turns the music off; 🔊 mutes everything.
+

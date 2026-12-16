@@ -9,6 +9,7 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private bus: GainNode | null = null;
+  private music: GainNode | null = null;
   private muted = false;
 
   constructor(private readonly volume = 0.7) {}
@@ -23,8 +24,12 @@ export class AudioEngine {
       const master = ctx.createGain();
       master.gain.value = this.muted ? 0 : this.volume;
       master.connect(comp).connect(ctx.destination);
+      // Music has its own bus so ending a round doesn't stop the score.
+      const music = ctx.createGain();
+      music.connect(master);
       this.ctx = ctx;
       this.master = master;
+      this.music = music;
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
@@ -32,6 +37,11 @@ export class AudioEngine {
   /** The context and the current round's bus, or null before unlock() / after stopAll(). */
   get output(): { ctx: AudioContext; out: AudioNode } | null {
     return this.ctx && this.bus ? { ctx: this.ctx, out: this.bus } : null;
+  }
+
+  /** The context and the music bus (lives across rounds), or null before unlock(). */
+  get musicOutput(): { ctx: AudioContext; out: AudioNode } | null {
+    return this.ctx && this.music ? { ctx: this.ctx, out: this.music } : null;
   }
 
   /** Fade out whatever is playing and open a fresh bus for a new round. */
@@ -79,5 +89,6 @@ export class AudioEngine {
     this.ctx = null;
     this.master = null;
     this.bus = null;
+    this.music = null;
   }
 }

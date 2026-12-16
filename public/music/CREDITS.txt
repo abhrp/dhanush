@@ -1,0 +1,12 @@
+Background music
+
+"Dhaka" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+
+"Vadodora" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: transcoded from the original MP3 to 96 kbps AAC (dhaka.m4a,
+vadodora.m4a). The music is otherwise unmodified.
