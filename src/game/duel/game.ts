@@ -8,10 +8,10 @@ import { AiArcher } from "./ai";
 import { tracePath } from "./ballistics";
 import { Fx } from "./fx";
 import type { SoundName, SoundSink } from "./sfx";
-import { GROUND_Y, LOCAL, STAGE_W, shoulderOf, type Side } from "./layout";
+import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./layout";
 import { drawBackground } from "./render/background";
-import { drawArrowShape, drawFighter } from "./render/fighter";
-import { DuelSim, NOCK_TIME, speedForPower } from "./sim";
+import { bodyPointToWorld, drawArrowShape, drawBodyArrows, drawFighter } from "./render/fighter";
+import { DuelSim, NOCK_TIME, opponentOf, speedForPower } from "./sim";
 import { createSway, swayOffset, tremor, updateSway, type SwayState } from "./sway";
 import { createWind } from "./wind";
 
@@ -75,6 +75,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   /** Intended aim before sway, for the current draw. */
   let intended: { angle: number; power: number } | null = null;
   let dustTimer = 0;
+  let dripTimer = 0;
   let shake = 0;
   let flash = 0;
   let endTimer = 0;
@@ -175,6 +176,14 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "won") {
         play(e.winner === "player" ? "victory" : "defeat");
+        // The fallen archer: a heavier spray, and a pool spreading under the chariot.
+        const loser = sim.fighters[opponentOf(e.winner)];
+        const chest = aimPointOf(loser.side, loser.x);
+        fx.burst(chest.x, chest.y, 40, BLOOD, {
+          dir: -Math.PI / 2 - loser.facing * 0.6, spread: 1.6, speed: 220, gravity: 900, life: 3, size: 3.2,
+          stainBand: [GROUND_Y + 2, GROUND_Y + 40],
+        });
+        fx.stain(loser.x - loser.facing * 30, GROUND_Y + 10, 4, 0.6, 34);
         flash = 1;
         shake = 10;
       }
@@ -182,7 +191,11 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         const back = e.angle + Math.PI;
         play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : "hitGround", e.x);
         if (e.zone === "body") {
-          fx.burst(e.x, e.y, 22, ["#ff4d4d", "#ffb347", "#fff1c1"], { dir: back, spread: 1.8, speed: 240 });
+          // Blood: most carries on along the arrow's path, some splashes back.
+          const stainBand: [number, number] = [GROUND_Y - 2, GROUND_Y + 45];
+          fx.burst(e.x, e.y, 24, BLOOD, { dir: e.angle, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
+          fx.burst(e.x, e.y, 10, BLOOD, { dir: back, spread: 1.4, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
+          fx.burst(e.x, e.y, 6, ["#fff1c1"], { dir: back, spread: 1.8, speed: 200, life: 0.15, size: 2 });
           shake = Math.max(shake, 6);
         } else if (e.zone === "chariot") {
           fx.burst(e.x, e.y, 10, ["#8a5a32", "#c08a58", "#e3b53c"], { dir: back, spread: 1.4, speed: 150 });
@@ -193,6 +206,22 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
           });
         }
       }
+    }
+  }
+
+  /** Fresh wounds keep dripping for a few seconds. */
+  function bleed(dt: number): void {
+    dripTimer -= dt;
+    if (dripTimer > 0) return;
+    dripTimer = 0.35;
+    for (const s of sim.stuck) {
+      if (s.zone !== "body" || s.on === "ground" || sim.time - s.at > 6) continue;
+      const f = sim.fighters[s.on];
+      const p = bodyPointToWorld(f, s.dx, s.y + 6, sim.time);
+      fx.burst(p.x, p.y, 1, BLOOD, {
+        dir: Math.PI / 2, spread: 0.3, speed: 30, gravity: 900, life: 3, size: 2.2,
+        stainBand: [GROUND_Y + 2, GROUND_Y + 20],
+      });
     }
   }
 
@@ -299,6 +328,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       fx.update(scaled);
       drift += sim.air.wind * scaled * 0.9;
       kickUpDust(scaled);
+      bleed(scaled);
       shake = Math.max(0, shake - dt * 30);
       flash = Math.max(0, flash - dt * 2.5);
 
@@ -334,16 +364,19 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       const wind = sim.air.wind;
       drawBackground(g, time, drift, wind);
 
+      fx.renderStains(g);
       for (const s of sim.stuck) {
         if (s.on === "ground") drawArrowShape(g, s.dx, s.y, s.angle, "#888", 38, 8);
       }
-      drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind);
-      drawFighter(g, sim.fighters.player, looks.player, time, wind);
-      for (const s of sim.stuck) {
-        if (s.on === "ground") continue;
-        const f = sim.fighters[s.on];
-        const shooter = looks[s.on === "player" ? "enemy" : "player"];
-        drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
+      drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind, sim.time);
+      drawFighter(g, sim.fighters.player, looks.player, time, wind, sim.time);
+      for (const side of ["enemy", "player"] as const) {
+        const f = sim.fighters[side];
+        const shooter = looks[opponentOf(side)];
+        for (const s of sim.stuck) {
+          if (s.on === side && s.zone === "chariot") drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
+        }
+        drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time);
       }
       for (const a of sim.arrows) {
         drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner);
@@ -392,6 +425,8 @@ function drawWindGauge(g: CanvasRenderingContext2D, wind: number, peak: number):
   g.closePath();
   g.fill();
 }
+
+const BLOOD = ["#7a0a0f", "#9b111e", "#5c0609", "#b3141f"];
 
 function easeOut(t: number): number {
   return 1 - (1 - t) ** 3;

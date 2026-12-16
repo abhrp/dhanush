@@ -1,6 +1,39 @@
 import type { ArcherDef } from "../../data/archers";
 import { GROUND_Y, LOCAL } from "../layout";
-import type { Fighter } from "../sim";
+import type { Fighter, StuckArrow } from "../sim";
+
+/** Hips: the point the archer leans and falls around (local space). */
+const PIVOT = { x: -6, y: -76 };
+const FALL_TIME = 0.5; // sim seconds to slump fully
+const FALL_ANGLE = -1.2; // radians, backward over the chariot
+
+/** Backward lean from a hit (brief) or from falling (permanent). */
+export function archerLean(f: Fighter, simTime: number): number {
+  if (f.fallenAt !== null) {
+    const t = Math.min(1, (simTime - f.fallenAt) / FALL_TIME);
+    return FALL_ANGLE * (1 - (1 - t) ** 3);
+  }
+  return f.recoil > 0 ? -0.22 * (f.recoil / 0.35) : 0;
+}
+
+/** Apply the fighter's local frame plus its lean (for things attached to the body). */
+function bodyFrame(g: CanvasRenderingContext2D, f: Fighter, simTime: number): void {
+  g.translate(f.x, GROUND_Y);
+  g.scale(f.facing, 1);
+  g.translate(PIVOT.x, PIVOT.y);
+  g.rotate(archerLean(f, simTime));
+  g.translate(-PIVOT.x, -PIVOT.y);
+}
+
+/** World position of a point stuck in the body, following the lean. */
+export function bodyPointToWorld(f: Fighter, dx: number, y: number, simTime: number): { x: number; y: number } {
+  const lx = dx * f.facing - PIVOT.x;
+  const ly = y - GROUND_Y - PIVOT.y;
+  const a = archerLean(f, simTime);
+  const rx = lx * Math.cos(a) - ly * Math.sin(a) + PIVOT.x;
+  const ry = lx * Math.sin(a) + ly * Math.cos(a) + PIVOT.y;
+  return { x: f.x + rx * f.facing, y: GROUND_Y + ry };
+}
 
 /** Resting aim when not drawing: bow held slightly raised. */
 const IDLE_ANGLE = -0.35;
@@ -15,6 +48,7 @@ export function drawFighter(
   look: ArcherDef,
   time: number,
   wind = 0,
+  simTime = 0,
 ): void {
   g.save();
   g.translate(f.x, GROUND_Y);
@@ -33,10 +67,59 @@ export function drawFighter(
   drawBanner(g, look, time, stream, Math.min(1, Math.abs(wind) / 200));
   drawHorses(g, look, time, pace);
   drawWheel(g, f.wheel * f.facing);
-  drawArcher(g, f, look, local, power);
-  drawChariotBody(g, look);
-  drawBow(g, f, look, local, power);
+  g.restore();
 
+  g.save();
+  bodyFrame(g, f, simTime);
+  drawArcher(g, look);
+  g.restore();
+
+  g.save();
+  g.translate(f.x, GROUND_Y);
+  g.scale(f.facing, 1);
+  drawChariotBody(g, look);
+  g.restore();
+
+  g.save();
+  bodyFrame(g, f, simTime);
+  drawArms(g, f, look, local, power);
+  drawBow(g, f, local, power, look.banner);
+  g.restore();
+}
+
+/**
+ * Arrows embedded in an archer's body, with wounds that drip over time.
+ * Drawn in the body frame so they lean and fall with the archer.
+ */
+export function drawBodyArrows(
+  g: CanvasRenderingContext2D,
+  f: Fighter,
+  stuck: readonly StuckArrow[],
+  fletch: string,
+  simTime: number,
+): void {
+  g.save();
+  bodyFrame(g, f, simTime);
+  for (const s of stuck) {
+    const lx = s.dx * f.facing;
+    const ly = s.y - GROUND_Y;
+    const angle = Math.atan2(Math.sin(s.angle), f.facing * Math.cos(s.angle));
+    // Wound: a dark blot and a trickle that lengthens for a few seconds.
+    const age = simTime - s.at;
+    const drip = Math.min(16, age * 9);
+    g.fillStyle = "rgba(110,8,12,0.9)";
+    g.beginPath();
+    g.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(110,8,12,0.8)";
+    g.lineWidth = 2;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(lx, ly);
+    g.lineTo(lx + 0.6, ly + drip);
+    g.stroke();
+    drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
+  }
   g.restore();
 }
 
@@ -189,21 +272,8 @@ function drawChariotBody(g: CanvasRenderingContext2D, look: ArcherDef): void {
   g.fill();
 }
 
-function drawArcher(
-  g: CanvasRenderingContext2D,
-  f: Fighter,
-  look: ArcherDef,
-  angle: number,
-  power: number,
-): void {
-  const { shoulder, head } = LOCAL;
-  g.save();
-  // Hit reaction: lean back from the blow.
-  const lean = f.recoil > 0 ? -0.22 * (f.recoil / 0.35) : 0;
-  g.translate(-6, -76);
-  g.rotate(lean);
-  g.translate(6, 76);
-
+function drawArcher(g: CanvasRenderingContext2D, look: ArcherDef): void {
+  const { head } = LOCAL;
   // Torso (armour + robe)
   g.fillStyle = look.robe;
   g.beginPath();
@@ -217,18 +287,6 @@ function drawArcher(
   g.stroke();
   g.fillStyle = look.trim;
   g.fillRect(-19, -96, 26, 4); // belt
-
-  // Rear arm (draws the string)
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  const pull = 8 - 22 * power;
-  g.strokeStyle = look.skin;
-  g.lineWidth = 6;
-  g.lineCap = "round";
-  g.beginPath();
-  g.moveTo(shoulder.x - 4, shoulder.y + 2);
-  g.lineTo(shoulder.x + dx * pull, shoulder.y + dy * pull);
-  g.stroke();
 
   // Head
   g.fillStyle = look.hair;
@@ -263,16 +321,10 @@ function drawArcher(
   g.beginPath();
   g.arc(head.x + 6, head.y - 1, 1.5, 0, Math.PI * 2);
   g.fill();
-  g.restore();
 }
 
-function drawBow(
-  g: CanvasRenderingContext2D,
-  f: Fighter,
-  look: ArcherDef,
-  angle: number,
-  power: number,
-): void {
+/** Bow geometry for an aim angle and draw power (local space). */
+function bowPose(angle: number, power: number) {
   const { shoulder } = LOCAL;
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
@@ -284,15 +336,26 @@ function drawBow(
   const bend = 14 + 6 * power;
   const tipA = { x: hand.x + nx * 34 - dx * bend, y: hand.y + ny * 34 - dy * bend };
   const tipB = { x: hand.x - nx * 34 - dx * bend, y: hand.y - ny * 34 - dy * bend };
+  return { dx, dy, nx, ny, hand, drawHand, tipA, tipB };
+}
 
-  // Front arm
+function drawArms(g: CanvasRenderingContext2D, f: Fighter, look: ArcherDef, angle: number, power: number): void {
+  const { shoulder } = LOCAL;
+  const { hand, drawHand } = bowPose(angle, power);
   g.strokeStyle = look.skin;
   g.lineWidth = 6;
   g.lineCap = "round";
   g.beginPath();
+  // Rear arm (draws the string), then front arm (holds the bow)
+  g.moveTo(shoulder.x - 4, shoulder.y + 2);
+  g.lineTo(drawHand.x, drawHand.y);
   g.moveTo(shoulder.x, shoulder.y);
   g.lineTo(hand.x, hand.y);
   g.stroke();
+}
+
+function drawBow(g: CanvasRenderingContext2D, f: Fighter, angle: number, power: number, fletch: string): void {
+  const { dx, dy, nx, ny, hand, drawHand, tipA, tipB } = bowPose(angle, power);
 
   // Bow limbs
   g.strokeStyle = "#5a3416";
@@ -304,7 +367,7 @@ function drawBow(
   g.stroke();
 
   // String
-  const nocked = f.nock <= 0;
+  const nocked = f.nock <= 0 && f.fallenAt === null;
   const stringAt = f.draw || nocked ? drawHand : null;
   g.strokeStyle = "rgba(240,230,210,0.9)";
   g.lineWidth = 1;
@@ -317,7 +380,7 @@ function drawBow(
   // Nocked arrow
   if (nocked) {
     const tail = stringAt ?? drawHand;
-    drawArrowShape(g, tail.x + dx * 38, tail.y + dy * 38, angle, look.banner);
+    drawArrowShape(g, tail.x + dx * 38, tail.y + dy * 38, angle, fletch);
   }
 }
 

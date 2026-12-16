@@ -2,7 +2,13 @@
 
 Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js (App Router) + TypeScript + HTML5 canvas**, exported as a static site and deployed to **GitHub Pages** by GitHub Actions.
 
-**Current state (M1):** one playable duel, Arjuna vs Ashwatthama at Drona's ashram. Drag back to draw the bow, release to shoot; first to strike the opponent's body 5 times wins.
+**Current state:** one playable duel, Arjuna vs Ashwatthama at Drona's ashram. First to strike the opponent's body 5 times wins.
+
+- Drag back to draw, release to shoot; arrows fly under gravity, air drag and wind
+- Drive the chariot to dodge; shoot incoming arrows out of the air
+- A heavy draw sways, and holding it tires the arm (aim wanders more)
+- The opponent wanders, dodges, intercepts and (from slot 7) leads moving targets
+- Synthesized sound (bow creak, twang, hits, clashes, conch on victory), blood, and a slow-motion fall
 
 ## Quick start
 
@@ -29,6 +35,8 @@ python3 -m http.server -d /tmp/site 8000   # open http://localhost:8000/dhanush/
 | Action | Mouse / touch | Keyboard |
 |---|---|---|
 | Draw and shoot | Press on the left of the field, drag back, release | Hold Space, aim with ↑ ↓ (or W S), release |
+| Drive the chariot | ◀ ▶ buttons (touch screens) | A D or ← → |
+| Mute | 🔊 button | — |
 | Pause | ❚❚ button | Esc / P |
 | Start / retry | Buttons | Enter |
 
@@ -50,23 +58,29 @@ src/
   components/
     DuelScreen.tsx        # React: mounts the engine, intro card, HUD, pause, result
   game/
-    engine/               # framework-agnostic: loop, input, scaling, rng, assets, storage
+    engine/               # framework-agnostic: loop, input, scaling, rng, audio, assets, storage
     data/
       archers.ts          # the six archers' looks
       difficulty.ts       # AI strength per duel slot 1–10
       duels.ts            # duel definitions (opponent, setting, Sanjaya's narration)
     duel/
-      sim.ts              # pure simulation: arrows, hits, scoring, win rule
+      sim.ts              # pure simulation: chariots, arrows, clashes, hits, scoring, win rule
+      ballistics.ts       # air model (gravity, drag, wind), aim solver, trajectory preview
+      wind.ts             # per-duel wind with gusts
+      sway.ts             # aim sway from draw power and fatigue
+      intercept.ts        # solve a shot that meets an incoming arrow
       collision.ts        # swept circle / capsule / box tests
-      ballistics.ts       # launch-angle solver, trajectory preview
-      layout.ts           # stage, chariot positions, hit shapes
-      ai.ts               # opponent archer
-      game.ts             # Game: player input, camera, slow-mo, events to React
-      fx.ts               # particles
-      render/             # background, chariot, horses, archer, bow, arrows
+      layout.ts           # stage, chariot tracks, hit shapes
+      ai.ts               # opponent: aim, lead, dodge, intercept, wander
+      game.ts             # Game: player input, camera, slow-mo, effects, sounds, events to React
+      sfx.ts              # synthesized sound effects (Web Audio)
+      fx.ts               # particles and ground stains
+      render/             # background, chariot, horses, archer, bow, arrows, wounds
 ```
 
-The simulation (`sim.ts`, `ai.ts`, `collision.ts`, `ballistics.ts`) has no rendering or DOM code, so it runs under Vitest. Rendering only reads simulation state.
+The simulation (`sim.ts`, `ai.ts`, `ballistics.ts`, `intercept.ts`, `sway.ts`, `collision.ts`) has no rendering or DOM code, so it runs under Vitest. Rendering only reads simulation state; the game talks to audio through a small `SoundSink` interface.
+
+In development, `window.__renderSfx("shoot")` renders a sound effect offline and returns its peak and RMS level.
 
 ## Static export limits
 

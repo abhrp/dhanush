@@ -53,9 +53,12 @@ export interface Arrow {
 /** An arrow embedded in something. Position is relative to the chariot it hit (or absolute for ground). */
 export interface StuckArrow {
   on: Side | "ground";
+  zone: HitZone | "ground";
   dx: number;
   y: number;
   angle: number;
+  /** Sim time it struck, for wounds that bleed over time. */
+  at: number;
 }
 
 export interface Fighter {
@@ -77,6 +80,8 @@ export interface Fighter {
   /** Current bow draw, for rendering. null when not drawing. */
   draw: { angle: number; power: number } | null;
   shots: number;
+  /** Sim time this archer fell (took the deciding hit), or null. */
+  fallenAt: number | null;
 }
 
 export type SimEvent =
@@ -125,6 +130,7 @@ export class DuelSim {
       recoil: 0,
       draw: null,
       shots: 0,
+      fallenAt: null,
     });
     this.fighters = { player: fighter("player"), enemy: fighter("enemy") };
     this.shapes = this.computeShapes();
@@ -281,8 +287,8 @@ export class DuelSim {
 
     this.stuck.push(
       zone === "ground"
-        ? { on: "ground", dx: x, y, angle }
-        : { on: target, dx: x - this.fighters[target].x, y, angle },
+        ? { on: "ground", zone, dx: x, y, angle, at: this.time }
+        : { on: target, zone, dx: x - this.fighters[target].x, y, angle, at: this.time },
     );
     if (this.stuck.length > MAX_STUCK) this.stuck.shift();
     this.events.push({ type: "hit", shooter: arrow.side, zone, x, y, angle });
@@ -294,7 +300,11 @@ export class DuelSim {
     this.events.push({ type: "score", player: this.fighters.player.score, enemy: this.fighters.enemy.score });
     if (shooter.score >= this.hitsToWin) {
       this.winner = arrow.side;
-      for (const f of Object.values(this.fighters)) f.draw = null;
+      this.fighters[target].fallenAt = this.time;
+      for (const f of Object.values(this.fighters)) {
+        f.draw = null;
+        f.move = 0;
+      }
       this.events.push({ type: "won", winner: arrow.side });
     }
   }

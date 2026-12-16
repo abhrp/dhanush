@@ -48,6 +48,28 @@ describe("DuelSim", () => {
     expect(events.filter((t) => t === "won")).toHaveLength(1);
   });
 
+  it("the loser is marked fallen when the deciding hit lands, the winner is not", () => {
+    const sim = new DuelSim(1);
+    sim.fire("player", perfectAngle("player", 900), 900);
+    runUntilQuiet(sim);
+    expect(sim.fighters.enemy.fallenAt).not.toBeNull();
+    expect(sim.fighters.player.fallenAt).toBeNull();
+  });
+
+  it("records where arrows lodge: body wounds, chariot, ground", () => {
+    const sim = new DuelSim();
+    sim.fire("player", perfectAngle("player", 900), 900);
+    runUntilQuiet(sim);
+    sim.fighters.player.nock = 0;
+    sim.fire("player", -0.08, 1000); // low and flat: into the chariot
+    runUntilQuiet(sim);
+    sim.fighters.player.nock = 0;
+    sim.fire("player", -1.3, 500); // straight up: back into the ground
+    runUntilQuiet(sim);
+    expect(sim.stuck.map((s) => s.zone)).toEqual(["body", "chariot", "ground"]);
+    expect(sim.stuck[0].on).toBe("enemy");
+  });
+
   it("enforces nock time between shots", () => {
     const sim = new DuelSim();
     expect(sim.fire("player", -0.5, 800)).toBe(true);
