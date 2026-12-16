@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS } from "@/game/data/archers";
-import { FIRST_DUEL } from "@/game/data/duels";
+import { BATTLEFIELD, FIRST_DUEL } from "@/game/data/duels";
 import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
@@ -193,7 +193,8 @@ export default function DuelScreen() {
       {status === "intro" && (
         <div className={styles.overlay}>
           <p className={styles.kicker}>
-            Duel {duel.slot} · {duel.setting}
+            Duel {duel.slot} · {BATTLEFIELD}
+            {duel.day ? `, day ${duel.day}` : ""}
           </p>
           <h1 className={styles.title}>
             {hero.name} <span className={styles.vs}>vs</span> {foe.name}

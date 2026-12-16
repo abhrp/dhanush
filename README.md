@@ -2,7 +2,9 @@
 
 Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js (App Router) + TypeScript + HTML5 canvas**, exported as a static site and deployed to **GitHub Pages** by GitHub Actions.
 
-**Current state:** one playable duel, Arjuna vs Ashwatthama at Drona's ashram. First to strike the opponent's body 5 times wins.
+Every duel is fought on the field of Kurukshetra during the eighteen days of the war, narrated by Sanjaya to the blind king Dhritarashtra.
+
+**Current state:** one playable duel, Arjuna vs Ashwatthama. First to strike the opponent's body 5 times wins.
 
 - Drag back to draw, release to shoot; arrows fly under gravity, air drag and wind
 - Drive the chariot to dodge; shoot incoming arrows out of the air
@@ -62,7 +64,7 @@ src/
     data/
       archers.ts          # the six archers' looks
       difficulty.ts       # AI strength per duel slot 1–10
-      duels.ts            # duel definitions (opponent, setting, Sanjaya's narration)
+      duels.ts            # duel definitions (opponent, day of the war, Sanjaya's narration)
     duel/
       sim.ts              # pure simulation: chariots, arrows, clashes, hits, scoring, win rule
       ballistics.ts       # air model (gravity, drag, wind), aim solver, trajectory preview
