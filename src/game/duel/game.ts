@@ -18,6 +18,7 @@ import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./l
 import { AstraFx, drawAstraTitle, drawFoeInvocation, drawInvocation } from "./render/astras";
 import { bodyPointToWorld } from "./render/fighter";
 import { FallbackRenderer } from "./render/fallback";
+import { drawHitboxes } from "./render/hitboxes";
 import type { WorldRenderer } from "./render/renderer";
 import { DuelSim, MAX_SPEED, NOCK_TIME, opponentOf, speedForPower } from "./sim";
 import { createSway, swayOffset, tremor, updateSway, type SwayState } from "./sway";
@@ -49,6 +50,8 @@ export interface DuelOptions {
   slot?: number;
   seed?: number;
   sound?: SoundSink;
+  /** Debug: outline every hit shape (?hitboxes). */
+  showHitboxes?: boolean;
 }
 
 /** Drag this far (logical px) for a full draw. */
@@ -679,6 +682,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       drawDragGuide(g, ctx);
       drawNockRing(g);
+      if (options.showHitboxes) drawHitboxes(g, (side) => sim.shapesOf(side), (side) => sim.fighters[side].x);
       g.restore();
 
       drawWindGauge(g, view.wind, sim.wind.peak);

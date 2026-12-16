@@ -152,6 +152,7 @@ export default function DuelScreen() {
     });
     gameRef.current = game;
     engineRef.current = engine;
+    game.configure({ showHitboxes: new URLSearchParams(window.location.search).has("hitboxes") });
 
     setRendererPref(url.renderer === "canvas" || url.renderer === "webgl" ? url.renderer : load<RendererPref>("renderer", "webgl"));
     return () => {

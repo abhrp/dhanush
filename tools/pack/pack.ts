@@ -28,6 +28,7 @@ import {
   type AtlasManifest,
   type Pass,
 } from "../../src/game/assets/manifest.ts";
+import { validateManifest } from "../../src/game/assets/validate.ts";
 
 interface PackMeta {
   scale?: number;
@@ -132,6 +133,8 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
     manifest.animations[anim] = out;
   }
 
+  const problems = validateManifest(manifest);
+  if (problems.length) throw new Error(`Invalid atlas ${name}:\n  ${problems.join("\n  ")}`);
   writeFileSync(join(a.out, `${name}.json`), JSON.stringify(manifest, null, 1) + "\n");
   return manifest;
 }
