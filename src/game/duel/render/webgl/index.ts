@@ -1,16 +1,16 @@
-import { Container, Graphics, autoDetectRenderer, type Renderer } from "pixi.js";
+import { AdjustmentFilter, AdvancedBloomFilter, OldFilmFilter } from "pixi-filters";
+import { Container, Graphics, Rectangle, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
 import { GROUND_Y, STAGE_H, STAGE_W } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
+import { AdaptiveQuality, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ArrowLayer } from "./arrows";
 import { CanvasLayer } from "./bridge";
 import { ParticleLayer, StainLayer } from "./particles";
 
-/** Pixels per logical unit are capped here: sharper costs fill rate for little gain. */
-const MAX_RES = 2;
 /** The background changes slowly (drifting dust): redraw it at 30 Hz. */
 const BACKGROUND_EVERY = 2;
 
@@ -27,7 +27,11 @@ export function webgl2Available(): boolean {
  * null when WebGL2 is missing or fails: the caller keeps the fallback.
  * `onLost` is called if the GPU context is lost later.
  */
-export async function createWebglRenderer(canvas: HTMLCanvasElement, onLost: () => void): Promise<WebglRenderer | null> {
+export async function createWebglRenderer(
+  canvas: HTMLCanvasElement,
+  onLost: () => void,
+  quality: Quality = "auto",
+): Promise<WebglRenderer | null> {
   if (!webgl2Available()) return null;
   try {
     const renderer = await autoDetectRenderer({
@@ -35,19 +39,20 @@ export async function createWebglRenderer(canvas: HTMLCanvasElement, onLost: () 
       preference: "webgl",
       width: STAGE_W,
       height: STAGE_H,
-      resolution: resolutionFor(canvas),
+      resolution: resolutionFor(canvas, new AdaptiveQuality(quality)),
       antialias: true,
       backgroundColor: 0x2a1636,
     });
-    return new WebglRenderer(renderer, canvas, onLost);
+    return new WebglRenderer(renderer, canvas, onLost, quality);
   } catch {
     return null;
   }
 }
 
-function resolutionFor(canvas: HTMLCanvasElement): number {
+/** Pixels per logical unit: the screen's, capped by the quality tier, times the adaptive scale. */
+function resolutionFor(canvas: HTMLCanvasElement, q: AdaptiveQuality): number {
   const css = canvas.clientWidth || STAGE_W;
-  return Math.min(MAX_RES, (css / STAGE_W) * (window.devicePixelRatio || 1));
+  return Math.max(0.5, Math.min(q.spec.maxRes, (css / STAGE_W) * (window.devicePixelRatio || 1)) * q.scale);
 }
 
 /**
@@ -70,6 +75,13 @@ export class WebglRenderer implements WorldRenderer {
   private readonly dim = new Graphics().rect(-200, -200, STAGE_W + 400, GROUND_Y + 400).fill(0x0c0616);
   private res: number;
   private frame = 0;
+  private quality: AdaptiveQuality;
+  private lastFrame = 0;
+  private readonly bloom = new AdvancedBloomFilter({ threshold: 0.95, bloomScale: 0.6, brightness: 1, blur: 5, quality: 4 });
+  private readonly grade = new AdjustmentFilter({ contrast: 1.08, saturation: 1.12, gamma: 0.98 });
+  private readonly film = new OldFilmFilter({
+    sepia: 0, noise: 0.035, noiseSize: 1, scratch: 0, vignetting: 0.3, vignettingAlpha: 0.55, vignettingBlur: 0.4,
+  });
   private readonly lost = (e: Event) => {
     e.preventDefault();
     this.onLost();
@@ -79,8 +91,12 @@ export class WebglRenderer implements WorldRenderer {
     private readonly renderer: Renderer,
     private readonly canvas: HTMLCanvasElement,
     private readonly onLost: () => void,
+    quality: Quality,
   ) {
-    this.res = resolutionFor(canvas);
+    this.quality = new AdaptiveQuality(quality);
+    this.res = resolutionFor(canvas, this.quality);
+    this.stage.filterArea = new Rectangle(0, 0, STAGE_W, STAGE_H);
+    this.applyFilters();
     this.world.addChild(
       this.background.sprite,
       this.stains.view,
@@ -95,7 +111,21 @@ export class WebglRenderer implements WorldRenderer {
     canvas.addEventListener("webglcontextlost", this.lost);
   }
 
+  /** The player's quality setting (from the settings dialog). */
+  setQuality(q: Quality): void {
+    this.quality = new AdaptiveQuality(q);
+    this.applyFilters();
+  }
+
+  /** Current tier and render scale, for the perf overlay. */
+  get qualityState(): { setting: Quality; tier: string; scale: number; res: number } {
+    return { setting: this.quality.setting, tier: this.quality.tier, scale: this.quality.scale, res: this.res };
+  }
+
   drawWorld(view: DuelView, g: CanvasRenderingContext2D): void {
+    const now = performance.now();
+    if (this.lastFrame && this.quality.frame(now - this.lastFrame)) this.applyFilters();
+    this.lastFrame = now;
     this.syncSize();
     const { sim, looks, time, wind, drift } = view;
     const res = this.res;
@@ -125,6 +155,7 @@ export class WebglRenderer implements WorldRenderer {
     this.world.pivot.set(c.fx, c.fy);
     this.world.position.set(c.fx + c.dx, c.fy + c.dy);
     this.world.scale.set(c.zoom);
+    if (this.film.enabled) this.film.seed = Math.random();
     this.renderer.render(this.stage);
 
     // The 2D canvas above is now an overlay: clear it, then draw what is
@@ -162,9 +193,23 @@ export class WebglRenderer implements WorldRenderer {
     this.renderer.destroy();
   }
 
-  /** Follow the canvas's on-screen size (window resize, rotation). */
+  /** Post-processing for the current tier: bloom, colour grade, vignette and grain. */
+  private applyFilters(): void {
+    const spec = this.quality.spec;
+    const filters: Filter[] = [];
+    if (spec.bloom) {
+      this.bloom.quality = spec.bloomQuality;
+      filters.push(this.bloom);
+    }
+    if (spec.grade) filters.push(this.grade);
+    this.film.enabled = spec.film;
+    if (spec.film) filters.push(this.film);
+    this.stage.filters = filters;
+  }
+
+  /** Follow the canvas's on-screen size (window resize, rotation) and the quality's resolution. */
   private syncSize(): void {
-    const res = resolutionFor(this.canvas);
+    const res = resolutionFor(this.canvas, this.quality);
     if (Math.abs(res - this.res) > 0.01) {
       this.res = res;
       this.renderer.resize(STAGE_W, STAGE_H, res);

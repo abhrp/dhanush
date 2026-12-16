@@ -7,6 +7,8 @@ import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS } from "@/game/data/duels";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { FallbackRenderer } from "@/game/duel/render/fallback";
+import type { Quality } from "@/game/duel/render/quality";
+import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
@@ -50,6 +52,8 @@ export default function DuelScreen() {
   /** Holds the WebGL canvas, under the 2D one (when the WebGL renderer is on). */
   const glHostRef = useRef<HTMLDivElement>(null);
   const [webgl, setWebgl] = useState(false);
+  const webglRef = useRef<WebglRenderer | null>(null);
+  const [quality, setQuality] = useState<Quality>("auto");
   const engineRef = useRef<Engine<DuelEvent> | null>(null);
   const gameRef = useRef<DuelGame | null>(null);
   const [status, setStatus] = useState<Status>("choose");
@@ -100,6 +104,8 @@ export default function DuelScreen() {
     setStatus(first ? "intro" : "choose");
     const savedBlood = load<BloodLevel>("blood", "full");
     setBlood(savedBlood);
+    const savedQuality = load<Quality>("quality", "auto");
+    setQuality(savedQuality);
     const loader = new AssetLoader();
     loaderRef.current = loader;
     const music = new Music(audio, TRACKS, loader);
@@ -152,18 +158,25 @@ export default function DuelScreen() {
       host.appendChild(gl);
       void (async () => {
         const { createWebglRenderer } = await import("@/game/duel/render/webgl");
-        const r = await createWebglRenderer(gl, () => {
-          game.setRenderer(new FallbackRenderer());
-          setWebgl(false);
-        });
+        const r = await createWebglRenderer(
+          gl,
+          () => {
+            webglRef.current = null;
+            game.setRenderer(new FallbackRenderer());
+            setWebgl(false);
+          },
+          savedQuality,
+        );
         if (!r) return;
         if (disposed) return r.destroy();
         game.setRenderer(r);
+        webglRef.current = r;
         setWebgl(true);
       })();
     }
     return () => {
       disposed = true;
+      webglRef.current = null;
       game.setRenderer(new FallbackRenderer()); // release the GPU
       gl.remove();
       engine.destroy();
@@ -314,6 +327,12 @@ export default function DuelScreen() {
     },
     [begin],
   );
+
+  const chooseQuality = useCallback((q: Quality) => {
+    setQuality(q);
+    save("quality", q);
+    webglRef.current?.setQuality(q);
+  }, []);
 
   const pause = useCallback(() => {
     engineRef.current?.pause();
@@ -468,7 +487,14 @@ export default function DuelScreen() {
       )}
 
       {settingsOpen && (
-        <SettingsPanel blood={blood} onBlood={chooseBlood} onClose={() => setSettingsOpen(false)} />
+        <SettingsPanel
+          blood={blood}
+          onBlood={chooseBlood}
+          quality={quality}
+          onQuality={chooseQuality}
+          webgl={webgl}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
 
       {status === "choose" && (

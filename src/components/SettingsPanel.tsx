@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { BloodLevel } from "@/game/duel/game";
+import type { Quality } from "@/game/duel/render/quality";
 import styles from "./DuelScreen.module.css";
 
 const BLOOD_CHOICES: { value: BloodLevel; label: string; hint: string }[] = [
@@ -10,14 +11,29 @@ const BLOOD_CHOICES: { value: BloodLevel; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "Dust and a glint of armour instead" },
 ];
 
-/** Player settings, saved in the browser. More arrive with the new renderer. */
+const QUALITY_CHOICES: { value: Quality; label: string; hint: string }[] = [
+  { value: "auto", label: "Auto", hint: "Adjusts to keep the duel smooth" },
+  { value: "low", label: "Low", hint: "No glow or grading; for older devices" },
+  { value: "medium", label: "Medium", hint: "Glow and colour grading" },
+  { value: "high", label: "High", hint: "Adds vignette and film grain, sharper" },
+  { value: "ultra", label: "Ultra", hint: "Sharpest, smoothest glow; for fast GPUs" },
+];
+
+/** Player settings, saved in the browser. */
 export function SettingsPanel({
   blood,
   onBlood,
+  quality,
+  onQuality,
+  webgl,
   onClose,
 }: {
   blood: BloodLevel;
   onBlood: (level: BloodLevel) => void;
+  quality: Quality;
+  onQuality: (q: Quality) => void;
+  /** Quality applies only to the WebGL renderer. */
+  webgl: boolean;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -53,6 +69,22 @@ export function SettingsPanel({
                 value={c.value}
                 checked={blood === c.value}
                 onChange={() => onBlood(c.value)}
+              />
+              <span className={styles.choiceLabel}>{c.label}</span>
+              <span className={styles.choiceHint}>{c.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.settingsGroup} disabled={!webgl}>
+          <legend>Graphics quality{webgl ? "" : " (needs WebGL)"}</legend>
+          {QUALITY_CHOICES.map((c) => (
+            <label key={c.value} className={`${styles.choice} ${quality === c.value ? styles.choiceOn : ""}`}>
+              <input
+                type="radio"
+                name="quality"
+                value={c.value}
+                checked={quality === c.value}
+                onChange={() => onQuality(c.value)}
               />
               <span className={styles.choiceLabel}>{c.label}</span>
               <span className={styles.choiceHint}>{c.hint}</span>
