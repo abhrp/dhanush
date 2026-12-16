@@ -207,7 +207,7 @@ export default function DuelScreen() {
           </blockquote>
           <ul className={styles.controls}>
             <li>
-              <b>Drag back</b> and release to loose an arrow. Pull further for more power.
+              <b>Drag back</b>, hold while the bow bends, and release. Pull further for more power.
             </li>
             <li>
               Or hold <b>Space</b> to draw, aim with <b>↑ ↓</b>, release to shoot.

@@ -59,7 +59,9 @@ export class AiArcher {
       if (impact?.zone !== "body") continue;
 
       const me = this.sim.fighters[this.side];
-      const free = !this.plan?.intercept && me.nock <= 0;
+      // Don't abandon an attack that's more than half drawn, or another intercept.
+      const busy = this.plan !== null && (this.plan.intercept || this.plan.left < this.plan.total / 2);
+      const free = !busy && me.nock <= 0;
       if (free && this.rng() < this.difficulty.interceptChance) {
         const shot = solveIntercept(this.sim, this.side, arrow, INTERCEPT_DRAW_STEPS);
         if (shot) {
@@ -122,7 +124,8 @@ export class AiArcher {
       if (this.plan.left <= 0) {
         this.sim.fire(this.side, this.plan.angle, this.plan.speed);
         me.draw = null;
-        this.cooldown = this.difficulty.shotInterval * (this.plan.intercept ? 0.5 : 0.8 + 0.4 * this.rng());
+        // Intercepts are defence: they don't delay the next attack.
+        if (!this.plan.intercept) this.cooldown = this.difficulty.shotInterval * (0.8 + 0.4 * this.rng());
         this.plan = null;
       }
       return;

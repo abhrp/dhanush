@@ -44,6 +44,12 @@ const MIN_ANGLE = (-85 * Math.PI) / 180;
 const MAX_ANGLE = (25 * Math.PI) / 180;
 /** Keyboard draw: seconds to reach full power, aim speed in rad/s. */
 const KEY_DRAW_TIME = 0.9;
+/**
+ * Seconds to bring the string to full draw with the mouse/touch. Power
+ * can't build faster than this, and only once an arrow is nocked, so a
+ * quick flick gives a weak shot (the AI obeys the same rule).
+ */
+const DRAW_TIME = 0.5;
 const KEY_AIM_SPEED = 1.2;
 const SLOW_MO = 0.3;
 const END_DELAY = 1.8; // real seconds of slow-mo before the result screen
@@ -68,6 +74,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let aim: Aim | null = null;
   let keyAngle = -0.45;
   let keyPower = 0;
+  /** How far the string has been drawn by time (0–1), for the current draw. */
+  let drawn = 0;
   let queued: { angle: number; speed: number } | null = null;
   let prevPointerDown = false;
   let touchMove = 0;
@@ -143,11 +151,12 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     let letGo = false;
     if (aim?.mode === "pointer") {
       const d = pointerDraw(aim.ax, aim.ay, p.x, p.y);
-      intended = d.len >= MIN_DRAW ? { angle: d.angle, power: d.power } : null;
+      if (me.nock <= 0 && d.len >= MIN_DRAW) drawn = Math.min(1, drawn + dt / DRAW_TIME);
+      intended = d.len >= MIN_DRAW ? { angle: d.angle, power: Math.min(d.power, drawn) } : null;
       letGo = released;
     } else if (aim?.mode === "keys") {
       keyAngle = clampAngle(keyAngle + input.axis(KEYS.DOWN, KEYS.UP) * -KEY_AIM_SPEED * dt);
-      keyPower = Math.min(1, keyPower + dt / KEY_DRAW_TIME);
+      if (me.nock <= 0) keyPower = Math.min(1, keyPower + dt / KEY_DRAW_TIME);
       intended = { angle: keyAngle, power: keyPower };
       letGo = !input.isDown("Space");
     } else {
@@ -160,7 +169,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       ? { angle: clampAngle(intended.angle + swayOffset(sway, intended.power, time)), power: intended.power }
       : null;
     if (letGo) {
-      if (me.draw) release(me.draw.angle, me.draw.power);
+      if (me.draw && me.draw.power > 0.05) release(me.draw.angle, me.draw.power); // barely drawn: no shot
+      drawn = 0;
       aim = null;
       intended = null;
       me.draw = null;
@@ -308,6 +318,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       aim = null;
       queued = null;
       keyPower = 0;
+      drawn = 0;
       intended = null;
       sway = createSway(rng() * Math.PI * 2);
       shake = 0;
