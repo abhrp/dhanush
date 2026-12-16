@@ -1,17 +1,20 @@
 # Dhanush
 
-Browser game template: **Next.js (App Router) + TypeScript + HTML5 canvas**, exported as a fully static site and deployed to **GitHub Pages** by GitHub Actions. No server needed at runtime.
+Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js (App Router) + TypeScript + HTML5 canvas**, exported as a static site and deployed to **GitHub Pages** by GitHub Actions.
 
-Ships with a tiny sample game (dodge falling arrows) to show the pieces working together — replace it with your own.
+**Current state (M1):** one playable duel, Arjuna vs Ashwatthama at Drona's ashram. Drag back to draw the bow, release to shoot; first to strike the opponent's body 5 times wins.
 
 ## Quick start
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm run build      # static site -> ./out
+npm test           # physics, collision, rules and AI accuracy tests (Vitest)
 npm run lint
+npm run build      # static site -> ./out
 ```
+
+Dev URL options: `?slot=1..10` sets the opponent's difficulty tier, `?seed=123` makes a duel reproducible.
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 
@@ -20,6 +23,14 @@ BASE_PATH=/dhanush npm run build
 mkdir -p /tmp/site && rm -rf /tmp/site/dhanush && cp -R out /tmp/site/dhanush
 python3 -m http.server -d /tmp/site 8000   # open http://localhost:8000/dhanush/
 ```
+
+## Controls
+
+| Action | Mouse / touch | Keyboard |
+|---|---|---|
+| Draw and shoot | Press on the left of the field, drag back, release | Hold Space, aim with ↑ ↓ (or W S), release |
+| Pause | ❚❚ button | Esc / P |
+| Start / retry | Buttons | Enter |
 
 ## Deploy to GitHub Pages
 
@@ -35,61 +46,27 @@ The site appears at `https://<user>.github.io/<repo>/`. The base path is detecte
 
 ```
 src/
-  app/
-    layout.tsx            # html shell, metadata, viewport (no pinch-zoom)
-    page.tsx              # renders <GameCanvas />
-    globals.css
-    icon.svg              # favicon
+  app/                    # html shell, page, global styles, favicon
   components/
-    GameCanvas.tsx        # React: mounts the engine, menus/HUD overlays, pause, best score
-    GameCanvas.module.css
+    DuelScreen.tsx        # React: mounts the engine, intro card, HUD, pause, result
   game/
-    engine/
-      engine.ts           # canvas + loop + input + DPI scaling/letterboxing
-      loop.ts             # fixed-timestep requestAnimationFrame loop
-      input.ts            # polled keyboard + pointer/touch (KEYS presets)
-      types.ts            # Game interface, GameEvent union
-      assets.ts           # asset() basePath helper, loadImage()
-      storage.ts          # safe localStorage (save/load)
-    dodge/
-      dodge.ts            # sample game — replace me
-public/                   # static files (sprites, audio, ...) + .nojekyll
+    engine/               # framework-agnostic: loop, input, scaling, rng, assets, storage
+    data/
+      archers.ts          # the six archers' looks
+      difficulty.ts       # AI strength per duel slot 1–10
+      duels.ts            # duel definitions (opponent, setting, Sanjaya's narration)
+    duel/
+      sim.ts              # pure simulation: arrows, hits, scoring, win rule
+      collision.ts        # swept circle / capsule / box tests
+      ballistics.ts       # launch-angle solver, trajectory preview
+      layout.ts           # stage, chariot positions, hit shapes
+      ai.ts               # opponent archer
+      game.ts             # Game: player input, camera, slow-mo, events to React
+      fx.ts               # particles
+      render/             # background, chariot, horses, archer, bow, arrows
 ```
 
-React draws only UI (menus, HUD). The game itself runs outside React in the engine, so state updates never re-render the canvas.
-
-## Making your own game
-
-Implement the `Game` interface and swap it in `GameCanvas.tsx`:
-
-```ts
-import type { Game } from "@/game/engine/types";
-import { KEYS } from "@/game/engine/input";
-
-export function createMyGame(): Game {
-  let x = 0;
-  return {
-    reset({ width }) { x = width / 2; },
-    update(dt, { input, emit }) {
-      x += input.axis(KEYS.LEFT, KEYS.RIGHT) * 300 * dt;
-      if (input.wasPressed(...KEYS.CONFIRM)) emit({ type: "score", score: 1 });
-    },
-    render(g, { width, height }) {
-      g.fillStyle = "#000"; g.fillRect(0, 0, width, height);
-      g.fillStyle = "#fff"; g.fillRect(x - 10, height / 2 - 10, 20, 20);
-    },
-  };
-}
-```
-
-- **Coordinates** are logical (`960×540` by default, set in `GameCanvas.tsx`). The engine scales to any screen and handles high-DPI.
-- **`update`** runs at a fixed 60 Hz with constant `dt`; **`render`** runs every animation frame.
-- **Events to the UI** (score, game over, …) go through `emit`. Add new event types to `GameEvent` in `types.ts`.
-- **Assets**: put files in `public/` and load them with `asset()` so the GitHub Pages prefix is applied:
-  ```ts
-  const img = await loadImage(asset("/sprites/player.png"));
-  ```
-  Plain `"/sprites/player.png"` works locally but 404s on Pages.
+The simulation (`sim.ts`, `ai.ts`, `collision.ts`, `ballistics.ts`) has no rendering or DOM code, so it runs under Vitest. Rendering only reads simulation state.
 
 ## Static export limits
 

@@ -1,9 +1,9 @@
-import GameCanvas from "@/components/GameCanvas";
+import DuelScreen from "@/components/DuelScreen";
 
 export default function Home() {
   return (
     <main>
-      <GameCanvas />
+      <DuelScreen />
     </main>
   );
 }

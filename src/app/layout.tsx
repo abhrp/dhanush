@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Dhanush",
-  description: "A browser game built with Next.js, deployed as a static site.",
+  description: "Chariot archery duels from the Mahabharata.",
 };
 
 export const viewport: Viewport = {
@@ -11,7 +11,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#05070f",
+  themeColor: "#120814",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

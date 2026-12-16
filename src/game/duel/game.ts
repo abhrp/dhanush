@@ -1,0 +1,293 @@
+import { ARCHERS, type ArcherDef } from "../data/archers";
+import { difficultyFor, type Difficulty } from "../data/difficulty";
+import type { DuelDef } from "../data/duels";
+import { KEYS } from "../engine/input";
+import { createRng, randomSeed } from "../engine/rng";
+import type { Game, GameContext } from "../engine/types";
+import { AiArcher } from "./ai";
+import { tracePath } from "./ballistics";
+import { Fx } from "./fx";
+import { GROUND_Y, STAGE_W, shoulderOf, type Side } from "./layout";
+import { drawBackground } from "./render/background";
+import { drawArrowShape, drawFighter } from "./render/fighter";
+import { DuelSim, GRAVITY, NOCK_TIME, speedForPower } from "./sim";
+
+export interface DuelStats {
+  shots: number;
+  hits: number;
+  taken: number;
+  seconds: number;
+}
+
+/** Events the duel sends to the React UI. */
+export type DuelEvent =
+  | { type: "score"; player: number; enemy: number }
+  | { type: "end"; winner: Side; stats: DuelStats };
+
+export interface DuelOptions {
+  duel: DuelDef;
+  /** Override the duel's difficulty slot (dev / testing). */
+  slot?: number;
+  seed?: number;
+}
+
+/** Drag this far (logical px) for a full draw. */
+const FULL_DRAW = 170;
+/** Shorter drags are treated as a cancelled shot. */
+const MIN_DRAW = 14;
+/** Allowed launch angles for the player (world radians). */
+const MIN_ANGLE = (-85 * Math.PI) / 180;
+const MAX_ANGLE = (25 * Math.PI) / 180;
+/** Keyboard draw: seconds to reach full power, aim speed in rad/s. */
+const KEY_DRAW_TIME = 0.9;
+const KEY_AIM_SPEED = 1.2;
+const SLOW_MO = 0.3;
+const END_DELAY = 1.8; // real seconds of slow-mo before the result screen
+
+type Aim =
+  | { mode: "pointer"; ax: number; ay: number }
+  | { mode: "keys" };
+
+export interface DuelGame extends Game<DuelEvent> {
+  configure(options: Partial<DuelOptions>): void;
+}
+
+export function createDuelGame(initial: DuelOptions): DuelGame {
+  let options = initial;
+  let difficulty: Difficulty;
+  let looks: Record<Side, ArcherDef>;
+  let sim: DuelSim;
+  let ai: AiArcher;
+  let fx: Fx;
+  let aim: Aim | null = null;
+  let keyAngle = -0.45;
+  let keyPower = 0;
+  let queued: { angle: number; speed: number } | null = null;
+  let prevPointerDown = false;
+  let shake = 0;
+  let flash = 0;
+  let endTimer = 0;
+  let ended = false;
+  let time = 0;
+
+  function clampAngle(a: number): number {
+    return Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, a));
+  }
+
+  /** Current draw from the pointer: pull back from where you pressed. */
+  function pointerDraw(ax: number, ay: number, px: number, py: number) {
+    const dx = ax - px;
+    const dy = ay - py;
+    const len = Math.hypot(dx, dy);
+    let angle = Math.atan2(dy, dx);
+    if (dx < 0) angle = dy < 0 ? MIN_ANGLE : MAX_ANGLE; // pulled forward: pin to the nearest limit
+    return { angle: clampAngle(angle), power: Math.min(1, len / FULL_DRAW), len };
+  }
+
+  function release(angle: number, power: number): void {
+    const speed = speedForPower(power);
+    if (!sim.fire("player", angle, speed)) queued = { angle, speed };
+  }
+
+  function updatePlayer(dt: number, ctx: GameContext<DuelEvent>): void {
+    const { input } = ctx;
+    const me = sim.fighters.player;
+    const p = input.pointer;
+    const pressed = p.down && !prevPointerDown;
+    const released = !p.down && prevPointerDown;
+    prevPointerDown = p.down;
+
+    if (queued && sim.fire("player", queued.angle, queued.speed)) queued = null;
+
+    // Start a draw: pointer on the left part of the field, or Space.
+    if (!aim && pressed && p.x < STAGE_W * 0.6) aim = { mode: "pointer", ax: p.x, ay: p.y };
+    if (!aim && input.wasPressed("Space")) {
+      aim = { mode: "keys" };
+      keyPower = 0;
+    }
+
+    if (aim?.mode === "pointer") {
+      const d = pointerDraw(aim.ax, aim.ay, p.x, p.y);
+      me.draw = d.len >= MIN_DRAW ? { angle: d.angle, power: d.power } : null;
+      if (released) {
+        if (d.len >= MIN_DRAW) release(d.angle, d.power);
+        aim = null;
+        me.draw = null;
+      }
+    } else if (aim?.mode === "keys") {
+      keyAngle = clampAngle(keyAngle + input.axis(KEYS.DOWN, KEYS.UP) * -KEY_AIM_SPEED * dt);
+      keyPower = Math.min(1, keyPower + dt / KEY_DRAW_TIME);
+      me.draw = { angle: keyAngle, power: keyPower };
+      if (!input.isDown("Space")) {
+        release(keyAngle, keyPower);
+        aim = null;
+        me.draw = null;
+      }
+    }
+  }
+
+  function onSimEvents(ctx: GameContext<DuelEvent>): void {
+    for (const e of sim.drain()) {
+      if (e.type === "score") ctx.emit(e);
+      if (e.type === "won") {
+        flash = 1;
+        shake = 10;
+      }
+      if (e.type === "hit") {
+        const back = e.angle + Math.PI;
+        if (e.zone === "body") {
+          fx.burst(e.x, e.y, 22, ["#ff4d4d", "#ffb347", "#fff1c1"], { dir: back, spread: 1.8, speed: 240 });
+          shake = Math.max(shake, 6);
+        } else if (e.zone === "chariot") {
+          fx.burst(e.x, e.y, 10, ["#8a5a32", "#c08a58", "#e3b53c"], { dir: back, spread: 1.4, speed: 150 });
+          shake = Math.max(shake, 2);
+        } else {
+          fx.burst(e.x, e.y, 12, ["rgba(200,160,110,0.8)", "rgba(160,120,80,0.7)"], {
+            dir: -Math.PI / 2, spread: 1.6, speed: 90, gravity: 200, size: 4,
+          });
+        }
+      }
+    }
+  }
+
+  function drawPreview(g: CanvasRenderingContext2D): void {
+    const draw = sim.fighters.player.draw;
+    if (!draw) return;
+    const s = shoulderOf("player");
+    const pts = tracePath(s.x, s.y, draw.angle, speedForPower(draw.power), GRAVITY, difficulty.previewTime, 1 / 60, GROUND_Y);
+    for (let i = 3; i < pts.length; i += 3) {
+      const fade = 1 - i / pts.length;
+      g.fillStyle = `rgba(255,244,214,${0.75 * fade})`;
+      g.beginPath();
+      g.arc(pts[i].x, pts[i].y, 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  function drawDragGuide(g: CanvasRenderingContext2D, ctx: GameContext<DuelEvent>): void {
+    if (aim?.mode !== "pointer") return;
+    const { x, y } = ctx.input.pointer;
+    g.strokeStyle = "rgba(255,244,214,0.35)";
+    g.lineWidth = 1.5;
+    g.setLineDash([4, 5]);
+    g.beginPath();
+    g.moveTo(aim.ax, aim.ay);
+    g.lineTo(x, y);
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = "rgba(255,244,214,0.6)";
+    g.beginPath();
+    g.arc(aim.ax, aim.ay, 7, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  function drawNockRing(g: CanvasRenderingContext2D): void {
+    const me = sim.fighters.player;
+    if (me.nock <= 0 || sim.winner) return;
+    const s = shoulderOf("player");
+    g.strokeStyle = "rgba(255,244,214,0.7)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(s.x, s.y - 52, 7, -Math.PI / 2, -Math.PI / 2 + (1 - me.nock / NOCK_TIME) * Math.PI * 2);
+    g.stroke();
+  }
+
+  return {
+    configure(next) {
+      options = { ...options, ...next };
+    },
+
+    reset() {
+      const { duel } = options;
+      difficulty = difficultyFor(options.slot ?? duel.slot);
+      looks = { player: ARCHERS[duel.player], enemy: ARCHERS[duel.opponent] };
+      const rng = createRng(options.seed ?? randomSeed());
+      sim = new DuelSim();
+      ai = new AiArcher(sim, "enemy", difficulty, rng);
+      fx = new Fx(rng);
+      aim = null;
+      queued = null;
+      keyPower = 0;
+      shake = 0;
+      flash = 0;
+      endTimer = 0;
+      ended = false;
+    },
+
+    update(dt, ctx) {
+      time += dt;
+      const scaled = sim.winner ? dt * SLOW_MO : dt;
+      if (!sim.winner) updatePlayer(dt, ctx);
+      else {
+        aim = null;
+        prevPointerDown = ctx.input.pointer.down;
+      }
+      ai.update(scaled);
+      sim.step(scaled);
+      onSimEvents(ctx);
+      fx.update(scaled);
+      shake = Math.max(0, shake - dt * 30);
+      flash = Math.max(0, flash - dt * 2.5);
+
+      if (sim.winner && !ended) {
+        endTimer += dt;
+        if (endTimer >= END_DELAY) {
+          ended = true;
+          const p = sim.fighters.player;
+          const e = sim.fighters.enemy;
+          ctx.emit({
+            type: "end",
+            winner: sim.winner,
+            stats: { shots: p.shots, hits: p.score, taken: e.score, seconds: sim.time },
+          });
+        }
+      }
+    },
+
+    render(g, ctx) {
+      g.save();
+      // Camera: shake on impacts; slow push-in on the defeated archer.
+      if (shake > 0) g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      if (sim.winner) {
+        const loser = sim.fighters[sim.winner === "player" ? "enemy" : "player"];
+        const z = 1 + 0.35 * easeOut(Math.min(1, endTimer / 1.2));
+        const fx0 = loser.x;
+        const fy0 = GROUND_Y - 110;
+        g.translate(fx0, fy0);
+        g.scale(z, z);
+        g.translate(-fx0, -fy0);
+      }
+
+      drawBackground(g, time);
+
+      for (const s of sim.stuck) {
+        if (s.on === "ground") drawArrowShape(g, s.dx, s.y, s.angle, "#888", 38, 8);
+      }
+      drawFighter(g, sim.fighters.enemy, looks.enemy, time);
+      drawFighter(g, sim.fighters.player, looks.player, time);
+      for (const s of sim.stuck) {
+        if (s.on === "ground") continue;
+        const f = sim.fighters[s.on];
+        const shooter = looks[s.on === "player" ? "enemy" : "player"];
+        drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
+      }
+      for (const a of sim.arrows) {
+        drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner);
+      }
+      fx.render(g);
+      drawPreview(g);
+      drawDragGuide(g, ctx);
+      drawNockRing(g);
+      g.restore();
+
+      if (flash > 0) {
+        g.fillStyle = `rgba(255,245,220,${flash * 0.6})`;
+        g.fillRect(0, 0, ctx.width, ctx.height);
+      }
+    },
+  };
+}
+
+function easeOut(t: number): number {
+  return 1 - (1 - t) ** 3;
+}

@@ -1,0 +1,187 @@
+/* Largest 16:9 box that fits the viewport (letterboxed). */
+.frame {
+  position: relative;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  user-select: none;
+  -webkit-user-select: none;
+  font-size: clamp(0.7rem, 1.6vw, 1rem);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+  background: #2a1636;
+}
+
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.8em 1em;
+  pointer-events: none;
+}
+
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+}
+
+.tallyRight {
+  align-items: flex-end;
+}
+
+.tallyName {
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.pips {
+  display: flex;
+  gap: 0.35em;
+}
+
+.pip,
+.pipOn {
+  width: 0.85em;
+  height: 0.85em;
+  transform: rotate(45deg);
+  border: 2px solid var(--accent);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.pipOn {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+.pauseButton {
+  pointer-events: auto;
+  background: rgb(0 0 0 / 0.25);
+  border: 1px solid rgb(255 255 255 / 0.4);
+  color: var(--fg);
+  border-radius: 6px;
+  padding: 0.25em 0.7em;
+  cursor: pointer;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  padding: 1.5em;
+  text-align: center;
+  background: radial-gradient(ellipse at center, rgb(20 8 24 / 0.72), rgb(10 4 14 / 0.9));
+}
+
+.kicker {
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 0.85em;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 5vw, 3.2rem);
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  line-height: 1.1;
+}
+
+.vs {
+  font-size: 0.5em;
+  color: var(--muted);
+  vertical-align: middle;
+  margin: 0 0.3em;
+}
+
+.devanagari {
+  color: var(--muted);
+  font-size: 1.1em;
+}
+
+.narration {
+  max-width: 38em;
+  font-style: italic;
+  line-height: 1.5;
+  color: #f4e6cc;
+}
+
+.narration cite {
+  display: block;
+  margin-top: 0.4em;
+  font-style: normal;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
+.narration cite::before {
+  content: "— ";
+}
+
+.controls {
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+
+.controls b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.victory {
+  color: var(--accent);
+}
+
+.defeat {
+  color: #ff7b6b;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.25em 1.5em;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats dt {
+  color: var(--muted);
+}
+
+.button {
+  margin-top: 0.4em;
+  padding: 0.7em 2.2em;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #2a1636;
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgb(255 179 71 / 0.45);
+}
+
+.button:focus-visible,
+.pauseButton:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}

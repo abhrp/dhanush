@@ -1,4 +1,4 @@
-# Every push and pull request is linted and built.
+# Every push and pull request is linted, tested and built.
 # Every commit that lands on main is deployed to GitHub Pages.
 name: Build and deploy
 
@@ -33,6 +33,8 @@ jobs:
       - run: npm ci
 
       - run: npm run lint
+
+      - run: npm test
 
       - name: Configure Pages
         id: pages

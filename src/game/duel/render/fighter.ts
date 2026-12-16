@@ -1,0 +1,360 @@
+import type { ArcherDef } from "../../data/archers";
+import { GROUND_Y, LOCAL } from "../layout";
+import type { Fighter } from "../sim";
+
+/** Resting aim when not drawing: bow held slightly raised. */
+const IDLE_ANGLE = -0.35;
+
+/**
+ * Draw a fighter (horses, chariot, banner, archer, bow) facing right in
+ * local space, mirrored for the enemy.
+ */
+export function drawFighter(
+  g: CanvasRenderingContext2D,
+  f: Fighter,
+  look: ArcherDef,
+  time: number,
+): void {
+  g.save();
+  g.translate(f.x, GROUND_Y);
+  g.scale(f.facing, 1);
+
+  // World draw angle → local (mirrored) angle.
+  const worldAngle = f.draw?.angle;
+  const local =
+    worldAngle === undefined ? IDLE_ANGLE : Math.atan2(Math.sin(worldAngle), f.facing * Math.cos(worldAngle));
+  const power = f.draw?.power ?? 0;
+
+  drawBanner(g, look, time);
+  drawHorses(g, look, time);
+  drawWheel(g);
+  drawArcher(g, f, look, local, power);
+  drawChariotBody(g, look);
+  drawBow(g, f, look, local, power);
+
+  g.restore();
+}
+
+function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number): void {
+  const px = -40;
+  g.strokeStyle = "#3b2412";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(px, -74);
+  g.lineTo(px, -222);
+  g.stroke();
+  g.fillStyle = "#e3b53c";
+  g.beginPath();
+  g.arc(px, -224, 3.5, 0, Math.PI * 2);
+  g.fill();
+
+  // Waving pennant
+  g.fillStyle = look.banner;
+  g.beginPath();
+  g.moveTo(px, -218);
+  for (let i = 0; i <= 8; i++) {
+    const u = i / 8;
+    g.lineTo(px - 4 - u * 52, -218 + Math.sin(time * 4 + u * 4) * 3 * u);
+  }
+  for (let i = 8; i >= 0; i--) {
+    const u = i / 8;
+    g.lineTo(px - 4 - u * 52 + u * 8, -188 + Math.sin(time * 4 + u * 4) * 3 * u - u * 10);
+  }
+  g.closePath();
+  g.fill();
+  // Emblem
+  g.fillStyle = "rgba(255,255,255,0.75)";
+  g.beginPath();
+  g.arc(px - 22, -204 + Math.sin(time * 4 + 1.6) * 1.2, 5, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawHorse(g: CanvasRenderingContext2D, x: number, y: number, coat: string, time: number, phase: number): void {
+  const bob = Math.sin(time * 2 + phase) * 1.2;
+  g.save();
+  g.translate(x, y + bob);
+  // legs
+  g.strokeStyle = shade(coat, -0.35);
+  g.lineWidth = 5;
+  g.lineCap = "round";
+  g.beginPath();
+  for (const lx of [-28, -18, 22, 32]) {
+    g.moveTo(lx, 8);
+    g.lineTo(lx + Math.sin(time * 2 + phase + lx) * 1.5, 56 - bob);
+  }
+  g.stroke();
+  // body
+  g.fillStyle = coat;
+  g.beginPath();
+  g.ellipse(0, 0, 40, 17, 0, 0, Math.PI * 2);
+  g.fill();
+  // neck + head
+  g.beginPath();
+  g.moveTo(24, -8);
+  g.lineTo(44, -38);
+  g.lineTo(56, -34);
+  g.lineTo(40, 2);
+  g.closePath();
+  g.fill();
+  g.beginPath();
+  g.ellipse(56, -32, 14, 7, 0.5, 0, Math.PI * 2);
+  g.fill();
+  // mane + tail
+  g.strokeStyle = shade(coat, -0.5);
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(26, -12);
+  g.lineTo(44, -40);
+  g.moveTo(-38, -4);
+  g.quadraticCurveTo(-52, 8, -48, 28);
+  g.stroke();
+  // harness
+  g.strokeStyle = "#e3b53c";
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(30, -14);
+  g.lineTo(34, 10);
+  g.stroke();
+  g.restore();
+}
+
+function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number): void {
+  // Yoke pole
+  g.strokeStyle = "#4a2c14";
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(30, -42);
+  g.lineTo(140, -66);
+  g.stroke();
+  drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3); // far horse
+  drawHorse(g, 104, -58, look.horse, time, 0);
+}
+
+function drawWheel(g: CanvasRenderingContext2D): void {
+  const { x, y, r } = LOCAL.wheel;
+  g.strokeStyle = "#3b2412";
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(x, y, r - 2, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 2.5;
+  g.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * (r - 3), y + Math.sin(a) * (r - 3));
+  }
+  g.stroke();
+  g.fillStyle = "#e3b53c";
+  g.beginPath();
+  g.arc(x, y, 5, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawChariotBody(g: CanvasRenderingContext2D, look: ArcherDef): void {
+  const { x0, y0, x1, y1 } = LOCAL.chariot;
+  g.fillStyle = "#7a4a1f";
+  g.beginPath();
+  g.moveTo(x0, y1);
+  g.lineTo(x0 + 4, y0 + 8);
+  g.quadraticCurveTo(x1 - 6, y0 - 6, x1 + 4, y0 + 4); // swept-up front rail
+  g.lineTo(x1, y1);
+  g.closePath();
+  g.fill();
+  // gold bands
+  g.strokeStyle = look.trim;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(x0 + 2, y0 + 14);
+  g.quadraticCurveTo(x1 - 8, y0 + 2, x1 + 2, y0 + 10);
+  g.moveTo(x0 + 1, y1 - 6);
+  g.lineTo(x1, y1 - 6);
+  g.stroke();
+  // lotus medallion
+  g.fillStyle = look.trim;
+  g.beginPath();
+  g.arc((x0 + x1) / 2 + 4, (y0 + y1) / 2 + 2, 6, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawArcher(
+  g: CanvasRenderingContext2D,
+  f: Fighter,
+  look: ArcherDef,
+  angle: number,
+  power: number,
+): void {
+  const { shoulder, head } = LOCAL;
+  g.save();
+  // Hit reaction: lean back from the blow.
+  const lean = f.recoil > 0 ? -0.22 * (f.recoil / 0.35) : 0;
+  g.translate(-6, -76);
+  g.rotate(lean);
+  g.translate(6, 76);
+
+  // Torso (armour + robe)
+  g.fillStyle = look.robe;
+  g.beginPath();
+  g.roundRect(-19, -124, 26, 56, 8);
+  g.fill();
+  g.strokeStyle = look.trim;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(-17, -120);
+  g.lineTo(5, -86); // sash
+  g.stroke();
+  g.fillStyle = look.trim;
+  g.fillRect(-19, -96, 26, 4); // belt
+
+  // Rear arm (draws the string)
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const pull = 8 - 22 * power;
+  g.strokeStyle = look.skin;
+  g.lineWidth = 6;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(shoulder.x - 4, shoulder.y + 2);
+  g.lineTo(shoulder.x + dx * pull, shoulder.y + dy * pull);
+  g.stroke();
+
+  // Head
+  g.fillStyle = look.hair;
+  g.beginPath();
+  g.arc(head.x - 7, head.y + 2, 7, 0, Math.PI * 2); // hair knot
+  g.fill();
+  g.fillStyle = look.skin;
+  g.beginPath();
+  g.arc(head.x, head.y, head.r, 0, Math.PI * 2);
+  g.fill();
+  // Crown (mukut)
+  g.fillStyle = look.trim;
+  g.beginPath();
+  g.moveTo(head.x - 10, head.y - 6);
+  g.lineTo(head.x - 6, head.y - 22);
+  g.lineTo(head.x, head.y - 12);
+  g.lineTo(head.x + 5, head.y - 22);
+  g.lineTo(head.x + 10, head.y - 6);
+  g.closePath();
+  g.fill();
+  if (look.gem) {
+    g.shadowColor = "#9ff6ff";
+    g.shadowBlur = 8;
+    g.fillStyle = "#c9fbff";
+    g.beginPath();
+    g.arc(head.x + 6, head.y - 4, 2.5, 0, Math.PI * 2);
+    g.fill();
+    g.shadowBlur = 0;
+  }
+  // Eye, looking along the aim
+  g.fillStyle = "#1c120c";
+  g.beginPath();
+  g.arc(head.x + 6, head.y - 1, 1.5, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+function drawBow(
+  g: CanvasRenderingContext2D,
+  f: Fighter,
+  look: ArcherDef,
+  angle: number,
+  power: number,
+): void {
+  const { shoulder } = LOCAL;
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const nx = -dy; // perpendicular
+  const ny = dx;
+  const hand = { x: shoulder.x + dx * 30, y: shoulder.y + dy * 30 };
+  const pull = 8 - 22 * power;
+  const drawHand = { x: shoulder.x + dx * pull, y: shoulder.y + dy * pull };
+  const bend = 14 + 6 * power;
+  const tipA = { x: hand.x + nx * 34 - dx * bend, y: hand.y + ny * 34 - dy * bend };
+  const tipB = { x: hand.x - nx * 34 - dx * bend, y: hand.y - ny * 34 - dy * bend };
+
+  // Front arm
+  g.strokeStyle = look.skin;
+  g.lineWidth = 6;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(shoulder.x, shoulder.y);
+  g.lineTo(hand.x, hand.y);
+  g.stroke();
+
+  // Bow limbs
+  g.strokeStyle = "#5a3416";
+  g.lineWidth = 3.5;
+  g.beginPath();
+  g.moveTo(tipA.x, tipA.y);
+  g.quadraticCurveTo(hand.x + dx * 10 + nx * 20, hand.y + dy * 10 + ny * 20, hand.x, hand.y);
+  g.quadraticCurveTo(hand.x + dx * 10 - nx * 20, hand.y + dy * 10 - ny * 20, tipB.x, tipB.y);
+  g.stroke();
+
+  // String
+  const nocked = f.nock <= 0;
+  const stringAt = f.draw || nocked ? drawHand : null;
+  g.strokeStyle = "rgba(240,230,210,0.9)";
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(tipA.x, tipA.y);
+  if (stringAt) g.lineTo(stringAt.x, stringAt.y);
+  g.lineTo(tipB.x, tipB.y);
+  g.stroke();
+
+  // Nocked arrow
+  if (nocked) {
+    const tail = stringAt ?? drawHand;
+    drawArrowShape(g, tail.x + dx * 38, tail.y + dy * 38, angle, look.banner);
+  }
+}
+
+/** Arrow with its tip at (x, y) pointing along angle. Shared with flying/stuck arrows. */
+export function drawArrowShape(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  fletch: string,
+  length = 38,
+  embedded = 0,
+): void {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const tipX = x - dx * embedded;
+  const tipY = y - dy * embedded;
+  const tailX = x - dx * length;
+  const tailY = y - dy * length;
+  g.strokeStyle = "#d9c7a3";
+  g.lineWidth = 2;
+  g.lineCap = "butt";
+  g.beginPath();
+  g.moveTo(tailX, tailY);
+  g.lineTo(tipX, tipY);
+  g.stroke();
+  if (!embedded) {
+    g.fillStyle = "#dfe6f2";
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x - dx * 9 - dy * 4, y - dy * 9 + dx * 4);
+    g.lineTo(x - dx * 9 + dy * 4, y - dy * 9 - dx * 4);
+    g.closePath();
+    g.fill();
+  }
+  g.strokeStyle = fletch;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(tailX + dx * 2, tailY + dy * 2);
+  g.lineTo(tailX + dx * 9, tailY + dy * 9);
+  g.stroke();
+}
+
+function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) =>
+    Math.round(Math.min(255, Math.max(0, amount < 0 ? v * (1 + amount) : v + (255 - v) * amount)));
+  const r = ch((n >> 16) & 255);
+  const gr = ch((n >> 8) & 255);
+  const b = ch(n & 255);
+  return `rgb(${r},${gr},${b})`;
+}

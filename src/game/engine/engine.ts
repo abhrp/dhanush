@@ -1,31 +1,31 @@
 import { Input } from "./input";
 import { createLoop, type Loop } from "./loop";
-import type { Game, GameContext, GameEvent } from "./types";
+import type { Game, GameContext } from "./types";
 
-export interface EngineOptions {
+export interface EngineOptions<E> {
   /** Logical resolution. The canvas is scaled to fit while keeping this aspect ratio. */
   width: number;
   height: number;
-  onEvent?: (event: GameEvent) => void;
+  onEvent?: (event: E) => void;
 }
 
 /**
  * Glue between a Game and the browser: owns the canvas, a fixed-step loop,
  * input and high-DPI scaling. Framework-agnostic — React only mounts it.
  */
-export class Engine {
+export class Engine<E> {
   readonly input: Input;
   private readonly g: CanvasRenderingContext2D;
   private readonly loop: Loop;
-  private readonly ctx: GameContext;
+  private readonly ctx: GameContext<E>;
   private readonly resizeObserver: ResizeObserver;
   private scale = 1;
   private paused = true;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly game: Game,
-    private readonly opts: EngineOptions,
+    private readonly game: Game<E>,
+    private readonly opts: EngineOptions<E>,
   ) {
     const g = canvas.getContext("2d");
     if (!g) throw new Error("Canvas 2D context unavailable");
