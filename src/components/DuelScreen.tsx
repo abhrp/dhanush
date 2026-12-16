@@ -20,6 +20,7 @@ import { AssetLoader, type LoadItem } from "@/game/engine/loader";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
 import { LoadingSpinner } from "./LoadingSpinner";
+import { PerfOverlay, type PerfSample } from "./PerfOverlay";
 import { SettingsPanel } from "./SettingsPanel";
 
 type Status = "choose" | "intro" | "playing" | "paused" | "over";
@@ -328,6 +329,34 @@ export default function DuelScreen() {
     [begin],
   );
 
+  /** For the perf overlay and benchmarks (window.__perf with ?perf). */
+  const perfSample = useCallback((): PerfSample | null => {
+    const engine = engineRef.current;
+    if (!engine) return null;
+    const gl = webglRef.current;
+    const d = gameRef.current?.debug();
+    const q = gl?.qualityState;
+    gl?.countDrawCalls();
+    const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    return {
+      ...engine.stats.summary(),
+      renderer: gl ? "webgl" : "canvas",
+      quality: q ? `${q.setting === "auto" ? `auto→${q.tier}` : q.tier} ×${q.scale} @${q.res.toFixed(2)}` : undefined,
+      drawCalls: gl?.lastDrawCalls,
+      particles: d?.particles,
+      arrows: d?.arrows,
+      heapMb: mem ? mem.usedJSHeapSize / 1048576 : undefined,
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("perf")) return;
+    Object.assign(window, {
+      __perf: perfSample,
+      __perfReset: () => engineRef.current?.stats.reset(),
+    });
+  }, [perfSample]);
+
   const chooseQuality = useCallback((q: Quality) => {
     setQuality(q);
     save("quality", q);
@@ -395,6 +424,7 @@ export default function DuelScreen() {
   return (
     <div className={styles.frame}>
       <div ref={glHostRef} className={styles.glHost} hidden={!webgl} aria-hidden />
+      <PerfOverlay sample={perfSample} />
       <canvas
         ref={canvasRef}
         className={`${styles.canvas} ${webgl ? styles.overlayCanvas : ""}`}

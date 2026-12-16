@@ -1,5 +1,6 @@
 import { Input } from "./input";
 import { createLoop, type Loop } from "./loop";
+import { FrameStats } from "./stats";
 import type { Game, GameContext } from "./types";
 
 export interface EngineOptions<E> {
@@ -15,6 +16,9 @@ export interface EngineOptions<E> {
  */
 export class Engine<E> {
   readonly input: Input;
+  /** Frame timing (for the perf overlay and benchmarks). */
+  readonly stats = new FrameStats();
+  private lastFrame = 0;
   private readonly g: CanvasRenderingContext2D;
   private readonly loop: Loop;
   private readonly ctx: GameContext<E>;
@@ -46,10 +50,18 @@ export class Engine<E> {
 
     this.loop = createLoop({
       update: (dt) => {
+        const t0 = performance.now();
         if (!this.paused) this.game.update(dt, this.ctx);
         this.input.endStep();
+        this.stats.updateMs = performance.now() - t0;
       },
-      render: () => this.render(),
+      render: () => {
+        const t0 = performance.now();
+        if (!this.paused && this.lastFrame) this.stats.frame(t0 - this.lastFrame);
+        this.lastFrame = t0;
+        this.render();
+        this.stats.renderMs = performance.now() - t0;
+      },
     });
 
     this.game.reset(this.ctx);

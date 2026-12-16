@@ -117,6 +117,30 @@ export class WebglRenderer implements WorldRenderer {
     this.applyFilters();
   }
 
+  private drawCalls = 0;
+  private drawCallsLast = 0;
+  private counting = false;
+
+  /** Count WebGL draw calls per frame (perf overlay only: wraps the GL context). */
+  countDrawCalls(): void {
+    if (this.counting) return;
+    const gl = (this.renderer as unknown as { gl?: WebGL2RenderingContext }).gl;
+    if (!gl) return;
+    this.counting = true;
+    for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"] as const) {
+      const fn = gl[name].bind(gl) as (...args: unknown[]) => void;
+      (gl as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+        this.drawCalls++;
+        fn(...args);
+      };
+    }
+  }
+
+  /** Draw calls in the last frame (0 unless counting). */
+  get lastDrawCalls(): number {
+    return this.drawCallsLast;
+  }
+
   /** Current tier and render scale, for the perf overlay. */
   get qualityState(): { setting: Quality; tier: string; scale: number; res: number } {
     return { setting: this.quality.setting, tier: this.quality.tier, scale: this.quality.scale, res: this.res };
@@ -156,7 +180,9 @@ export class WebglRenderer implements WorldRenderer {
     this.world.position.set(c.fx + c.dx, c.fy + c.dy);
     this.world.scale.set(c.zoom);
     if (this.film.enabled) this.film.seed = Math.random();
+    this.drawCalls = 0;
     this.renderer.render(this.stage);
+    this.drawCallsLast = this.drawCalls;
 
     // The 2D canvas above is now an overlay: clear it, then draw what is
     // not yet in the WebGL scene.

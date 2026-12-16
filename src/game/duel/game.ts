@@ -98,6 +98,8 @@ export interface DuelGame extends Game<DuelEvent> {
     score: [number, number];
     /** Blood stains on the ground (tests of the blood setting). */
     bloodStains: number;
+    particles: number;
+    arrows: number;
     draw: { angle: number; power: number } | null;
     pointer: { x: number; y: number; down: boolean };
   };
@@ -565,6 +567,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         pointer: { ...lastPointer },
         score: [sim.fighters.player.score, sim.fighters.enemy.score],
         bloodStains: fx.stains.filter((st) => st.rgb === BLOOD_RGB).length,
+        particles: fx.particles.length,
+        arrows: sim.arrows.length,
       };
     },
 
