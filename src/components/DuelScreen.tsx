@@ -54,6 +54,7 @@ export default function DuelScreen() {
         if (e.type === "score") setScore({ player: e.player, enemy: e.enemy });
         if (e.type === "end") {
           engine.pause();
+          audio.stopAll(0.4); // let the death call fade, not cut
           setResult({ winner: e.winner, stats: e.stats });
           setStatus("over");
         }
@@ -74,20 +75,22 @@ export default function DuelScreen() {
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
     Object.assign(window, {
-      __renderSfx: async (name: SoundName) => {
+      __renderSfx: async (name: SoundName, seconds = SOUND_LENGTH[name]) => {
         const rate = 44100;
-        const ctx = new OfflineAudioContext(2, Math.ceil(rate * SOUND_LENGTH[name]), rate);
+        const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
         playSound(name, ctx, ctx.destination, 0, 0);
         const data = (await ctx.startRendering()).getChannelData(0);
         let peak = 0;
         let sum = 0;
         let bad = 0;
-        for (const x of data) {
+        let last = 0;
+        data.forEach((x, i) => {
           if (!Number.isFinite(x)) bad++;
           peak = Math.max(peak, Math.abs(x));
           sum += x * x;
-        }
-        return { peak, rms: Math.sqrt(sum / data.length), nonFinite: bad };
+          if (Math.abs(x) > 0.001) last = i; // about −60 dB
+        });
+        return { peak, rms: Math.sqrt(sum / data.length), nonFinite: bad, audibleUntil: last / rate };
       },
     });
   }, []);
@@ -106,6 +109,8 @@ export default function DuelScreen() {
     setMuted(m);
     audioRef.current?.setMuted(m);
     audioRef.current?.unlock();
+    audioRef.current?.resume();
+    audioRef.current?.newRound();
     gameRef.current?.configure(urlOverrides());
     setScore({ player: 0, enemy: 0 });
     setResult(null);
@@ -116,11 +121,13 @@ export default function DuelScreen() {
 
   const pause = useCallback(() => {
     engineRef.current?.pause();
+    audioRef.current?.suspend();
     setStatus("paused");
   }, []);
 
   const resume = useCallback(() => {
     engineRef.current?.resume();
+    audioRef.current?.resume();
     setStatus("playing");
     canvasRef.current?.focus();
   }, []);

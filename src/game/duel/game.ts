@@ -83,9 +83,12 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let time = 0;
   let drift = 0;
   const wasDrawing: Record<Side, boolean> = { player: false, enemy: false };
+  /** After the death call, the slow-motion ending plays in silence. */
+  let silenced = false;
 
   /** Stereo position for a world x: left speaker for Arjuna's side. */
   function play(name: SoundName, x: number = STAGE_W / 2): void {
+    if (silenced) return;
     options.sound?.play(name, ((x / STAGE_W) * 2 - 1) * 0.7);
   }
 
@@ -176,6 +179,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "won") {
         play(e.winner === "player" ? "victory" : "defeat");
+        silenced = true; // stray arrows landing in slow motion stay quiet
         // The fallen archer: a heavier spray, and a pool spreading under the chariot.
         const loser = sim.fighters[opponentOf(e.winner)];
         const chest = aimPointOf(loser.side, loser.x);
@@ -310,6 +314,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       flash = 0;
       endTimer = 0;
       ended = false;
+      silenced = false;
+      wasDrawing.player = false;
+      wasDrawing.enemy = false;
     },
 
     update(dt, ctx) {
