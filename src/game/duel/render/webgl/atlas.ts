@@ -1,7 +1,9 @@
-import { ImageSource, Rectangle, Texture } from "pixi.js";
+import { Assets, ImageSource, Rectangle, Texture, setKTXTranscoderPath, type TextureSource } from "pixi.js";
+import "pixi.js/ktx2";
 import { frameGeometry } from "@/game/assets/frames";
 import type { AtlasManifest, Pass } from "@/game/assets/manifest";
 import { validateManifest } from "@/game/assets/validate";
+import { asset } from "@/game/engine/assets";
 import type { AssetLoader } from "@/game/engine/loader";
 
 /** A loaded sprite atlas: one texture per frame and pass. */
@@ -12,8 +14,24 @@ export interface Atlas {
   destroy(): void;
 }
 
-/** Page formats in order of preference (KTX2 joins when the transcoder is in). */
-export type PageFormat = "webp" | "png";
+/**
+ * Page format: KTX2 (Basis Universal, transcoded to the GPU's compressed
+ * format, ~4–6× less GPU memory) when the atlas has it, else WebP, else PNG.
+ */
+export type PageFormat = "ktx2" | "webp" | "png";
+
+let transcoderSet = false;
+
+/** Serve the KTX2 transcoder ourselves (copied into public/ at build), not from a CDN. */
+function useLocalTranscoder(): void {
+  if (transcoderSet) return;
+  transcoderSet = true;
+  // Absolute URLs: PixiJS's worker runs from a blob: URL, where relative paths don't resolve.
+  setKTXTranscoderPath({
+    jsUrl: new URL(asset("/transcoders/ktx/libktx.js"), location.href).href,
+    wasmUrl: new URL(asset("/transcoders/ktx/libktx.wasm"), location.href).href,
+  });
+}
 
 /**
  * Load an atlas: manifest first (validated), then every page of every pass
@@ -22,7 +40,7 @@ export type PageFormat = "webp" | "png";
 export async function loadAtlas(
   manifestUrl: string,
   loader: AssetLoader,
-  format: PageFormat = "webp",
+  format: PageFormat = "ktx2",
   onProgress?: (fraction: number) => void,
 ): Promise<Atlas> {
   const manifest = JSON.parse(new TextDecoder().decode(await loader.fetch(manifestUrl))) as AtlasManifest;
@@ -33,19 +51,31 @@ export async function loadAtlas(
   const items = manifest.pages.flatMap((page, i) =>
     manifest.passes.map((pass) => {
       const f = page.files[pass]!;
-      const file = format === "webp" && f.webp ? f.webp : f.png;
-      const bytes = format === "webp" && f.webp ? f.bytes.webp : f.bytes.png;
-      return { page: i, pass, path: base + file, bytes };
+      const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : format !== "png" && f.webp ? "webp" : "png";
+      return { page: i, pass, kind, path: base + f[kind]!, bytes: f.bytes[kind] };
     }),
   );
   await loader.loadAll(items, (p) => onProgress?.(p.total ? p.loaded / p.total : 0));
 
-  const sources = new Map<string, ImageSource>();
+  const sources = new Map<string, TextureSource>();
+  const blobs: string[] = [];
   await Promise.all(
     items.map(async (it) => {
       const data = await loader.fetch(it.path, it.bytes);
       // Normal and mask pages hold data, not colour: no premultiplying or colour conversion.
       const isData = it.pass === "normal" || it.pass === "mask";
+      if (it.kind === "ktx2") {
+        // Already downloaded (with progress): hand the bytes to PixiJS's KTX2 worker as a blob.
+        useLocalTranscoder();
+        const url = URL.createObjectURL(new Blob([data], { type: "image/ktx2" }));
+        blobs.push(url);
+        const texture = await Assets.load<Texture>({ src: url, parser: "loadKTX2" });
+        // The packer premultiplies colour pages before encoding; data pages stay straight.
+        texture.source.alphaMode = isData ? "no-premultiply-alpha" : "premultiplied-alpha";
+        texture.source.label = it.path;
+        sources.set(`${it.page}:${it.pass}`, texture.source);
+        return;
+      }
       const bitmap = await createImageBitmap(new Blob([data]), {
         premultiplyAlpha: isData ? "none" : "default",
         colorSpaceConversion: isData ? "none" : "default",
@@ -90,7 +120,11 @@ export async function loadAtlas(
     },
     destroy() {
       for (const t of cache.values()) t.destroy(false);
-      for (const s of sources.values()) s.destroy();
+      // KTX2 sources belong to PixiJS's Assets: unload those, destroy the rest.
+      for (const s of sources.values()) if (!s.label?.endsWith(".ktx2")) s.destroy();
+      for (const url of blobs) {
+        void Assets.unload(url).finally(() => URL.revokeObjectURL(url));
+      }
       cache.clear();
       sources.clear();
     },

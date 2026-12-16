@@ -16,6 +16,7 @@ import { HITS_TO_WIN } from "@/game/duel/sim";
 import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
 import { Music } from "@/game/engine/music";
+import { asset } from "@/game/engine/assets";
 import { AssetLoader, type LoadItem } from "@/game/engine/loader";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
@@ -231,6 +232,15 @@ export default function DuelScreen() {
     Object.assign(window, {
       __duel: () => gameRef.current?.debug(),
       __webgl: () => webglRef.current,
+      __loadAtlas: async (url: string, format?: "ktx2" | "webp" | "png") => {
+        const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
+        const atlas = await loadAtlas(asset(url), loaderRef.current ?? new AssetLoader(), format);
+        const names = Object.keys(atlas.manifest.frames);
+        const t = atlas.frame(names[0]);
+        const out = { frames: names.length, format: t.source.format, size: [t.source.pixelWidth, t.source.pixelHeight], mips: t.source.mipLevelCount, orig: [t.orig.width, t.orig.height], anchor: [t.defaultAnchor?.x, t.defaultAnchor?.y] };
+        atlas.destroy();
+        return out;
+      },
       __renderSfx: async (name: SoundName, seconds = SOUND_LENGTH[name]) => {
         const rate = 44100;
         const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);

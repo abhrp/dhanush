@@ -1,7 +1,7 @@
 /**
  * Sprite packer: render passes in, atlas pages and a manifest out.
  *
- *   node tools/pack/pack.ts <renders dir> <out dir> [--name set] [--max 2048] [--padding 2] [--pot]
+ *   node tools/pack/pack.ts <renders dir> <out dir> [--name set] [--max 2048] [--padding 2] [--pot] [--ktx2]
  *
  * Input: PNG renders, one per frame and pass: idle_0001.png (beauty),
  * idle_0001.normal.png, idle_0001.mask.png, idle_0001.emit.png. Frame names
@@ -13,11 +13,15 @@
  *
  * Patterns use * as a wildcard; the last matching pattern wins. Frames are
  * trimmed to the beauty pass's alpha (shared by every pass), packed with
- * MaxRects, and written as PNG pages plus a WebP fallback.
+ * MaxRects, and written as PNG pages plus a WebP fallback; with --ktx2 also
+ * as KTX2 (Basis Universal: ETC1S for colour, UASTC for normal and mask
+ * data, with mipmaps), which stays compressed on the GPU.
  */
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { packRects } from "../../src/game/assets/maxrects.ts";
 import {
   MANIFEST_VERSION,
@@ -57,6 +61,8 @@ export interface PackArgs {
   padding?: number;
   pot?: boolean;
   webp?: boolean;
+  /** Also encode KTX2 (Basis Universal) pages with KTX-Software's `ktx`. */
+  ktx2?: boolean;
 }
 
 export async function pack(a: PackArgs): Promise<AtlasManifest> {
@@ -119,6 +125,11 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
         files.webp = `${base}.webp`;
         files.bytes.webp = webp.length;
       }
+      if (a.ktx2) {
+        const file = `${base}.ktx2`;
+        files.ktx2 = file;
+        files.bytes.ktx2 = await encodeKtx2(img.clone(), pass, join(a.out, file));
+      }
       manifest.pages[pi].files[pass] = files;
     }
   }
@@ -137,6 +148,48 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
   if (problems.length) throw new Error(`Invalid atlas ${name}:\n  ${problems.join("\n  ")}`);
   writeFileSync(join(a.out, `${name}.json`), JSON.stringify(manifest, null, 1) + "\n");
   return manifest;
+}
+
+/** The `ktx` tool: $KTX, KTX-Software in ~/.local/ktx, or on the PATH. */
+export function ktxTool(): string {
+  if (process.env.KTX) return process.env.KTX;
+  const local = join(homedir(), ".local/ktx/bin/ktx");
+  return existsSync(local) ? local : "ktx";
+}
+
+/**
+ * Encode one page as KTX2. Colour (beauty, emission) is premultiplied first,
+ * then ETC1S in sRGB: small, and PixiJS blends premultiplied. Data (normal,
+ * mask) stays straight and linear in UASTC with Zstandard, which keeps
+ * normals smooth. Mipmaps for the lower quality tiers.
+ */
+async function encodeKtx2(img: Sharp, pass: Pass, out: string): Promise<number> {
+  const isData = pass === "normal" || pass === "mask";
+  const tmp = `${out}.tmp.png`;
+  if (isData) await img.png().toFile(tmp);
+  else {
+    const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255;
+      data[i] = Math.round(data[i] * a);
+      data[i + 1] = Math.round(data[i + 1] * a);
+      data[i + 2] = Math.round(data[i + 2] * a);
+    }
+    await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toFile(tmp);
+  }
+  const args = isData
+    ? ["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--encode", "uastc", "--uastc-quality", "2", "--zstd", "18"]
+    : ["--format", "R8G8B8A8_SRGB", "--encode", "basis-lz", "--clevel", "2", "--qlevel", "160"];
+  try {
+    execFileSync(ktxTool(), ["create", ...args, "--generate-mipmap", tmp, out], { stdio: ["ignore", "ignore", "pipe"] });
+  } catch (e) {
+    const err = e as { code?: string; stderr?: Buffer };
+    if (err.code === "ENOENT") throw new Error("KTX-Software's `ktx` tool not found: install it to ~/.local/ktx or set $KTX");
+    throw new Error(`ktx create failed for ${out}: ${err.stderr?.toString().trim()}`);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+  return statSync(out).size;
 }
 
 async function readSources(dir: string): Promise<Source[]> {
@@ -204,15 +257,19 @@ if (import.meta.main) {
   };
   const [input, out] = argv.filter((x, i) => !x.startsWith("--") && !argv[i - 1]?.match(/^--(name|max|padding)$/));
   if (!input || !out) {
-    console.error("Usage: node tools/pack/pack.ts <renders dir> <out dir> [--name set] [--max 2048] [--padding 2] [--pot] [--no-webp]");
+    console.error("Usage: node tools/pack/pack.ts <renders dir> <out dir> [--name set] [--max 2048] [--padding 2] [--pot] [--no-webp] [--ktx2]");
     process.exit(1);
   }
   const m = await pack({
     input, out, name: flag("name"),
     maxSize: flag("max") ? Number(flag("max")) : undefined,
     padding: flag("padding") ? Number(flag("padding")) : undefined,
-    pot: argv.includes("--pot"), webp: !argv.includes("--no-webp"),
+    pot: argv.includes("--pot"), webp: !argv.includes("--no-webp"), ktx2: argv.includes("--ktx2"),
   });
-  const bytes = m.pages.flatMap((p) => Object.values(p.files)).reduce((s, f) => s + (f?.bytes.png ?? 0), 0);
-  console.log(`${m.name}: ${Object.keys(m.frames).length} frames, ${m.pages.length} page(s) × ${m.passes.join("/")}, ${(bytes / 1024).toFixed(0)} KB PNG`);
+  const sum = (k: "png" | "webp" | "ktx2") => m.pages.flatMap((p) => Object.values(p.files)).reduce((s, f) => s + (f?.bytes[k] ?? 0), 0);
+  const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
+  console.log(
+    `${m.name}: ${Object.keys(m.frames).length} frames, ${m.pages.length} page(s) × ${m.passes.join("/")}; ` +
+      `PNG ${kb(sum("png"))}, WebP ${kb(sum("webp"))}${sum("ktx2") ? `, KTX2 ${kb(sum("ktx2"))}` : ""}`,
+  );
 }

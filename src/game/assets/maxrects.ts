@@ -102,7 +102,8 @@ class Bin {
   }
 
   usedSize(pot: boolean): Size {
-    const round = (n: number) => (pot ? 2 ** Math.ceil(Math.log2(Math.max(1, n))) : n);
+    // Multiples of 4 at least: block-compressed GPU formats (KTX2) need whole 4×4 blocks.
+    const round = (n: number) => (pot ? 2 ** Math.ceil(Math.log2(Math.max(4, n))) : Math.ceil(Math.max(1, n) / 4) * 4);
     return { w: round(this.maxX), h: round(this.maxY) };
   }
 

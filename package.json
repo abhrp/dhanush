@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node scripts/bench.mjs",
-    "pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/pack/pack.ts"
+    "pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/pack/pack.ts",
+    "predev": "node scripts/copy-transcoders.mjs",
+    "prebuild": "node scripts/copy-transcoders.mjs"
   },
   "dependencies": {
     "next": "16.5.2",

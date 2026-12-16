@@ -3,7 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
-import { alphaBox, pack } from "./pack.ts";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { alphaBox, ktxTool, pack } from "./pack.ts";
+
+const hasKtx = (() => {
+  try {
+    execFileSync(ktxTool(), ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 const dir = mkdtempSync(join(tmpdir(), "pack-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -55,6 +66,26 @@ describe("pack", () => {
     };
     expect(await at(page.files.beauty!.png)).toEqual([0xc0, 0x40, 0x20, 255]);
     expect(await at(page.files.normal!.png)).toEqual([0x80, 0x80, 0xff, 255]);
+  });
+
+  // Needs KTX-Software's `ktx` (not installed in CI).
+  it.skipIf(!hasKtx)("encodes KTX2 pages: ETC1S for colour, UASTC for data, with mipmaps", async () => {
+    const input = join(dir, "k");
+    mkdirSync(input, { recursive: true });
+    writeFileSync(join(input, "a.png"), await disc(100, 80, 30, "#c04020"));
+    writeFileSync(join(input, "a.normal.png"), await disc(100, 80, 30, "#8080ff"));
+    const out = join(dir, "kout");
+    const m = await pack({ input, out, name: "k", ktx2: true });
+    const files = m.pages[0].files;
+    for (const pass of ["beauty", "normal"] as const) {
+      const bytes = readFileSync(join(out, files[pass]!.ktx2!));
+      expect(bytes.subarray(1, 7).toString("latin1")).toBe("KTX 20");
+      expect(files[pass]!.bytes.ktx2).toBe(bytes.length);
+    }
+    const info = (f: string) => execFileSync(ktxTool(), ["info", join(out, f)]).toString();
+    expect(info(files.beauty!.ktx2!)).toMatch(/KTX_SS_BASIS_LZ/);
+    expect(info(files.normal!.ktx2!)).toMatch(/KTX_SS_ZSTD/);
+    expect(info(files.beauty!.ktx2!)).toMatch(/levelCount: [2-9]/);
   });
 
   it("alphaBox finds the opaque bounds", () => {
