@@ -14,6 +14,7 @@ export function drawFighter(
   f: Fighter,
   look: ArcherDef,
   time: number,
+  wind = 0,
 ): void {
   g.save();
   g.translate(f.x, GROUND_Y);
@@ -27,7 +28,9 @@ export function drawFighter(
 
   // Gallop faster the faster the chariot moves; wheel turns with distance.
   const pace = 1 + Math.abs(f.vx) / 40;
-  drawBanner(g, look, time);
+  // Banners stream downwind (in local space, so mirrored for the enemy).
+  const stream = wind === 0 ? -1 : Math.sign(wind) * f.facing;
+  drawBanner(g, look, time, stream, Math.min(1, Math.abs(wind) / 200));
   drawHorses(g, look, time, pace);
   drawWheel(g, f.wheel * f.facing);
   drawArcher(g, f, look, local, power);
@@ -37,7 +40,7 @@ export function drawFighter(
   g.restore();
 }
 
-function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number): void {
+function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number, dir: number, strength: number): void {
   const px = -40;
   g.strokeStyle = "#3b2412";
   g.lineWidth = 3;
@@ -50,24 +53,27 @@ function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number):
   g.arc(px, -224, 3.5, 0, Math.PI * 2);
   g.fill();
 
-  // Waving pennant
+  // Pennant: flutters faster and flies straighter in a stronger wind.
+  const speed = 4 + strength * 6;
+  const amp = 3 + strength * 3;
+  const droop = 10 * (1 - strength);
   g.fillStyle = look.banner;
   g.beginPath();
   g.moveTo(px, -218);
   for (let i = 0; i <= 8; i++) {
     const u = i / 8;
-    g.lineTo(px - 4 - u * 52, -218 + Math.sin(time * 4 + u * 4) * 3 * u);
+    g.lineTo(px + dir * (4 + u * 52), -218 + Math.sin(time * speed + u * 4) * amp * u + droop * u);
   }
   for (let i = 8; i >= 0; i--) {
     const u = i / 8;
-    g.lineTo(px - 4 - u * 52 + u * 8, -188 + Math.sin(time * 4 + u * 4) * 3 * u - u * 10);
+    g.lineTo(px + dir * (4 + u * 52 - u * 8), -188 + Math.sin(time * speed + u * 4) * amp * u - u * 10 + droop * u);
   }
   g.closePath();
   g.fill();
   // Emblem
   g.fillStyle = "rgba(255,255,255,0.75)";
   g.beginPath();
-  g.arc(px - 22, -204 + Math.sin(time * 4 + 1.6) * 1.2, 5, 0, Math.PI * 2);
+  g.arc(px + dir * 22, -204 + Math.sin(time * speed + 1.6) * 1.2 + droop * 0.4, 5, 0, Math.PI * 2);
   g.fill();
 }
 

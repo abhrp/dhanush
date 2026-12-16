@@ -1,5 +1,6 @@
-import { integrate, velocityFromAngle } from "./ballistics";
+import { integrate, velocityFromAngle, type Air } from "./ballistics";
 import { sweep } from "./collision";
+import { CALM, type Wind } from "./wind";
 import {
   FACING,
   GROUND_Y,
@@ -15,6 +16,8 @@ import {
 } from "./layout";
 
 export const GRAVITY = 650; // px/s²
+/** Quadratic air drag: about 70 px/s² of slowing at full draw speed. */
+export const DRAG = 6e-5;
 export const MIN_SPEED = 420; // px/s at the lightest draw (falls short of the enemy)
 export const MAX_SPEED = 1100; // px/s at full draw
 export const NOCK_TIME = 0.6; // s between shots
@@ -106,7 +109,10 @@ export class DuelSim {
   private nextId = 1;
   private shapes: Record<Side, HitShape[]>;
 
-  constructor(readonly hitsToWin = HITS_TO_WIN) {
+  constructor(
+    readonly hitsToWin = HITS_TO_WIN,
+    readonly wind: Wind = CALM,
+  ) {
     const fighter = (side: Side): Fighter => ({
       side,
       x: START_X[side],
@@ -136,6 +142,11 @@ export class DuelSim {
     return this.shapes[side];
   }
 
+  /** The air right now: gravity, drag and the current wind. */
+  get air(): Air {
+    return { gravity: GRAVITY, drag: DRAG, wind: this.wind.at(this.time) };
+  }
+
   canFire(side: Side): boolean {
     return this.winner === null && this.fighters[side].nock <= 0;
   }
@@ -153,6 +164,7 @@ export class DuelSim {
   }
 
   step(dt: number): void {
+    const air = this.air;
     this.time += dt;
     for (const f of Object.values(this.fighters)) {
       f.nock = Math.max(0, f.nock - dt);
@@ -164,7 +176,7 @@ export class DuelSim {
     const prev = new Map<number, { x: number; y: number }>();
     for (const a of this.arrows) {
       prev.set(a.id, { x: a.x, y: a.y });
-      integrate(a, dt, GRAVITY);
+      integrate(a, dt, air);
     }
 
     // Arrows cutting arrows: resolved first, earliest meeting wins.
@@ -194,16 +206,24 @@ export class DuelSim {
   }
 
   /**
-   * Where an arrow will first strike if nothing moves from here on:
-   * the opponent's current shapes or the ground. Used by the AI to judge threats.
+   * Where an arrow will first strike: the opponent's shapes (where they are
+   * now, or at `targetX` if given) or the ground. Used by the AI to judge threats.
    */
-  predictImpact(arrow: Arrow, maxTime = 3, dt = 1 / 60): { zone: PendingHit["zone"]; time: number; x: number; y: number } | null {
+  predictImpact(
+    arrow: Arrow,
+    maxTime = 3,
+    dt = 1 / 60,
+    targetX?: number,
+  ): { zone: PendingHit["zone"]; time: number; x: number; y: number } | null {
     const a = { ...arrow };
+    const air = this.air;
+    const target = opponentOf(arrow.side);
+    const shapes = targetX === undefined ? this.shapes[target] : hitShapesOf(target, targetX);
     for (let t = 0; t < maxTime; t += dt) {
       const px = a.x;
       const py = a.y;
-      integrate(a, dt, GRAVITY);
-      const hit = this.collide(a, px, py);
+      integrate(a, dt, air);
+      const hit = this.collide(a, px, py, shapes);
       if (hit) return { zone: hit.zone, time: t + dt * hit.t, x: hit.x, y: hit.y };
     }
     return null;
@@ -233,7 +253,12 @@ export class DuelSim {
     return out.sort((p, q) => p.t - q.t);
   }
 
-  private collide(a: Arrow, px: number, py: number): PendingHit | null {
+  private collide(
+    a: Arrow,
+    px: number,
+    py: number,
+    shapes: readonly HitShape[] = this.shapes[opponentOf(a.side)],
+  ): PendingHit | null {
     let best: PendingHit | null = null;
     const consider = (t: number | null, zone: PendingHit["zone"]) => {
       if (t !== null && (best === null || t < best.t)) {
@@ -241,7 +266,7 @@ export class DuelSim {
       }
     };
     // Arrows never strike their own side.
-    for (const { zone, shape } of this.shapes[opponentOf(a.side)]) {
+    for (const { zone, shape } of shapes) {
       consider(sweep(px, py, a.x, a.y, shape), zone);
     }
     if (a.y >= GROUND_Y) consider(Math.max(0, (GROUND_Y - py) / (a.y - py)), "ground");

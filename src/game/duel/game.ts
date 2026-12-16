@@ -10,7 +10,8 @@ import { Fx } from "./fx";
 import { GROUND_Y, LOCAL, STAGE_W, shoulderOf, type Side } from "./layout";
 import { drawBackground } from "./render/background";
 import { drawArrowShape, drawFighter } from "./render/fighter";
-import { DuelSim, GRAVITY, NOCK_TIME, speedForPower } from "./sim";
+import { DuelSim, NOCK_TIME, speedForPower } from "./sim";
+import { createWind } from "./wind";
 
 export interface DuelStats {
   shots: number;
@@ -73,6 +74,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let endTimer = 0;
   let ended = false;
   let time = 0;
+  let drift = 0;
 
   function clampAngle(a: number): number {
     return Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, a));
@@ -180,7 +182,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     const draw = sim.fighters.player.draw;
     if (!draw) return;
     const s = shoulderOf("player", sim.fighters.player.x);
-    const pts = tracePath(s.x, s.y, draw.angle, speedForPower(draw.power), GRAVITY, difficulty.previewTime, 1 / 60, GROUND_Y);
+    const pts = tracePath(s.x, s.y, draw.angle, speedForPower(draw.power), sim.air, difficulty.previewTime, 1 / 60, GROUND_Y);
     for (let i = 3; i < pts.length; i += 3) {
       const fade = 1 - i / pts.length;
       g.fillStyle = `rgba(255,244,214,${0.75 * fade})`;
@@ -232,7 +234,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       difficulty = difficultyFor(options.slot ?? duel.slot);
       looks = { player: ARCHERS[duel.player], enemy: ARCHERS[duel.opponent] };
       const rng = createRng(options.seed ?? randomSeed());
-      sim = new DuelSim();
+      sim = new DuelSim(undefined, createWind(difficulty.wind, difficulty.gusting, rng));
       ai = new AiArcher(sim, "enemy", difficulty, rng);
       fx = new Fx(rng);
       aim = null;
@@ -257,6 +259,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       sim.step(scaled);
       onSimEvents(ctx);
       fx.update(scaled);
+      drift += sim.air.wind * scaled * 0.9;
       kickUpDust(scaled);
       shake = Math.max(0, shake - dt * 30);
       flash = Math.max(0, flash - dt * 2.5);
@@ -290,13 +293,14 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         g.translate(-fx0, -fy0);
       }
 
-      drawBackground(g, time);
+      const wind = sim.air.wind;
+      drawBackground(g, time, drift, wind);
 
       for (const s of sim.stuck) {
         if (s.on === "ground") drawArrowShape(g, s.dx, s.y, s.angle, "#888", 38, 8);
       }
-      drawFighter(g, sim.fighters.enemy, looks.enemy, time);
-      drawFighter(g, sim.fighters.player, looks.player, time);
+      drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind);
+      drawFighter(g, sim.fighters.player, looks.player, time, wind);
       for (const s of sim.stuck) {
         if (s.on === "ground") continue;
         const f = sim.fighters[s.on];
@@ -312,12 +316,43 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       drawNockRing(g);
       g.restore();
 
+      drawWindGauge(g, wind, sim.wind.peak);
+
       if (flash > 0) {
         g.fillStyle = `rgba(255,245,220,${flash * 0.6})`;
         g.fillRect(0, 0, ctx.width, ctx.height);
       }
     },
   };
+}
+
+/** Wind gauge, top centre under the pause button: arrow length ∝ strength. */
+function drawWindGauge(g: CanvasRenderingContext2D, wind: number, peak: number): void {
+  const cx = STAGE_W / 2;
+  const cy = 64;
+  g.font = "600 10px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.fillStyle = "rgba(246,236,216,0.75)";
+  if (peak === 0) {
+    g.fillText("CALM", cx, cy + 4);
+    return;
+  }
+  g.fillText("WIND", cx, cy - 8);
+  const len = 8 + 46 * Math.min(1, Math.abs(wind) / 250);
+  const dir = Math.sign(wind) || 1;
+  g.strokeStyle = "rgba(246,236,216,0.85)";
+  g.fillStyle = "rgba(246,236,216,0.85)";
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(cx - (dir * len) / 2, cy + 4);
+  g.lineTo(cx + (dir * len) / 2, cy + 4);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(cx + (dir * len) / 2 + dir * 6, cy + 4);
+  g.lineTo(cx + (dir * len) / 2 - dir * 2, cy - 1);
+  g.lineTo(cx + (dir * len) / 2 - dir * 2, cy + 9);
+  g.closePath();
+  g.fill();
 }
 
 function easeOut(t: number): number {

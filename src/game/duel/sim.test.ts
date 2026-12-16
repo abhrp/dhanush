@@ -3,16 +3,19 @@ import { DIFFICULTY } from "../data/difficulty";
 import { createRng } from "../engine/rng";
 import { AiArcher, INTERCEPT_DRAW_STEPS } from "./ai";
 import { solveIntercept } from "./intercept";
-import { aimAngle } from "./ballistics";
+import { integrate, solveAim, velocityFromAngle } from "./ballistics";
 import { START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
-import { CHARIOT_MAX_SPEED, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, closestApproach, opponentOf } from "./sim";
+import { CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, closestApproach, opponentOf } from "./sim";
+import { createWind, type Wind } from "./wind";
 
 const DT = 1 / 60;
 
-function perfectAngle(side: Side, speed: number): number {
+const steady = (push: number): Wind => ({ at: () => push, peak: Math.abs(push) });
+
+function perfectAngle(side: Side, speed: number, sim = new DuelSim()): number {
   const from = shoulderOf(side, START_X[side]);
   const to = aimPointOf(opponentOf(side), START_X[opponentOf(side)]);
-  const a = aimAngle(from.x, from.y, to.x, to.y, speed, GRAVITY);
+  const a = solveAim(from.x, from.y, to.x, to.y, speed, sim.air);
   if (a === null) throw new Error("unreachable");
   return a;
 }
@@ -79,6 +82,75 @@ describe("DuelSim", () => {
     runUntilQuiet(sim);
     expect(sim.winner).toBe("enemy");
     expect(sim.fighters.player.score).toBe(0);
+  });
+});
+
+describe("air: drag and wind", () => {
+  const still = { gravity: GRAVITY, drag: DRAG, wind: 0 };
+
+  it("drag slows an arrow in flight", () => {
+    const p = { x: 0, y: 0, ...velocityFromAngle(-0.3, 1000) };
+    const vx0 = p.vx;
+    for (let i = 0; i < 40; i++) integrate(p, DT, still);
+    expect(p.vx).toBeLessThan(vx0 * 0.97);
+  });
+
+  it("a strong headwind is out of reach for a weak draw but not a full one", () => {
+    const sim = new DuelSim(HITS_TO_WIN, steady(-250));
+    const from = shoulderOf("player", START_X.player);
+    const to = aimPointOf("enemy", START_X.enemy);
+    expect(solveAim(from.x, from.y, to.x, to.y, 650, sim.air)).toBeNull();
+    expect(solveAim(from.x, from.y, to.x, to.y, 1100, sim.air)).not.toBeNull();
+  });
+
+  it("a tailwind carries the same shot further than a headwind", () => {
+    const land = (wind: number) => {
+      const p = { x: 0, y: 0, ...velocityFromAngle(-0.5, 800) };
+      while (p.y <= 0 || p.vy < 0) integrate(p, DT, { ...still, wind });
+      return p.x;
+    };
+    expect(land(140) - land(-140)).toBeGreaterThan(80);
+  });
+
+  it.each([-250, -90, 0, 90, 250])("solveAim still hits the body with wind %i", (push) => {
+    for (const speed of [900, 1000, 1100]) {
+      const sim = new DuelSim(HITS_TO_WIN, steady(push));
+      sim.fire("player", perfectAngle("player", speed, sim), speed);
+      runUntilQuiet(sim);
+      expect(sim.fighters.player.score).toBe(1);
+    }
+  });
+
+  it("a lobbed shot that ignores a strong headwind falls short of the body", () => {
+    const sim = new DuelSim(HITS_TO_WIN, steady(-250));
+    sim.fire("player", perfectAngle("player", 750), 750); // solved for calm air
+    runUntilQuiet(sim);
+    expect(sim.fighters.player.score).toBe(0);
+  });
+
+  it("gusting wind varies over time but keeps its direction", () => {
+    const wind = createWind(140, true, createRng(3));
+    const samples = Array.from({ length: 200 }, (_, i) => wind.at(i * 0.25));
+    const signs = new Set(samples.map(Math.sign));
+    expect(signs.size).toBe(1);
+    expect(Math.max(...samples.map(Math.abs)) - Math.min(...samples.map(Math.abs))).toBeGreaterThan(60);
+  });
+
+  it("the AI intercepts under strong wind too", () => {
+    let met = 0;
+    for (const push of [-250, 250]) {
+      for (const speed of [800, 1000]) {
+        const sim = new DuelSim(HITS_TO_WIN, steady(push));
+        sim.fire("player", perfectAngle("player", speed, sim), speed);
+        const shot = solveIntercept(sim, "enemy", sim.arrows[0], INTERCEPT_DRAW_STEPS);
+        if (!shot) continue;
+        for (let i = 0; i < INTERCEPT_DRAW_STEPS; i++) sim.step(DT);
+        sim.fire("enemy", shot.angle, shot.speed);
+        runUntilQuiet(sim);
+        if (sim.drain().some((e) => e.type === "clash")) met++;
+      }
+    }
+    expect(met).toBe(4);
   });
 });
 

@@ -26,7 +26,18 @@ const DUST = Array.from({ length: 40 }, () => ({
   speed: 4 + rng() * 10,
 }));
 
-export function drawBackground(g: CanvasRenderingContext2D, time: number): void {
+const STREAKS = Array.from({ length: 18 }, () => ({
+  x: rng() * STAGE_W,
+  y: 40 + rng() * (GROUND_Y - 60),
+  len: 30 + rng() * 60,
+  speed: 0.8 + rng() * 0.6,
+}));
+
+/**
+ * @param drift accumulated wind travel (px), moves dust and streaks downwind
+ * @param wind current wind push, for streak strength and direction
+ */
+export function drawBackground(g: CanvasRenderingContext2D, time: number, drift = 0, wind = 0): void {
   // Dusk sky
   const sky = g.createLinearGradient(0, 0, 0, HORIZON);
   sky.addColorStop(0, "#2a1636");
@@ -79,12 +90,28 @@ export function drawBackground(g: CanvasRenderingContext2D, time: number): void 
   g.stroke();
 
   // Drifting dust haze
+  const wrap = (x: number, pad: number) => ((((x + pad) % (STAGE_W + 2 * pad)) + STAGE_W + 2 * pad) % (STAGE_W + 2 * pad)) - pad;
   for (const d of DUST) {
-    const x = (((d.x + time * d.speed) % (STAGE_W + 120)) + STAGE_W + 120) % (STAGE_W + 120) - 60;
+    const x = wrap(d.x + time * d.speed + drift * d.speed * 0.1, 60);
     const haze = g.createRadialGradient(x, d.y, 0, x, d.y, d.r);
     haze.addColorStop(0, "rgba(230,180,120,0.10)");
     haze.addColorStop(1, "rgba(230,180,120,0)");
     g.fillStyle = haze;
     g.fillRect(x - d.r, d.y - d.r, d.r * 2, d.r * 2);
+  }
+
+  // Wind streaks
+  const strength = Math.min(1, Math.abs(wind) / 250);
+  if (strength > 0.05) {
+    const dir = Math.sign(wind);
+    g.strokeStyle = `rgba(255,240,215,${0.18 * strength})`;
+    g.lineWidth = 1.2;
+    g.beginPath();
+    for (const s of STREAKS) {
+      const x = wrap(s.x + drift * s.speed, 120);
+      g.moveTo(x, s.y);
+      g.lineTo(x - dir * s.len * strength, s.y);
+    }
+    g.stroke();
   }
 }

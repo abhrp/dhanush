@@ -1,21 +1,19 @@
 import type { Difficulty } from "../data/difficulty";
 import { gaussian, type Rng } from "../engine/rng";
-import { aimAngle } from "./ballistics";
+import { solveAim } from "./ballistics";
 import { solveIntercept } from "./intercept";
 import { TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
-import { DuelSim, GRAVITY, MAX_SPEED, opponentOf, powerForSpeed } from "./sim";
+import { DuelSim, MAX_SPEED, driveChariot, opponentOf, powerForSpeed, type Arrow } from "./sim";
 
 /** How long the AI visibly draws before releasing — gives the player a tell. */
 export const AI_DRAW_TIME = 0.55;
 /** Quick draw used to shoot down an incoming arrow, in simulation steps. */
 export const INTERCEPT_DRAW_STEPS = 14;
 const STEP = 1 / 60;
-/** How long a dodge lasts once the AI decides to move out of the way. */
-const DODGE_TIME = 0.6;
+
 /** Wandering uses part of the chariot's top speed. */
 const WANDER_SPEED = 0.45;
-/** Track needed behind the chariot to dodge by backing away. */
-const DODGE_ROOM = 70;
+
 
 /**
  * Opponent archer: drifts around its track, dodges arrows it sees coming,
@@ -73,17 +71,24 @@ export class AiArcher {
         }
       }
       if (this.dodge) continue;
-      if (this.rng() < this.difficulty.dodge) {
-        // Back away from the shooter if there's room: a descending arrow
-        // met earlier (by driving toward it) is higher, and finds the head.
-        const me = this.sim.fighters[this.side];
-        const { min, max } = TRACK[this.side];
-        const back = -me.facing;
-        const room = back > 0 ? max - me.x : me.x - min;
-        this.dodge = { dir: room >= DODGE_ROOM ? back : -back, left: DODGE_TIME };
-      }
+      if (this.rng() < this.difficulty.dodge) this.dodge = this.planDodge(arrow, impact.time);
     }
     if (this.seen.size > 200) this.seen.clear();
+  }
+
+  /**
+   * Try driving back, then forward, until the arrow lands; keep the first
+   * direction in which it would miss the body. Null if no escape.
+   */
+  private planDodge(arrow: Arrow, eta: number): { dir: number; left: number } | null {
+    const me = this.sim.fighters[this.side];
+    for (const dir of [-me.facing, me.facing]) {
+      const ghost = { ...me, move: dir };
+      for (let t = 0; t < eta; t += STEP) driveChariot(ghost, STEP);
+      const impact = this.sim.predictImpact(arrow, 3, STEP, ghost.x);
+      if (impact?.zone !== "body") return { dir, left: eta + 0.1 };
+    }
+    return null;
   }
 
   private drive(dt: number): void {
@@ -134,9 +139,10 @@ export class AiArcher {
     const foe = this.sim.fighters[opponentOf(this.side)];
     const from = shoulderOf(this.side, me.x);
     let speed = 720 + this.rng() * 200;
+    const air = this.sim.air;
     const solve = (tx: number) => {
       const to = aimPointOf(foe.side, tx);
-      return aimAngle(from.x, from.y, to.x, to.y, speed, GRAVITY);
+      return solveAim(from.x, from.y, to.x, to.y, speed, air);
     };
 
     let angle = solve(foe.x);
