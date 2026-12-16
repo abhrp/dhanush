@@ -1,0 +1,29 @@
+:root {
+  --bg: #05070f;
+  --fg: #e8eefc;
+  --muted: #8a94b3;
+  --accent: #ffb347;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+}
