@@ -558,6 +558,11 @@ export class AstraFx {
     if (!drawAstraArrow(g, a, time)) plain();
   }
 
+  /** How dark the sky is (0–1) while a Brahmastra flies, for renderers. */
+  get darkness(): number {
+    return this.dim;
+  }
+
   /** Under the arrows: the sky darkening as a Brahmastra gathers the light. */
   renderUnder(g: CanvasRenderingContext2D): void {
     if (this.dim < 0.01) return;

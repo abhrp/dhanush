@@ -1,4 +1,4 @@
-import { Container, autoDetectRenderer, type Renderer } from "pixi.js";
+import { Container, Graphics, autoDetectRenderer, type Renderer } from "pixi.js";
 import { GROUND_Y, STAGE_H, STAGE_W } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
@@ -53,7 +53,9 @@ function resolutionFor(canvas: HTMLCanvasElement): number {
 /**
  * The world drawn with WebGL (PixiJS): the existing art carried over as
  * canvas layers, with stains, arrows and particles drawn natively on the
- * GPU. Astra effects are still drawn on the 2D overlay above it.
+ * GPU. Astra arrows and effects are still drawn on the 2D overlay above it
+ * (until they are rebuilt as GPU effects); the Brahmastra's darkening sky
+ * is a WebGL layer, so it stays under arrows and sparks as before.
  */
 export class WebglRenderer implements WorldRenderer {
   readonly kind = "webgl" as const;
@@ -64,6 +66,8 @@ export class WebglRenderer implements WorldRenderer {
   private readonly stains = new StainLayer();
   private readonly arrows = new ArrowLayer();
   private readonly particles = new ParticleLayer();
+  /** The sky darkening under a Brahmastra: over the chariots, under arrows and sparks. */
+  private readonly dim = new Graphics().rect(-200, -200, STAGE_W + 400, GROUND_Y + 400).fill(0x0c0616);
   private res: number;
   private frame = 0;
   private readonly lost = (e: Event) => {
@@ -83,6 +87,7 @@ export class WebglRenderer implements WorldRenderer {
       this.arrows.ground,
       this.fighters.enemy.sprite,
       this.fighters.player.sprite,
+      this.dim,
       this.arrows.flying,
       this.particles.view,
     );
@@ -113,6 +118,8 @@ export class WebglRenderer implements WorldRenderer {
     this.stains.update(view.fx.stains);
     this.arrows.update(view);
     this.particles.update(view.fx.particles);
+    this.dim.alpha = view.astraFx.darkness;
+    this.dim.visible = this.dim.alpha > 0.01;
 
     const c = view.camera;
     this.world.pivot.set(c.fx, c.fy);
@@ -128,7 +135,6 @@ export class WebglRenderer implements WorldRenderer {
     g.restore();
     g.save();
     applyCamera(g, c);
-    view.astraFx.renderUnder(g);
     for (const a of sim.arrows) {
       if (a.from) {
         view.astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
