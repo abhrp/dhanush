@@ -18,6 +18,8 @@ export type SoundName =
   | "invoke"
   | "astra"
   | "burn"
+  | "rain"
+  | "gust"
   | "fire"
   | "deluge"
   | "gale"
@@ -227,6 +229,18 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     tone(v, "triangle", 900, 300, 0.2, 0.002, 0.15, 0.2);
   },
 
+  /** Varunastra leaves the bow: a shower sweeping over the field. */
+  rain(v) {
+    noise(v, "bandpass", 4200, 3800, 0.5, 0.3, 0.45, 1.8);
+    noise(v, "lowpass", 900, 500, 0.7, 0.4, 0.2, 1.6);
+    for (let i = 0; i < 10; i++) noise(v, "highpass", 5000, 4500, 1, 0.001, 0.12, 0.02, 0.15 + i * 0.17);
+  },
+
+  /** Vayavyastra leaves the bow: a rushing gust. */
+  gust(v) {
+    noise(v, "bandpass", 400, 1400, 2, 0.15, 1.2, 0.9);
+  },
+
   /** Agneyastra lands: a roaring fireball and crackling. */
   fire(v) {
     tone(v, "sine", 90, 30, 0.7, 0.005, 0.65, 0.9);
@@ -315,7 +329,7 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
 /** Duration (s) of each sound, for offline rendering. */
 export const SOUND_LENGTH: Record<SoundName, number> = {
   draw: 0.6, shoot: 0.5, hitBody: 0.4, hitWood: 0.25, hitGround: 0.3, clash: 0.5, victory: 2.4, defeat: 2.2,
-  invoke: 1.6, astra: 1.3, burn: 0.5, fire: 1.8, deluge: 2.6, gale: 2.4, radiance: 2.4, serpent: 1.0, thunder: 2.4,
+  invoke: 1.6, astra: 1.3, burn: 0.5, rain: 2.4, gust: 1.2, fire: 1.8, deluge: 2.6, gale: 2.4, radiance: 2.4, serpent: 1.0, thunder: 2.4,
   brahma: 4.2,
 };
 

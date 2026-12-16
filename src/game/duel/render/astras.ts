@@ -3,6 +3,7 @@ import type { Rng } from "../../engine/rng";
 import { SCORCH_RGB, type Fx } from "../fx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf } from "../layout";
 import type { Arrow, Fighter } from "../sim";
+import { drawAstraArrow } from "./astraArrows";
 
 /*
  * Astra spectacle: fireballs, deluges, gales, blinding light, thunder and
@@ -10,7 +11,7 @@ import type { Arrow, Fighter } from "../sim";
  * the game adds them on sim events and draws them each frame.
  */
 
-type Kind = "fireball" | "deluge" | "gale" | "rays" | "venom" | "bolt" | "glory" | "brahma" | "ring";
+type Kind = "fireball" | "deluge" | "gale" | "rays" | "venom" | "bolt" | "glory" | "brahma" | "ring" | "rain" | "gust";
 
 interface Effect {
   kind: Kind;
@@ -45,6 +46,9 @@ export class AstraFx {
   /** Positions of serpent arrows, for drawing their bodies. */
   private trails = new Map<number, { x: number; y: number }[]>();
   shake = 0;
+  /** The sky darkens while a Brahmastra is in flight. */
+  private dim = 0;
+  private brahmaInFlight = false;
 
   constructor(
     private readonly fx: Fx,
@@ -117,6 +121,43 @@ export class AstraFx {
     }
   }
 
+  /** An astra leaves the bow at (x, y): each announces itself its own way. */
+  loose(id: AstraId, x: number, y: number): void {
+    const def = ASTRA[id];
+    const fx = this.fx;
+    this.add("ring", x, y, 0.6, def.glow);
+    fx.burst(x, y, 24, [def.glow, def.color], { speed: 160, life: 0.5, size: 3, gravity: 0, glow: true });
+    switch (id) {
+      case "agneya":
+        fx.burst(x, y, 30, FIRE, { speed: 140, life: 0.7, size: 5, gravity: -120, glow: true });
+        fx.burst(x, y, 8, SMOKE, { speed: 40, life: 1.5, size: 12, gravity: -40, grow: 0.6 });
+        break;
+      case "varuna":
+        this.add("rain", STAGE_W / 2, 0, 2, def.color); // a shower across the whole field
+        break;
+      case "vayavya":
+        this.add("gust", x, y, 1.1, def.color);
+        fx.burst(x, GROUND_Y - 6, 20, ["rgba(210,180,140,0.55)"], { speed: 220, dir: 0, spread: 0.8, life: 1, size: 8, gravity: -30, grow: 0.8 });
+        break;
+      case "sammohana":
+        this.flash("#f3ebff", 0.25, 1.2);
+        break;
+      case "naga":
+        fx.burst(x, y, 16, ["rgba(40,120,70,0.5)", "rgba(61,220,132,0.4)"], { speed: 60, life: 1.2, size: 10, gravity: -30, grow: 0.7 });
+        break;
+      case "aindra":
+        this.flash("#dfe8ff", 0.2, 1.5);
+        break;
+      case "narayana":
+        this.add("glory", x, y, 0.9, def.color);
+        break;
+      case "brahma":
+        this.flash("#fff6dc", 0.5, 1.2);
+        this.shake = Math.max(this.shake, 5);
+        break;
+    }
+  }
+
   /** Aindrastra multiplies with a thunderbolt from the sky. */
   split(x: number, y: number): void {
     const pts = [{ x: x + (this.rng() - 0.5) * 120, y: -10 }];
@@ -169,21 +210,43 @@ export class AstraFx {
   trail(a: Arrow, dt: number): void {
     const from = a.from;
     if (!from) return;
-    const def = ASTRA[from];
     if (from === "naga") {
       const t = this.trails.get(a.id) ?? [];
       t.push({ x: a.x, y: a.y });
       if (t.length > 22) t.shift();
       this.trails.set(a.id, t);
     }
-    const rate = from === "aindra" && !a.astra ? 30 : 90;
-    if (this.rng() > rate * dt) return;
-    const colors =
-      from === "agneya" || from === "narayana" ? FIRE : from === "varuna" ? WATER : from === "naga" ? VENOM : [def.glow, def.color];
-    this.fx.burst(a.x, a.y, 1, colors, {
-      speed: 30, life: from === "brahma" ? 0.9 : 0.5, size: from === "brahma" ? 7 : 4,
-      gravity: from === "varuna" ? 300 : -40, glow: true, jitter: 2,
-    });
+    if (from === "brahma") this.brahmaInFlight = true;
+    const chance = (perSecond: number) => this.rng() < perSecond * dt;
+    const fx = this.fx;
+    switch (from) {
+      case "agneya":
+        fx.burst(a.x, a.y, 2, FIRE, { speed: 40, life: 0.5, size: 5, gravity: -120, glow: true, jitter: 3 });
+        if (chance(20)) fx.burst(a.x, a.y, 1, SMOKE, { speed: 15, life: 1.2, size: 8, gravity: -50, grow: 0.8 });
+        break;
+      case "varuna":
+        fx.burst(a.x, a.y, 1, WATER, { speed: 20, dir: Math.PI / 2, spread: 0.6, life: 0.9, size: 2.5, gravity: 600 });
+        if (chance(25)) fx.burst(a.x, a.y, 1, ["rgba(190,228,255,0.35)"], { speed: 10, life: 0.8, size: 9, gravity: 0, grow: 0.8 });
+        break;
+      case "vayavya":
+        if (chance(40)) fx.burst(a.x, a.y, 1, ["rgba(235,245,240,0.4)"], { speed: 60, life: 0.7, size: 7, gravity: -10, grow: 1.2, jitter: 6 });
+        break;
+      case "sammohana":
+        fx.burst(a.x, a.y, 2, ["#ffffff", "#e9d8ff", "#cbb2ff"], { speed: 50, life: 0.9, size: 2.6, gravity: 0, glow: true, jitter: 8 });
+        break;
+      case "naga":
+        if (chance(15)) fx.burst(a.x, a.y, 1, VENOM, { speed: 10, dir: Math.PI / 2, spread: 0.4, life: 0.8, size: 2.2, gravity: 500 });
+        break;
+      case "aindra":
+        if (chance(a.astra ? 60 : 20)) fx.burst(a.x, a.y, 1, GOLD, { speed: 80, life: 0.25, size: 2, gravity: 0, glow: true });
+        break;
+      case "narayana":
+        if (a.astra || chance(40)) fx.burst(a.x, a.y, a.astra ? 2 : 1, FIRE.concat(GOLD), { speed: 40, life: 0.6, size: 4, gravity: -80, glow: true, jitter: 3 });
+        break;
+      case "brahma":
+        fx.burst(a.x, a.y, 3, ["#ffffff", ...GOLD], { speed: 40, life: 1, size: 7, gravity: -20, glow: true, jitter: 6 });
+        break;
+    }
   }
 
   /** Forget trails of arrows that are gone. */
@@ -195,8 +258,14 @@ export class AstraFx {
 
   /** dt: game time (slowed in the ending); realDt: wall time, for screen flashes. */
   update(dt: number, realDt = dt): void {
+    this.dim += ((this.brahmaInFlight ? 0.45 : 0) - this.dim) * Math.min(1, realDt * 4);
+    this.brahmaInFlight = false;
     for (const e of this.effects) {
       e.age += dt;
+      if (e.kind === "rain" && this.rng() < dt * 60) {
+        const x = this.rng() * STAGE_W;
+        this.fx.burst(x, GROUND_Y + this.rng() * 40, 2, WATER, { speed: 70, dir: -Math.PI / 2, spread: 1.4, life: 0.35, size: 1.8, gravity: 600 });
+      }
       if (e.kind === "deluge" && e.age < e.dur - 0.6 && this.rng() < dt * 30) {
         // Rain landing around the target.
         const x = e.x + (this.rng() - 0.5) * 180;
@@ -218,6 +287,43 @@ export class AstraFx {
       const t = e.age / e.dur;
       g.save();
       switch (e.kind) {
+        case "rain": {
+          // Varuna's shower over the whole field: clouds gather, sheets of rain fall.
+          const a = Math.min(1, e.age / 0.3, (e.dur - e.age) / 0.4);
+          const grad = g.createLinearGradient(0, -40, 0, 140);
+          grad.addColorStop(0, `rgba(25,35,60,${0.8 * a})`);
+          grad.addColorStop(1, "rgba(25,35,60,0)");
+          g.fillStyle = grad;
+          g.fillRect(-100, -60, STAGE_W + 200, 200);
+          g.fillStyle = `rgba(40,70,120,${0.14 * a})`;
+          g.fillRect(-100, -60, STAGE_W + 200, GROUND_Y + 160);
+          g.strokeStyle = `rgba(185,220,255,${0.55 * a})`;
+          g.lineWidth = 1.3;
+          g.beginPath();
+          for (let i = 0; i < 140; i++) {
+            const rx = ((i * 71.7) % (STAGE_W + 100)) - 50;
+            const ry = ((time * 1000 + i * 97) % (GROUND_Y + 40)) - 20;
+            g.moveTo(rx, ry);
+            g.lineTo(rx - 4, ry + 20);
+          }
+          g.stroke();
+          break;
+        }
+        case "gust": {
+          // Vayu's wind rushing out from the bow.
+          const a = 1 - t;
+          g.strokeStyle = `rgba(235,245,240,${0.6 * a})`;
+          g.lineWidth = 2;
+          for (let k = 0; k < 7; k++) {
+            const y = e.y - 60 + k * 20;
+            const x0 = e.x + 400 * easeOut(t) - 80 + (k % 3) * 25;
+            g.beginPath();
+            g.moveTo(x0, y);
+            g.quadraticCurveTo(x0 + 50, y - 8, x0 + 110, y + 2);
+            g.stroke();
+          }
+          break;
+        }
         case "fireball": {
           const r = 90 * easeOut(Math.min(1, e.age / 0.35)) * (e.dur < 1 ? 0.45 : 1);
           const a = 1 - t;
@@ -385,7 +491,6 @@ export class AstraFx {
     const from = a.from;
     if (!from) return plain();
     const def = ASTRA[from];
-    const angle = Math.atan2(a.vy, a.vx);
     g.save();
     if (from === "narayana" && !a.astra) {
       // A spinning disc of fire.
@@ -427,25 +532,15 @@ export class AstraFx {
         }
       }
     }
-    g.shadowColor = def.glow;
-    g.shadowBlur = from === "brahma" ? 30 : 14;
-    if (a.astra) {
-      // The astra itself burns brighter than its shards.
-      g.globalCompositeOperation = "lighter";
-      g.fillStyle = def.glow;
-      g.beginPath();
-      g.arc(a.x, a.y, from === "brahma" ? 14 : 7, 0, Math.PI * 2);
-      g.fill();
-      g.globalCompositeOperation = "source-over";
-    }
-    plain();
-    g.strokeStyle = def.color;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    g.lineTo(a.x - Math.cos(angle) * 30, a.y - Math.sin(angle) * 30);
-    g.stroke();
     g.restore();
+    if (!drawAstraArrow(g, a, time)) plain();
+  }
+
+  /** Under the arrows: the sky darkening as a Brahmastra gathers the light. */
+  renderUnder(g: CanvasRenderingContext2D): void {
+    if (this.dim < 0.01) return;
+    g.fillStyle = `rgba(12,6,22,${this.dim})`;
+    g.fillRect(-200, -200, STAGE_W + 400, GROUND_Y + 400);
   }
 
   /** Full-screen flashes (outside the camera). */

@@ -269,7 +269,16 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         ctx.emit(e);
         kitDirty = true; // Brahmastra waits on hits
       }
-      if (e.type === "shot") play(e.astra ? "astra" : "shoot", sim.fighters[e.side].x);
+      if (e.type === "shot") {
+        const f = sim.fighters[e.side];
+        play(e.astra ? "astra" : "shoot", f.x);
+        if (e.astra) {
+          const s = shoulderOf(e.side, f.x);
+          astraFx.loose(e.astra, s.x, s.y);
+          const extra = LOOSE_SOUND[e.astra];
+          if (extra) play(extra, f.x);
+        }
+      }
       if (e.type === "astra") {
         if (e.phase === "split") {
           astraFx.split(e.x, e.y);
@@ -566,6 +575,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         }
         drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time);
       }
+      astraFx.renderUnder(g);
       for (const a of sim.arrows) {
         astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
       }
@@ -619,6 +629,14 @@ function drawWindGauge(g: CanvasRenderingContext2D, wind: number, peak: number):
 }
 
 const BLOOD = ["#7a0a0f", "#9b111e", "#5c0609", "#b3141f"];
+
+/** Extra sound as some astras leave the bow. */
+const LOOSE_SOUND: Partial<Record<AstraId, SoundName>> = {
+  agneya: "burn",
+  varuna: "rain",
+  vayavya: "gust",
+  naga: "serpent",
+};
 
 /** What each astra sounds like when it lands (Aindrastra thunders when it splits). */
 const BURST_SOUND: Partial<Record<AstraId, SoundName>> = {
