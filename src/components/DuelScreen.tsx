@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS } from "@/game/data/archers";
+import { ASTRA, astrasAt, newAt, type AstraId, type KitEntry } from "@/game/data/astras";
 import { BATTLEFIELD, FIRST_DUEL } from "@/game/data/duels";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
@@ -15,6 +16,8 @@ import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
 
 type Status = "intro" | "playing" | "paused" | "over";
+
+const LEVELS = 10;
 
 const duel = FIRST_DUEL;
 const hero = ARCHERS[duel.player];
@@ -35,6 +38,15 @@ export default function DuelScreen() {
   const [score, setScore] = useState({ player: 0, enemy: 0 });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
+  const [kit, setKit] = useState<KitEntry[]>([]);
+  const [chosen, setChosen] = useState<AstraId | null>(null);
+  /** Level being played, and the highest level unlocked (saved). */
+  const [level, setLevel] = useState(1);
+  const [unlocked, setUnlocked] = useState(1);
+  const levelRef = useRef(1);
+  useEffect(() => {
+    levelRef.current = level;
+  }, [level]);
   const [musicOn, setMusicOn] = useState(true);
   const audioRef = useRef<AudioEngine | null>(null);
   const musicRef = useRef<Music<TrackName> | null>(null);
@@ -44,6 +56,10 @@ export default function DuelScreen() {
     if (!canvas) return;
     const audio = new AudioEngine();
     audioRef.current = audio;
+    const saved = Math.max(1, Math.min(LEVELS, load("level", 1)));
+    const forced = urlOverrides().slot;
+    setUnlocked(Math.max(saved, forced ?? 1));
+    setLevel(forced ?? saved);
     const music = new Music(audio, TRACKS);
     music.setEnabled(load("music", true));
     setMusicOn(music.isEnabled);
@@ -60,7 +76,20 @@ export default function DuelScreen() {
       height: STAGE_H,
       onEvent: (e) => {
         if (e.type === "score") setScore({ player: e.player, enemy: e.enemy });
+        if (e.type === "astras") {
+          setKit(e.kit);
+          setChosen(e.selected);
+        }
         if (e.type === "end") {
+          if (e.winner === "player") {
+            // Winning opens the next level.
+            const next = Math.min(LEVELS, levelRef.current + 1);
+            setUnlocked((u) => {
+              const n = Math.max(u, next);
+              save("level", n);
+              return n;
+            });
+          }
           engine.pause();
           audio.stopAll(0.4); // let the death call fade, not cut
           setResult({ winner: e.winner, stats: e.stats });
@@ -111,6 +140,7 @@ export default function DuelScreen() {
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
     Object.assign(window, {
+      __duel: () => gameRef.current?.debug(),
       __renderSfx: async (name: SoundName, seconds = SOUND_LENGTH[name]) => {
         const rate = 44100;
         const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
@@ -147,7 +177,7 @@ export default function DuelScreen() {
     });
   }, []);
 
-  const start = useCallback(() => {
+  const start = useCallback((at?: number) => {
     // A click or key press is a user gesture: the browser now allows audio.
     const m = load("muted", false);
     setMuted(m);
@@ -156,8 +186,13 @@ export default function DuelScreen() {
     audioRef.current?.resume();
     audioRef.current?.newRound();
     setAudioReady(true);
-    gameRef.current?.configure(urlOverrides());
+    const lvl = at ?? levelRef.current;
+    levelRef.current = lvl;
+    setLevel(lvl);
+    gameRef.current?.configure({ slot: lvl, seed: urlOverrides().seed });
     setScore({ player: 0, enemy: 0 });
+    setKit([]);
+    setChosen(null);
     setResult(null);
     setStatus("playing");
     engineRef.current?.start();
@@ -236,6 +271,32 @@ export default function DuelScreen() {
         </div>
       )}
 
+      {status === "playing" && kit.length > 0 && (
+        <div className={styles.astraBar} role="toolbar" aria-label="Astras">
+          {kit.map((k, i) => {
+            const def = ASTRA[k.id];
+            return (
+              <button
+                key={k.id}
+                className={`${styles.astra} ${chosen === k.id ? styles.astraOn : ""}`}
+                style={{ "--astra": def.color, "--astra-glow": def.glow } as React.CSSProperties}
+                disabled={!k.ready}
+                aria-pressed={chosen === k.id}
+                title={`${def.name} (${def.deity}): ${def.power}`}
+                onClick={() => {
+                  gameRef.current?.selectAstra(k.id);
+                  canvasRef.current?.focus();
+                }}
+              >
+                <span className={styles.astraKey}>{i + 1}</span>
+                <span className={styles.astraName}>{def.id[0].toUpperCase() + def.id.slice(1)}</span>
+                <span className={styles.astraUses}>{k.ready ? "●".repeat(k.left) : k.reason}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {status === "playing" && (
         <div className={styles.drive}>
           <DriveButton label="Drive left" dir={-1} game={gameRef} />
@@ -246,7 +307,7 @@ export default function DuelScreen() {
       {status === "intro" && (
         <div className={styles.overlay}>
           <p className={styles.kicker}>
-            Duel {duel.slot} · {BATTLEFIELD}
+            Duel {level} · {BATTLEFIELD}
             {duel.day ? `, day ${duel.day}` : ""}
           </p>
           <h1 className={styles.title}>
@@ -272,8 +333,28 @@ export default function DuelScreen() {
             <li>
               Strike {foe.name}&apos;s body {HITS_TO_WIN} times before he strikes you.
             </li>
+            <li>
+              <b>Astras:</b> press <b>1–{Math.max(1, astrasAt(level).length)}</b> or tap one, draw fully, and hold the
+              arrow&apos;s path on his heart until the mantra completes. Then release.
+            </li>
           </ul>
-          <button className={styles.button} onClick={start}>
+          <div className={styles.levels} role="group" aria-label="Level">
+            <span className={styles.levelsLabel}>Level</span>
+            {Array.from({ length: LEVELS }, (_, i) => i + 1).map((n) => (
+              <button
+                key={n}
+                className={`${styles.level} ${n === level ? styles.levelOn : ""}`}
+                disabled={n > unlocked}
+                aria-pressed={n === level}
+                aria-label={n > unlocked ? `Level ${n} (locked)` : `Level ${n}`}
+                onClick={() => setLevel(n)}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <AstraList level={level} />
+          <button className={styles.button} onClick={() => start()}>
             Begin the duel
           </button>
           <p className={styles.credits}>
@@ -320,18 +401,47 @@ export default function DuelScreen() {
             <dt>Hits</dt>
             <dd>{result.stats.hits}</dd>
             <dt>Accuracy</dt>
-            <dd>{result.stats.shots ? Math.round((100 * result.stats.hits) / result.stats.shots) : 0}%</dd>
+            <dd>{result.stats.shots ? Math.min(100, Math.round((100 * result.stats.hits) / result.stats.shots)) : 0}%</dd>
             <dt>Hits taken</dt>
             <dd>{result.stats.taken}</dd>
             <dt>Time</dt>
             <dd>{Math.round(result.stats.seconds)}s</dd>
           </dl>
-          <button className={styles.button} onClick={start}>
-            {won ? "Fight again" : "Retry"}
-          </button>
+          {won && level < LEVELS && newAt(level + 1).length > 0 && (
+            <p className={styles.unlock}>
+              Next: {newAt(level + 1).map((a) => `${a.devanagari} ${a.name}`).join(", ")}
+            </p>
+          )}
+          <div className={styles.resultButtons}>
+            {won && level < LEVELS && (
+              <button className={styles.button} onClick={() => start(level + 1)}>
+                Next duel (level {level + 1})
+              </button>
+            )}
+            <button className={won && level < LEVELS ? styles.buttonQuiet : styles.button} onClick={() => start()}>
+              {won ? "Fight again" : "Retry"}
+            </button>
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+/** The astras open at a level, new ones marked. */
+function AstraList({ level }: { level: number }) {
+  const list = astrasAt(level);
+  if (!list.length) return null;
+  return (
+    <ul className={styles.astraList} aria-label="Astras at this level">
+      {list.map((a) => (
+        <li key={a.id} style={{ "--astra": a.color } as React.CSSProperties} title={`${a.lore}\n\n${a.power}`}>
+          <span className={styles.astraDeva}>{a.devanagari}</span> {a.name}
+          {a.unlock === level && <em> new</em>}
+          <small>{a.power}</small>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,17 +1,24 @@
 import { ARCHERS, type ArcherDef } from "../data/archers";
+import { ASTRA, kitState, type AstraId, type KitEntry } from "../data/astras";
 import { difficultyFor, type Difficulty } from "../data/difficulty";
 import type { DuelDef } from "../data/duels";
 import { KEYS } from "../engine/input";
 import { createRng, randomSeed } from "../engine/rng";
 import type { Game, GameContext } from "../engine/types";
 import { AiArcher } from "./ai";
-import { tracePath } from "./ballistics";
+import {
+  ASTRA_FATIGUE,
+  ASTRA_STEADY,
+  FULL_DRAW_POWER,
+  aimError, canLoose, createInvocation, stepInvocation, type Invocation } from "./astras";
+import { solveAim, tracePath } from "./ballistics";
 import { Fx } from "./fx";
 import type { SoundName, SoundSink } from "./sfx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./layout";
+import { AstraFx, drawAstraTitle, drawInvocation } from "./render/astras";
 import { drawBackground } from "./render/background";
 import { bodyPointToWorld, drawArrowShape, drawBodyArrows, drawFighter } from "./render/fighter";
-import { DuelSim, NOCK_TIME, opponentOf, speedForPower } from "./sim";
+import { DuelSim, MAX_SPEED, NOCK_TIME, opponentOf, speedForPower } from "./sim";
 import { createSway, swayOffset, tremor, updateSway, type SwayState } from "./sway";
 import { createWind } from "./wind";
 
@@ -25,7 +32,9 @@ export interface DuelStats {
 /** Events the duel sends to the React UI. */
 export type DuelEvent =
   | { type: "score"; player: number; enemy: number }
-  | { type: "end"; winner: Side; stats: DuelStats };
+  | { type: "end"; winner: Side; stats: DuelStats }
+  /** The player's astras changed: uses, readiness or selection. */
+  | { type: "astras"; kit: KitEntry[]; selected: AstraId | null };
 
 export interface DuelOptions {
   duel: DuelDef;
@@ -51,8 +60,13 @@ const KEY_DRAW_TIME = 0.9;
  */
 const DRAW_TIME = 0.5;
 const KEY_AIM_SPEED = 1.2;
+/** Keyboard aim slows to a crawl for fine alignment while an astra is chosen. */
+const KEY_FINE_AIM = 0.25;
+/** Seconds the loosed astra's name and power stay on screen. */
+const TITLE_TIME = 3;
 const SLOW_MO = 0.3;
 const END_DELAY = 1.8; // real seconds of slow-mo before the result screen
+const BRAHMA_END_DELAY = 3.6; // the world-ending light deserves a longer look
 
 type Aim =
   | { mode: "pointer"; ax: number; ay: number }
@@ -62,6 +76,16 @@ export interface DuelGame extends Game<DuelEvent> {
   configure(options: Partial<DuelOptions>): void;
   /** Driving input from on-screen buttons: -1 left, 0 stop, 1 right. */
   setMove(dir: number): void;
+  /** Choose an astra for the next arrow (again, or null, to put it away). */
+  selectAstra(id: AstraId | null): void;
+  /** For automated checks: the exact full-draw angle onto his heart, and the invocation. */
+  debug(): {
+    heartAngle: number | null;
+    invocation: Invocation | null;
+    score: [number, number];
+    draw: { angle: number; power: number } | null;
+    pointer: { x: number; y: number; down: boolean };
+  };
 }
 
 export function createDuelGame(initial: DuelOptions): DuelGame {
@@ -87,12 +111,39 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let shake = 0;
   let flash = 0;
   let endTimer = 0;
+  let endDelay = END_DELAY;
   let ended = false;
   let time = 0;
   let drift = 0;
   const wasDrawing: Record<Side, boolean> = { player: false, enemy: false };
   /** After the death call, the slow-motion ending plays in silence. */
   let silenced = false;
+  let astraFx: AstraFx;
+  let used: Partial<Record<AstraId, number>> = {};
+  let selected: AstraId | null = null;
+  let inv: Invocation | null = null;
+  /** Where the drawn arrow would pass closest to his heart. */
+  let closest: { x: number; y: number } | null = null;
+  let kitDirty = true;
+  let lastPointer = { x: 0, y: 0, down: false };
+  /** The astra just loosed: its name and power, shown for a while. */
+  let loosed: { id: AstraId; left: number } | null = null;
+
+  function level(): number {
+    return options.slot ?? options.duel.slot;
+  }
+
+  function kit(): KitEntry[] {
+    return kitState(level(), used, sim.fighters.player.score);
+  }
+
+  function select(id: AstraId | null): void {
+    if (id && !kit().find((k) => k.id === id)?.ready) return;
+    selected = id === selected ? null : id;
+    inv = selected ? createInvocation(selected) : null;
+    closest = null;
+    kitDirty = true;
+  }
 
   /** Stereo position for a world x: left speaker for Arjuna's side. */
   function play(name: SoundName, x: number = STAGE_W / 2): void {
@@ -132,6 +183,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     const { input } = ctx;
     const me = sim.fighters.player;
     const p = input.pointer;
+    lastPointer = { x: p.x, y: p.y, down: p.down };
     const pressed = p.down && !prevPointerDown;
     const released = !p.down && prevPointerDown;
     prevPointerDown = p.down;
@@ -140,6 +192,11 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
 
     // Drive: keyboard or on-screen buttons.
     me.move = input.axis(KEYS.LEFT, KEYS.RIGHT) || touchMove;
+
+    // Number keys choose an astra (press again to put it away).
+    kit().forEach((k, i) => {
+      if (input.wasPressed(`Digit${i + 1}`)) select(k.id);
+    });
 
     // Start a draw: pointer on the left part of the field, or Space.
     if (!aim && pressed && p.x < STAGE_W * 0.6) aim = { mode: "pointer", ax: p.x, ay: p.y };
@@ -155,7 +212,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       intended = d.len >= MIN_DRAW ? { angle: d.angle, power: Math.min(d.power, drawn) } : null;
       letGo = released;
     } else if (aim?.mode === "keys") {
-      keyAngle = clampAngle(keyAngle + input.axis(KEYS.DOWN, KEYS.UP) * -KEY_AIM_SPEED * dt);
+      const aimSpeed = selected ? KEY_FINE_AIM : KEY_AIM_SPEED;
+      keyAngle = clampAngle(keyAngle + input.axis(KEYS.DOWN, KEYS.UP) * -aimSpeed * dt);
       if (me.nock <= 0) keyPower = Math.min(1, keyPower + dt / KEY_DRAW_TIME);
       intended = { angle: keyAngle, power: keyPower };
       letGo = !input.isDown("Space");
@@ -164,12 +222,39 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     }
 
     // The arm tires while drawing; the bow, preview and arrow use the swayed aim.
-    updateSway(sway, dt, intended !== null, intended?.power ?? 0);
+    const steady = selected ? ASTRA_STEADY : 1;
+    updateSway(sway, dt, intended !== null, intended?.power ?? 0, selected ? ASTRA_FATIGUE : 1);
     me.draw = intended
-      ? { angle: clampAngle(intended.angle + swayOffset(sway, intended.power, time)), power: intended.power }
+      ? { angle: clampAngle(intended.angle + steady * swayOffset(sway, intended.power, time)), power: intended.power }
       : null;
+
+    // Invoking: hold the arrow's path true on his heart until the mantra completes.
+    if (selected && inv && me.draw) {
+      const e = aimError(sim, "player", me.draw.angle, speedForPower(me.draw.power));
+      closest = { x: e.x, y: e.y };
+      if (stepInvocation(inv, ASTRA[selected], dt, me.draw.power, e.error) === "invoked") play("invoke", me.x);
+    } else if (inv) {
+      inv.mantra = 0;
+      inv.window = 0;
+      inv.aligned = false;
+      closest = null;
+    }
+
     if (letGo) {
-      if (me.draw && me.draw.power > 0.05) release(me.draw.angle, me.draw.power); // barely drawn: no shot
+      if (selected && inv && me.draw && canLoose(inv) && sim.fire("player", me.draw.angle, speedForPower(me.draw.power), selected)) {
+        used[selected] = (used[selected] ?? 0) + 1;
+        loosed = { id: selected, left: TITLE_TIME };
+        selected = null;
+        inv = null;
+        closest = null;
+        kitDirty = true;
+      } else if (me.draw && me.draw.power > 0.05) {
+        release(me.draw.angle, me.draw.power); // an ordinary arrow; barely drawn: no shot
+      }
+      if (inv) {
+        inv.mantra = 0;
+        inv.window = 0;
+      }
       drawn = 0;
       aim = null;
       intended = null;
@@ -178,10 +263,28 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   }
 
   function onSimEvents(ctx: GameContext<DuelEvent>): void {
+    let silenceAfter = false;
     for (const e of sim.drain()) {
-      if (e.type === "score") ctx.emit(e);
-      if (e.type === "shot") play("shoot", sim.fighters[e.side].x);
-      if (e.type === "clash") {
+      if (e.type === "score") {
+        ctx.emit(e);
+        kitDirty = true; // Brahmastra waits on hits
+      }
+      if (e.type === "shot") play(e.astra ? "astra" : "shoot", sim.fighters[e.side].x);
+      if (e.type === "astra") {
+        if (e.phase === "split") {
+          astraFx.split(e.x, e.y);
+          play("thunder", e.x);
+        } else {
+          astraFx.burst(e.astra, e.x, e.y, sim.fighters[opponentOf(e.side)], e.struck);
+          if (e.astra === "brahma" && e.struck) endDelay = BRAHMA_END_DELAY;
+          const sound = BURST_SOUND[e.astra];
+          if (sound) play(sound, e.x);
+        }
+      }
+      if (e.type === "clash" && e.burn) {
+        play("burn", e.x);
+        fx.burst(e.x, e.y, 16, ["#ffd36b", "#ff9a2a", "#fff3b0"], { speed: 160, life: 0.4, size: 3, gravity: -60, glow: true });
+      } else if (e.type === "clash") {
         play("clash", e.x);
         fx.burst(e.x, e.y, 26, ["#fff6d8", "#ffd36b", "#ffffff"], { speed: 260, life: 0.35, size: 2.2, gravity: 150 });
         fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600 });
@@ -189,7 +292,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "won") {
         play(e.winner === "player" ? "victory" : "defeat");
-        silenced = true; // stray arrows landing in slow motion stay quiet
+        silenceAfter = true; // stray arrows landing in slow motion stay quiet (this step's astra still sounds)
         // The fallen archer: a heavier spray, and a pool spreading under the chariot.
         const loser = sim.fighters[opponentOf(e.winner)];
         const chest = aimPointOf(loser.side, loser.x);
@@ -203,7 +306,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "hit") {
         const back = e.angle + Math.PI;
-        play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : "hitGround", e.x);
+        if (e.from === "narayana") astraFx.discLands(e.x, e.y);
+        if (e.from === "narayana" && e.zone !== "body") play("burn", e.x);
+        else play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : "hitGround", e.x);
         if (e.zone === "body") {
           // Blood: most carries on along the arrow's path, some splashes back.
           const stainBand: [number, number] = [GROUND_Y - 2, GROUND_Y + 45];
@@ -221,6 +326,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         }
       }
     }
+    if (silenceAfter) silenced = true;
   }
 
   /** Fresh wounds keep dripping for a few seconds. */
@@ -270,6 +376,36 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     }
   }
 
+  /** The invocation ring on his heart, while drawing with an astra chosen. */
+  function drawGuide(g: CanvasRenderingContext2D): void {
+    const me = sim.fighters.player;
+    if (!selected || !inv || sim.winner) return;
+    const def = ASTRA[selected];
+    const foe = sim.fighters.enemy;
+    drawInvocation(
+      g, def, aimPointOf("enemy", foe.x), me.draw ? closest : null, inv.mantra / def.mantra,
+      inv.aligned, inv.window > 0, shoulderOf("player", me.x), time,
+    );
+  }
+
+  /** The chosen astra's name and what to do next; after loosing, what it does. */
+  function drawTitle(g: CanvasRenderingContext2D): void {
+    if (sim.winner) return;
+    if (loosed) {
+      const def = ASTRA[loosed.id];
+      drawAstraTitle(g, def, def.power, Math.min(1, loosed.left / 0.5));
+      return;
+    }
+    if (!selected || !inv) return;
+    const me = sim.fighters.player;
+    let hint = "Draw fully, and hold the arrow's path on his heart until the mantra is complete";
+    if (me.nock > 0) hint = "Nocking the arrow…";
+    else if (me.draw && me.draw.power < FULL_DRAW_POWER) hint = "Draw fully";
+    else if (me.draw && inv.window > 0) hint = inv.aligned ? "Invoked! Release now" : "Invoked! Back on his heart, and release";
+    else if (me.draw) hint = inv.aligned ? "Hold steady… the mantra gathers" : "Bring the path onto his heart";
+    drawAstraTitle(g, ASTRA[selected], hint, 1);
+  }
+
   function drawDragGuide(g: CanvasRenderingContext2D, ctx: GameContext<DuelEvent>): void {
     if (aim?.mode !== "pointer") return;
     const { x, y } = ctx.input.pointer;
@@ -307,6 +443,22 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       touchMove = Math.max(-1, Math.min(1, dir));
     },
 
+    selectAstra(id) {
+      if (sim && !sim.winner) select(id);
+    },
+
+    debug() {
+      const s = shoulderOf("player", sim.fighters.player.x);
+      const h = aimPointOf("enemy", sim.fighters.enemy.x);
+      return {
+        heartAngle: solveAim(s.x, s.y, h.x, h.y, MAX_SPEED, sim.air),
+        invocation: inv ? { ...inv } : null,
+        draw: sim.fighters.player.draw,
+        pointer: { ...lastPointer },
+        score: [sim.fighters.player.score, sim.fighters.enemy.score],
+      };
+    },
+
     reset() {
       const { duel } = options;
       difficulty = difficultyFor(options.slot ?? duel.slot);
@@ -315,6 +467,13 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       sim = new DuelSim(undefined, createWind(difficulty.wind, difficulty.gusting, rng));
       ai = new AiArcher(sim, "enemy", difficulty, rng);
       fx = new Fx(rng);
+      astraFx = new AstraFx(fx, rng);
+      used = {};
+      selected = null;
+      inv = null;
+      closest = null;
+      loosed = null;
+      kitDirty = true;
       aim = null;
       queued = null;
       keyPower = 0;
@@ -324,6 +483,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       shake = 0;
       flash = 0;
       endTimer = 0;
+      endDelay = END_DELAY;
       ended = false;
       silenced = false;
       wasDrawing.player = false;
@@ -344,6 +504,15 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       sim.step(scaled);
       onSimEvents(ctx);
       fx.update(scaled);
+      astraFx.update(scaled, dt);
+      for (const a of sim.arrows) astraFx.trail(a, scaled);
+      astraFx.prune(sim.arrows);
+      for (const f of Object.values(sim.fighters)) astraFx.afflict(f, scaled, time);
+      if (loosed && (loosed.left -= dt) <= 0) loosed = null;
+      if (kitDirty) {
+        kitDirty = false;
+        ctx.emit({ type: "astras", kit: kit(), selected });
+      }
       drift += sim.air.wind * scaled * 0.9;
       kickUpDust(scaled);
       bleed(scaled);
@@ -352,7 +521,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
 
       if (sim.winner && !ended) {
         endTimer += dt;
-        if (endTimer >= END_DELAY) {
+        if (endTimer >= endDelay) {
           ended = true;
           const p = sim.fighters.player;
           const e = sim.fighters.enemy;
@@ -368,7 +537,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     render(g, ctx) {
       g.save();
       // Camera: shake on impacts; slow push-in on the defeated archer.
-      if (shake > 0) g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      const quake = Math.max(shake, astraFx.shake);
+      if (quake > 0) g.translate((Math.random() - 0.5) * quake, (Math.random() - 0.5) * quake);
       if (sim.winner) {
         const loser = sim.fighters[sim.winner === "player" ? "enemy" : "player"];
         const z = 1 + 0.35 * easeOut(Math.min(1, endTimer / 1.2));
@@ -397,20 +567,24 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time);
       }
       for (const a of sim.arrows) {
-        drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner);
+        astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
       }
+      astraFx.renderWorld(g, time);
       fx.render(g);
       drawPreview(g);
+      drawGuide(g);
       drawDragGuide(g, ctx);
       drawNockRing(g);
       g.restore();
 
       drawWindGauge(g, wind, sim.wind.peak);
+      drawTitle(g);
 
       if (flash > 0) {
         g.fillStyle = `rgba(255,245,220,${flash * 0.6})`;
         g.fillRect(0, 0, ctx.width, ctx.height);
       }
+      astraFx.renderScreen(g, ctx.width, ctx.height);
     },
   };
 }
@@ -445,6 +619,17 @@ function drawWindGauge(g: CanvasRenderingContext2D, wind: number, peak: number):
 }
 
 const BLOOD = ["#7a0a0f", "#9b111e", "#5c0609", "#b3141f"];
+
+/** What each astra sounds like when it lands (Aindrastra thunders when it splits). */
+const BURST_SOUND: Partial<Record<AstraId, SoundName>> = {
+  agneya: "fire",
+  varuna: "deluge",
+  vayavya: "gale",
+  sammohana: "radiance",
+  naga: "serpent",
+  narayana: "fire",
+  brahma: "brahma",
+};
 
 function easeOut(t: number): number {
   return 1 - (1 - t) ** 3;

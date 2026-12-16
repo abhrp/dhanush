@@ -1,3 +1,4 @@
+import { ASTRA, type AstraId } from "../data/astras";
 import { integrate, velocityFromAngle, type Air } from "./ballistics";
 import { sweep } from "./collision";
 import { CALM, type Wind } from "./wind";
@@ -8,6 +9,7 @@ import {
   STAGE_W,
   START_X,
   TRACK,
+  aimPointOf,
   hitShapesOf,
   shoulderOf,
   type HitShape,
@@ -29,6 +31,22 @@ const MAX_STUCK = 80;
 /** Two arrows whose tips pass this close destroy each other. */
 export const CLASH_RADIUS = 14;
 
+/** Astra timings (s) and strengths. */
+export const AGNEYA_BURN = 2;
+export const VARUNA_SOAK = 4;
+export const VAYAVYA_STUN = 1.5;
+export const VAYAVYA_PUSH = 650; // px/s, away from the shooter
+export const VAYAVYA_WIND = 260; // px/s² at the shooter's back
+export const VAYAVYA_WIND_TIME = 6;
+export const SAMMOHANA_TRANCE = 5;
+export const NAGA_TURN = 2.2; // rad/s while seeking the head
+export const NAGA_SEEK_RANGE = 320; // px before the head where it starts to seek
+export const AINDRA_SPLIT_AT = 0.45; // fraction of the gap between chariots
+export const AINDRA_SHARDS = [-3, -2, -1, 1, 2, 3].map((k) => (k * 1.6 * Math.PI) / 180);
+export const NARAYANA_DISCS = 12;
+export const NARAYANA_EVERY = 0.15; // s between discs
+export const NARAYANA_DISARM = 2.5;
+
 export function speedForPower(power: number): number {
   return MIN_SPEED + (MAX_SPEED - MIN_SPEED) * Math.min(1, Math.max(0, power));
 }
@@ -48,6 +66,16 @@ export interface Arrow {
   y: number;
   vx: number;
   vy: number;
+  /** An astra: bursts with its power where it lands. */
+  astra?: AstraId;
+  /** Born of an astra (shards, discs): for looks and sounds. */
+  from?: AstraId;
+  /** Divine arrows can't be cut down: ordinary arrows that meet them burn up. */
+  divine?: boolean;
+  /** Aindrastra has already split. */
+  split?: boolean;
+  /** For shards and discs: the id of the astra they came from. */
+  origin?: number;
 }
 
 /** An arrow embedded in something. Position is relative to the chariot it hit (or absolute for ground). */
@@ -82,12 +110,21 @@ export interface Fighter {
   shots: number;
   /** Sim time this archer fell (took the deciding hit), or null. */
   fallenAt: number | null;
+  /** Seconds left in a trance or stun: can't shoot or drive. */
+  stun: number;
+  /** Seconds left unable to shoot (burning, soaked bowstring, laid-down arms). */
+  disarm: number;
+  /** The astra behind the current stun/disarm, for looks. */
+  afflicted: AstraId | null;
 }
 
 export type SimEvent =
-  | { type: "shot"; side: Side }
-  | { type: "hit"; shooter: Side; zone: HitZone | "ground"; x: number; y: number; angle: number }
-  | { type: "clash"; x: number; y: number }
+  | { type: "shot"; side: Side; astra?: AstraId }
+  | { type: "hit"; shooter: Side; zone: HitZone | "ground"; x: number; y: number; angle: number; from?: AstraId }
+  /** burn: an ordinary arrow burned up against a divine one (the divine one flies on). */
+  | { type: "clash"; x: number; y: number; burn?: boolean }
+  /** split: Aindrastra multiplies; burst: an astra lands (struck = its power took him). */
+  | { type: "astra"; side: Side; astra: AstraId; phase: "split" | "burst"; x: number; y: number; struck: boolean }
   | { type: "score"; player: number; enemy: number }
   | { type: "won"; winner: Side };
 
@@ -113,6 +150,16 @@ export class DuelSim {
   private events: SimEvent[] = [];
   private nextId = 1;
   private shapes: Record<Side, HitShape[]>;
+  /** Arrows leaving the field this step. */
+  private removed = new Set<number>();
+  /** Arrows born this step (added after it). */
+  private born: Arrow[] = [];
+  /** Narayanastra discs still to fall. */
+  private rain: { side: Side; at: number; x: number; i: number; origin: number }[] = [];
+  /** A wind sent by Vayavyastra, on top of the weather. */
+  private windBoost: { value: number; until: number } | null = null;
+  /** Body hits counted so far from each astra's shards or discs, by origin id. */
+  private spawnHits = new Map<number, number>();
 
   constructor(
     readonly hitsToWin = HITS_TO_WIN,
@@ -131,6 +178,9 @@ export class DuelSim {
       draw: null,
       shots: 0,
       fallenAt: null,
+      stun: 0,
+      disarm: 0,
+      afflicted: null,
     });
     this.fighters = { player: fighter("player"), enemy: fighter("enemy") };
     this.shapes = this.computeShapes();
@@ -150,22 +200,32 @@ export class DuelSim {
 
   /** The air right now: gravity, drag and the current wind. */
   get air(): Air {
-    return { gravity: GRAVITY, drag: DRAG, wind: this.wind.at(this.time) };
+    return { gravity: GRAVITY, drag: DRAG, wind: this.wind.at(this.time) + this.boost() };
+  }
+
+  /** Vayavyastra's wind: full strength, easing off over its last 1.5 s. */
+  private boost(): number {
+    const b = this.windBoost;
+    if (!b || this.time >= b.until) return 0;
+    return b.value * Math.min(1, (b.until - this.time) / 1.5);
   }
 
   canFire(side: Side): boolean {
-    return this.winner === null && this.fighters[side].nock <= 0;
+    const f = this.fighters[side];
+    return this.winner === null && f.nock <= 0 && f.stun <= 0 && f.disarm <= 0;
   }
 
-  /** Loose an arrow. angle is a world angle; speed in px/s. Returns false if not ready. */
-  fire(side: Side, angle: number, speed: number): boolean {
+  /** Loose an arrow (or an astra). angle is a world angle; speed in px/s. Returns false if not ready. */
+  fire(side: Side, angle: number, speed: number, astra?: AstraId): boolean {
     if (!this.canFire(side)) return false;
     const f = this.fighters[side];
     const s = shoulderOf(side, f.x);
-    this.arrows.push({ id: this.nextId++, side, x: s.x, y: s.y, ...velocityFromAngle(angle, speed) });
+    const arrow: Arrow = { id: this.nextId++, side, x: s.x, y: s.y, ...velocityFromAngle(angle, speed) };
+    if (astra) Object.assign(arrow, { astra, from: astra, divine: true });
+    this.arrows.push(arrow);
     f.nock = NOCK_TIME;
     f.shots++;
-    this.events.push({ type: "shot", side });
+    this.events.push(astra ? { type: "shot", side, astra } : { type: "shot", side });
     return true;
   }
 
@@ -175,23 +235,37 @@ export class DuelSim {
     for (const f of Object.values(this.fighters)) {
       f.nock = Math.max(0, f.nock - dt);
       f.recoil = Math.max(0, f.recoil - dt);
+      f.stun = Math.max(0, f.stun - dt);
+      f.disarm = Math.max(0, f.disarm - dt);
+      if (f.stun > 0) {
+        f.move = 0;
+        f.draw = null;
+      }
+      if (f.disarm > 0) f.draw = null;
+      if (f.stun <= 0 && f.disarm <= 0) f.afflicted = null;
       driveChariot(f, dt);
     }
     this.shapes = this.computeShapes();
+    this.letRainFall();
 
     const prev = new Map<number, { x: number; y: number }>();
     for (const a of this.arrows) {
       prev.set(a.id, { x: a.x, y: a.y });
+      if (a.astra === "naga") this.seekHead(a, dt);
       integrate(a, dt, air);
+      if (a.astra === "aindra" && !a.split) this.maybeSplit(a);
     }
 
-    // Arrows cutting arrows: resolved first, earliest meeting wins.
-    const removed = new Set<number>();
+    // Arrows cutting arrows: resolved first, earliest meeting wins. A divine
+    // arrow burns through an ordinary one and flies on.
+    const removed = (this.removed = new Set<number>());
     for (const c of this.findClashes(prev)) {
       if (removed.has(c.a.id) || removed.has(c.b.id)) continue;
-      removed.add(c.a.id);
-      removed.add(c.b.id);
-      this.events.push({ type: "clash", x: c.x, y: c.y });
+      if (c.a.divine && c.b.divine) continue; // gods' weapons pass each other by
+      const burn = !!(c.a.divine || c.b.divine);
+      if (!c.a.divine) removed.add(c.a.id);
+      if (!c.b.divine) removed.add(c.b.id);
+      this.events.push(burn ? { type: "clash", x: c.x, y: c.y, burn } : { type: "clash", x: c.x, y: c.y });
     }
 
     const hits: PendingHit[] = [];
@@ -205,10 +279,117 @@ export class DuelSim {
     // Resolve in order of arrival so simultaneous hits are fair.
     hits.sort((p, q) => p.t - q.t);
     for (const h of hits) {
+      if (removed.has(h.arrow.id)) continue; // swept away by an astra that landed first
       removed.add(h.arrow.id);
       if (h.zone !== "gone") this.resolve({ ...h, zone: h.zone });
     }
     if (removed.size) this.arrows = this.arrows.filter((a) => !removed.has(a.id));
+    if (this.born.length) {
+      this.arrows.push(...this.born);
+      this.born = [];
+    }
+  }
+
+  /** Nagastra: turns toward the head once it is close. */
+  private seekHead(a: Arrow, dt: number): void {
+    const target = this.fighters[opponentOf(a.side)];
+    const head = { x: target.x + target.facing * LOCAL.head.x, y: GROUND_Y + LOCAL.head.y };
+    const ahead = (head.x - a.x) * Math.sign(a.vx);
+    if (ahead <= 0 || ahead > NAGA_SEEK_RANGE) return;
+    const speed = Math.hypot(a.vx, a.vy);
+    const cur = Math.atan2(a.vy, a.vx);
+    let diff = Math.atan2(head.y - a.y, head.x - a.x) - cur;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const turn = Math.max(-NAGA_TURN * dt, Math.min(NAGA_TURN * dt, diff));
+    a.vx = Math.cos(cur + turn) * speed;
+    a.vy = Math.sin(cur + turn) * speed;
+  }
+
+  /** Aindrastra: past the split point, a fan of divine shards joins it. */
+  private maybeSplit(a: Arrow): void {
+    const from = this.fighters[a.side].x;
+    const to = this.fighters[opponentOf(a.side)].x;
+    if (Math.abs(a.x - from) < AINDRA_SPLIT_AT * Math.abs(to - from)) return;
+    a.split = true;
+    const speed = Math.hypot(a.vx, a.vy);
+    const angle = Math.atan2(a.vy, a.vx);
+    for (const d of AINDRA_SHARDS) {
+      this.born.push({
+        id: this.nextId++, side: a.side, x: a.x, y: a.y,
+        ...velocityFromAngle(angle + d, speed * (1 + d * 0.4)),
+        from: "aindra", divine: true, origin: a.id,
+      });
+    }
+    this.events.push({ type: "astra", side: a.side, astra: "aindra", phase: "split", x: a.x, y: a.y, struck: false });
+  }
+
+  /** Narayanastra: discs fall from the sky onto the target, one after another. */
+  private letRainFall(): void {
+    if (!this.rain.length) return;
+    const due = this.rain.filter((d) => d.at <= this.time);
+    if (!due.length) return;
+    this.rain = this.rain.filter((d) => d.at > this.time);
+    for (const d of due) {
+      const spread = (((d.i * 0.618034) % 1) - 0.5) * 150;
+      this.arrows.push({
+        id: this.nextId++, side: d.side, x: d.x + spread, y: -40, vx: -spread * 0.35, vy: 380,
+        from: "narayana", divine: true, origin: d.origin,
+      });
+    }
+  }
+
+  /** An astra lands at (x, y): its power takes the target if it is close enough. */
+  private burst(arrow: Arrow & { astra: AstraId }, zone: HitZone | "ground", x: number, y: number): void {
+    const def = ASTRA[arrow.astra];
+    const side = opponentOf(arrow.side);
+    const target = this.fighters[side];
+    const heart = aimPointOf(side, target.x);
+    const struck = zone === "body" || (def.radius > 0 && Math.hypot(x - heart.x, y - heart.y) <= def.radius);
+    this.events.push({ type: "astra", side: arrow.side, astra: arrow.astra, phase: "burst", x, y, struck });
+    if (!struck || this.winner) return;
+
+    const afflict = (stun: number, disarm: number) => {
+      target.stun = Math.max(target.stun, stun);
+      target.disarm = Math.max(target.disarm, disarm);
+      target.afflicted = arrow.astra;
+      target.draw = null;
+    };
+    const sweepSky = () => {
+      for (const a of this.arrows) if (a.side === side) this.removed.add(a.id);
+    };
+    switch (arrow.astra) {
+      case "agneya":
+        if (zone !== "body") this.award(arrow.side, 1); // the flames reach him
+        afflict(0, AGNEYA_BURN);
+        break;
+      case "varuna":
+        sweepSky();
+        afflict(0, VARUNA_SOAK);
+        break;
+      case "vayavya":
+        sweepSky();
+        target.vx = -target.facing * VAYAVYA_PUSH;
+        afflict(VAYAVYA_STUN, 0);
+        this.windBoost = { value: this.fighters[arrow.side].facing * VAYAVYA_WIND, until: this.time + VAYAVYA_WIND_TIME };
+        break;
+      case "sammohana":
+        afflict(SAMMOHANA_TRANCE, 0);
+        break;
+      case "naga":
+        this.award(arrow.side, 1); // a direct strike counts twice
+        break;
+      case "aindra":
+        break; // its power is in the shards
+      case "narayana":
+        afflict(0, NARAYANA_DISARM);
+        for (let i = 0; i < NARAYANA_DISCS; i++) {
+          this.rain.push({ side: arrow.side, at: this.time + 0.25 + i * NARAYANA_EVERY, x: heart.x, i, origin: arrow.id });
+        }
+        break;
+      case "brahma":
+        this.award(arrow.side, this.hitsToWin);
+        break;
+    }
   }
 
   /**
@@ -285,27 +466,51 @@ export class DuelSim {
     const angle = Math.atan2(arrow.vy, arrow.vx);
     const target = opponentOf(arrow.side);
 
-    this.stuck.push(
-      zone === "ground"
-        ? { on: "ground", zone, dx: x, y, angle, at: this.time }
-        : { on: target, zone, dx: x - this.fighters[target].x, y, angle, at: this.time },
+    if (arrow.from !== "narayana") {
+      // Discs of fire don't stay stuck in things.
+      this.stuck.push(
+        zone === "ground"
+          ? { on: "ground", zone, dx: x, y, angle, at: this.time }
+          : { on: target, zone, dx: x - this.fighters[target].x, y, angle, at: this.time },
+      );
+      if (this.stuck.length > MAX_STUCK) this.stuck.shift();
+    }
+    this.events.push(
+      arrow.from
+        ? { type: "hit", shooter: arrow.side, zone, x, y, angle, from: arrow.from }
+        : { type: "hit", shooter: arrow.side, zone, x, y, angle },
     );
-    if (this.stuck.length > MAX_STUCK) this.stuck.shift();
-    this.events.push({ type: "hit", shooter: arrow.side, zone, x, y, angle });
 
-    if (zone !== "body" || this.winner !== null) return;
-    const shooter = this.fighters[arrow.side];
-    shooter.score++;
-    this.fighters[target].recoil = 0.35;
-    this.events.push({ type: "score", player: this.fighters.player.score, enemy: this.fighters.enemy.score });
-    if (shooter.score >= this.hitsToWin) {
-      this.winner = arrow.side;
-      this.fighters[target].fallenAt = this.time;
-      for (const f of Object.values(this.fighters)) {
-        f.draw = null;
-        f.move = 0;
+    if (zone === "body" && this.counts(arrow)) this.award(arrow.side, 1);
+    if (arrow.astra) this.burst({ ...arrow, astra: arrow.astra }, zone, x, y);
+  }
+
+  /** Shards and discs count only up to their astra's limit. */
+  private counts(arrow: Arrow): boolean {
+    if (arrow.origin === undefined || !arrow.from) return true;
+    const n = this.spawnHits.get(arrow.origin) ?? 0;
+    if (n >= (ASTRA[arrow.from].maxHits ?? Infinity)) return false;
+    this.spawnHits.set(arrow.origin, n + 1);
+    return true;
+  }
+
+  /** Count `n` body hits for `side` (stops at the win). */
+  private award(side: Side, n: number): void {
+    const target = opponentOf(side);
+    const shooter = this.fighters[side];
+    for (let i = 0; i < n && this.winner === null; i++) {
+      shooter.score++;
+      this.fighters[target].recoil = 0.35;
+      this.events.push({ type: "score", player: this.fighters.player.score, enemy: this.fighters.enemy.score });
+      if (shooter.score >= this.hitsToWin) {
+        this.winner = side;
+        this.fighters[target].fallenAt = this.time;
+        for (const f of Object.values(this.fighters)) {
+          f.draw = null;
+          f.move = 0;
+        }
+        this.events.push({ type: "won", winner: side });
       }
-      this.events.push({ type: "won", winner: arrow.side });
     }
   }
 }

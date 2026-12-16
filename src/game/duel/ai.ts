@@ -40,13 +40,19 @@ export class AiArcher {
 
   update(dt: number): void {
     const me = this.sim.fighters[this.side];
-    if (this.sim.winner) {
+    if (this.sim.winner || me.stun > 0) {
+      // Fallen, or in a trance: nothing to do.
       this.plan = null;
+      this.dodge = null;
       me.move = 0;
       return;
     }
     this.watchForThreats();
     this.drive(dt);
+    if (me.disarm > 0) {
+      this.plan = null; // can't draw a burning or sodden bow
+      return;
+    }
     this.shoot(dt);
   }
 

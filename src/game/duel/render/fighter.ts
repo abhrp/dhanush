@@ -13,6 +13,7 @@ export function archerLean(f: Fighter, simTime: number): number {
     const t = Math.min(1, (simTime - f.fallenAt) / FALL_TIME);
     return FALL_ANGLE * (1 - (1 - t) ** 3);
   }
+  if (f.stun > 0 && f.afflicted === "sammohana") return 0.3 + 0.06 * Math.sin(simTime * 2); // slumped in a trance
   return f.recoil > 0 ? -0.22 * (f.recoil / 0.35) : 0;
 }
 

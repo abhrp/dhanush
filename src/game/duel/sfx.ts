@@ -13,7 +13,18 @@ export type SoundName =
   | "hitGround"
   | "clash"
   | "victory"
-  | "defeat";
+  | "defeat"
+  // Astras
+  | "invoke"
+  | "astra"
+  | "burn"
+  | "fire"
+  | "deluge"
+  | "gale"
+  | "radiance"
+  | "serpent"
+  | "thunder"
+  | "brahma";
 
 /** What the game needs from audio: fire-and-forget, with stereo position. */
 export interface SoundSink {
@@ -194,6 +205,102 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     withVibrato(v, overtone, 5.5, 5, 0.15, 2.2);
   },
 
+  /** The mantra completes: a shimmering chord swells, like voices joining. */
+  invoke(v) {
+    for (const [f, peak] of [[220, 0.12], [277, 0.09], [330, 0.09], [440, 0.07]] as const) {
+      const o = tone(v, "sawtooth", f, f * 1.003, 1.2, 0.35, peak, 1.1, 0, lowpass(v.ctx, 1400, 1));
+      withVibrato(v, o, 5, 2.5, 0, 1.6);
+    }
+    for (const f of [1760, 2637]) tone(v, "sine", f, f, 1, 0.02, 0.05, 1.2, 0.1);
+  },
+
+  /** An astra leaves the bow: deep surge and a bright, ringing whoosh. */
+  astra(v) {
+    tone(v, "sine", 110, 55, 0.6, 0.01, 0.6, 0.7);
+    noise(v, "bandpass", 600, 3200, 1.2, 0.05, 0.5, 0.6);
+    for (const f of [880, 1320, 1760]) tone(v, "sine", f, f * 1.01, 1, 0.01, 0.07, 1.1);
+  },
+
+  /** An ordinary arrow burning up against a divine one. */
+  burn(v) {
+    noise(v, "highpass", 2500, 1200, 0.8, 0.005, 0.35, 0.3);
+    tone(v, "triangle", 900, 300, 0.2, 0.002, 0.15, 0.2);
+  },
+
+  /** Agneyastra lands: a roaring fireball and crackling. */
+  fire(v) {
+    tone(v, "sine", 90, 30, 0.7, 0.005, 0.65, 0.9);
+    noise(v, "lowpass", 2400, 160, 0.8, 0.01, 0.6, 1.3);
+    for (let i = 0; i < 6; i++) noise(v, "highpass", 3000, 2500, 1, 0.001, 0.25, 0.04, 0.2 + i * 0.17);
+  },
+
+  /** Varunastra: a crash of water, then pouring rain. */
+  deluge(v) {
+    noise(v, "lowpass", 1600, 300, 0.7, 0.01, 0.8, 0.6);
+    noise(v, "bandpass", 5000, 3500, 0.5, 0.3, 0.35, 2.1, 0.1);
+    tone(v, "sine", 70, 40, 0.5, 0.005, 0.5, 0.5);
+  },
+
+  /** Vayavyastra: a howling gale that rises and sweeps across. */
+  gale(v) {
+    noise(v, "bandpass", 250, 900, 3, 0.4, 1.6, 1.8);
+    noise(v, "bandpass", 600, 1800, 5, 0.6, 0.9, 1.6, 0.1);
+    const howl = tone(v, "sine", 300, 520, 1.2, 0.5, 0.12, 1.5, 0, lowpass(v.ctx, 900));
+    withVibrato(v, howl, 3, 25, 0, 2.2);
+  },
+
+  /** Sammohanastra: a blinding light, a high bell and a long shimmer. */
+  radiance(v) {
+    for (const [f, peak, decay] of [[1046, 0.3, 2], [1568, 0.2, 1.8], [2093, 0.15, 1.6], [3136, 0.1, 1.2]] as const) {
+      tone(v, "sine", f, f, decay, 0.005, peak, decay);
+    }
+    noise(v, "highpass", 6000, 6000, 0.7, 0.3, 0.12, 1.8);
+  },
+
+  /** Nagastra: the serpent's hiss as it strikes. */
+  serpent(v) {
+    const t = v.t;
+    const src = v.ctx.createBufferSource();
+    src.buffer = noiseBuffer(v.ctx);
+    src.loop = true;
+    const f = v.ctx.createBiquadFilter();
+    f.type = "highpass";
+    f.frequency.value = 3500;
+    const g = v.ctx.createGain();
+    envelope(g, t, 0.08, 0.5, 0.8);
+    // Tremolo after the envelope, so the hiss still dies away cleanly.
+    const trem = v.ctx.createGain();
+    trem.gain.value = 0.7;
+    const flutter = v.ctx.createOscillator();
+    flutter.frequency.value = 22;
+    const depth = v.ctx.createGain();
+    depth.gain.value = 0.3;
+    flutter.connect(depth).connect(trem.gain);
+    src.connect(f).connect(g).connect(trem).connect(v.out);
+    src.start(t);
+    src.stop(t + 1);
+    flutter.start(t);
+    flutter.stop(t + 1);
+  },
+
+  /** Aindrastra splits: a thunderclap and a long rumble. */
+  thunder(v) {
+    noise(v, "highpass", 1200, 400, 0.7, 0.002, 0.9, 0.25);
+    noise(v, "lowpass", 600, 60, 0.7, 0.05, 0.9, 2.1, 0.05);
+    tone(v, "sine", 55, 30, 1.5, 0.02, 0.6, 1.8, 0.05);
+  },
+
+  /** Brahmastra: the world-ending blast, a roar, and a vast chord. */
+  brahma(v) {
+    tone(v, "sine", 60, 20, 2, 0.01, 0.6, 3);
+    noise(v, "lowpass", 3000, 80, 0.7, 0.01, 0.6, 3.6);
+    noise(v, "highpass", 2000, 800, 0.7, 0.002, 0.6, 0.4);
+    for (const f of [130.8, 196, 261.6, 392, 523.3]) {
+      const o = tone(v, "sawtooth", f, f, 3, 0.8, 0.06, 2.8, 0.3, lowpass(v.ctx, 1800));
+      withVibrato(v, o, 4.5, 2, 0.3, 3.8);
+    }
+  },
+
   /** The player falls: slow, heavy drums and a descending wail. */
   defeat(v) {
     tone(v, "sine", 62, 34, 0.6, 0.004, 0.95, 0.85);
@@ -208,6 +315,8 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
 /** Duration (s) of each sound, for offline rendering. */
 export const SOUND_LENGTH: Record<SoundName, number> = {
   draw: 0.6, shoot: 0.5, hitBody: 0.4, hitWood: 0.25, hitGround: 0.3, clash: 0.5, victory: 2.4, defeat: 2.2,
+  invoke: 1.6, astra: 1.3, burn: 0.5, fire: 1.8, deluge: 2.6, gale: 2.4, radiance: 2.4, serpent: 1.0, thunder: 2.4,
+  brahma: 4.2,
 };
 
 export function playSound(name: SoundName, ctx: BaseAudioContext, out: AudioNode, pan = 0, when = ctx.currentTime): void {

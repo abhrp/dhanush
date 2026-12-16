@@ -4,13 +4,31 @@ Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js
 
 Every duel is fought on the field of Kurukshetra during the eighteen days of the war, narrated by Sanjaya to the blind king Dhritarashtra.
 
-**Current state:** one playable duel, Arjuna vs Ashwatthama. First to strike the opponent's body 5 times wins.
+**Current state:** Arjuna vs Ashwatthama across 10 levels of difficulty. First to strike the opponent's body 5 times wins. Winning a level opens the next (saved in the browser).
 
 - Drag back to draw, release to shoot; arrows fly under gravity, air drag and wind
 - Drive the chariot to dodge; shoot incoming arrows out of the air
 - A heavy draw sways, and holding it tires the arm (aim wanders more)
 - The opponent wanders, dodges, intercepts and (from slot 7) leads moving targets
+- Astras (divine weapons) that open level by level, each with its own power and spectacle
 - Synthesized sound (bow creak, twang, hits, clashes, conch on victory), blood, and a slow-motion fall
+
+## Astras
+
+Choose one (number keys or the buttons along the bottom), draw to full power and hold the arrow's predicted path on the enemy's heart until the mantra completes; the ring on his heart fills and the archer glows. Then release while still aligned. Straying drains the mantra fast, and an invoked astra must be released within 0.6 s. Focus steadies the bow while invoking, but fatigue still builds, so the long mantras are hard to hold.
+
+| Level | Astra | Deity | Mantra | Aim within | Power (uses per duel) |
+|---|---|---|---|---|---|
+| 1 | Agneyastra | Agni | 0.7 s | 12 px | Fireball; landing near him still counts, flames stop him drawing for 2 s (2) |
+| 2 | Varunastra | Varuna | 0.8 s | 11 px | Deluge washes his arrows away, soaked bowstring: no shooting for 4 s (2) |
+| 3 | Vayavyastra | Vayu | 0.85 s | 10 px | Gale hurls his chariot back, stuns 1.5 s, wind at your back for 6 s (1) |
+| 5 | Sammohanastra | the Gandharvas | 0.95 s | 9 px | Blinding light; 5 s trance: no shooting, driving or dodging (1) |
+| 6 | Nagastra | the Nagas | 1.0 s | 8 px | Serpent that can't be cut down, seeks his head; a direct hit counts twice (1) |
+| 7 | Aindrastra | Indra | 1.05 s | 8 px | Thunder splits it into seven divine arrows; up to 2 count (1) |
+| 9 | Narayanastra | Narayana | 1.15 s | 7 px | Burning discs rain down (up to 3 count); he must lay down his bow (1) |
+| 10 | Brahmastra | Brahma | 1.4 s | 6 px | Ends the duel. Final level only, once, and only after 3 hits (1) |
+
+Divine arrows burn through ordinary arrows that try to cut them down. Lore lines follow the epic (Wikipedia's [Astra](https://en.wikipedia.org/wiki/Astra_(weapon)) article summarises the sources); the game powers are interpretations.
 
 ## Quick start
 
@@ -22,7 +40,7 @@ npm run lint
 npm run build      # static site -> ./out
 ```
 
-Dev URL options: `?slot=1..10` sets the opponent's difficulty tier, `?seed=123` makes a duel reproducible.
+Dev URL options: `?slot=1..10` opens that level (difficulty and astras), `?seed=123` makes a duel reproducible.
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 
@@ -38,6 +56,8 @@ python3 -m http.server -d /tmp/site 8000   # open http://localhost:8000/dhanush/
 |---|---|---|
 | Draw and shoot | Press on the left of the field, drag back, release | Hold Space, aim with ↑ ↓ (or W S), release |
 | Drive the chariot | ◀ ▶ buttons (touch screens) | A D or ← → |
+| Astra | Astra buttons | 1–8, then draw as usual |
+| Music on/off | ♫ button | — |
 | Mute | 🔊 button | — |
 | Pause | ❚❚ button | Esc / P |
 | Start / retry | Buttons | Enter |
@@ -63,6 +83,8 @@ src/
     engine/               # framework-agnostic: loop, input, scaling, rng, audio, assets, storage
     data/
       archers.ts          # the six archers' looks
+      astras.ts           # astras: lore, powers, unlock levels, mantra difficulty
+      music.ts            # background score
       difficulty.ts       # AI strength per duel slot 1–10
       duels.ts            # duel definitions (opponent, day of the war, Sanjaya's narration)
     duel/
@@ -74,15 +96,16 @@ src/
       collision.ts        # swept circle / capsule / box tests
       layout.ts           # stage, chariot tracks, hit shapes
       ai.ts               # opponent: aim, lead, dodge, intercept, wander
+      astras.ts           # invoking an astra: aim error, mantra, release window
       game.ts             # Game: player input, camera, slow-mo, effects, sounds, events to React
       sfx.ts              # synthesized sound effects (Web Audio)
       fx.ts               # particles and ground stains
-      render/             # background, chariot, horses, archer, bow, arrows, wounds
+      render/             # background, chariot, horses, archer, bow, arrows, wounds, astra effects
 ```
 
 The simulation (`sim.ts`, `ai.ts`, `ballistics.ts`, `intercept.ts`, `sway.ts`, `collision.ts`) has no rendering or DOM code, so it runs under Vitest. Rendering only reads simulation state; the game talks to audio through a small `SoundSink` interface.
 
-In development, `window.__renderSfx("shoot")` renders a sound effect offline and returns its peak and RMS level.
+In development, `window.__renderSfx("shoot")` renders a sound effect offline and returns its peak and RMS level, and `window.__duel()` returns the exact full-draw angle onto the enemy's heart and the invocation state (for scripted checks).
 
 ## Static export limits
 

@@ -29,9 +29,9 @@ export function createSway(phase = 0): SwayState {
   return { fatigue: 0, phase };
 }
 
-/** Advance fatigue: build while drawing at `power`, recover otherwise. */
-export function updateSway(s: SwayState, dt: number, drawing: boolean, power: number): void {
-  if (drawing) s.fatigue += power * power * dt;
+/** Advance fatigue: build while drawing at `power` (times `rate`), recover otherwise. */
+export function updateSway(s: SwayState, dt: number, drawing: boolean, power: number, rate = 1): void {
+  if (drawing) s.fatigue += power * power * dt * rate;
   else s.fatigue = Math.max(0, s.fatigue - RECOVERY * dt);
 }
 
