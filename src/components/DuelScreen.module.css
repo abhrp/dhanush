@@ -523,6 +523,9 @@
 .settings {
   min-width: 18rem;
   max-width: 26rem;
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.2rem 1.4rem 1.3rem;
   text-align: center;
   background: rgb(22 10 28 / 0.96);

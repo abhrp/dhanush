@@ -16,12 +16,14 @@ export class CanvasLayer {
   draw(res: number, x0: number, y0: number, w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): void {
     const pw = Math.max(1, Math.ceil(w * res));
     const ph = Math.max(1, Math.ceil(h * res));
-    if (!this.source || this.canvas.width !== pw || this.canvas.height !== ph) {
+    if (!this.source) {
       this.canvas.width = pw;
       this.canvas.height = ph;
-      this.source?.destroy();
       this.source = new CanvasSource({ resource: this.canvas, resolution: 1 });
       this.sprite.texture = new Texture({ source: this.source });
+    } else if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      // Resize in place (the texture follows), so nothing bound is destroyed.
+      this.source.resize(pw, ph, 1);
     }
     const g = this.g;
     g.setTransform(1, 0, 0, 1, 0, 0);

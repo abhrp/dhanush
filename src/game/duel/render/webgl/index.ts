@@ -211,12 +211,14 @@ export class WebglRenderer implements WorldRenderer {
 
   destroy(): void {
     this.canvas.removeEventListener("webglcontextlost", this.lost);
+    // The GPU side first, so no texture is destroyed while still bound.
+    this.stage.filters = null;
+    this.renderer.destroy();
     this.background.destroy();
     this.fighters.enemy.destroy();
     this.fighters.player.destroy();
     this.particles.destroy();
     this.stage.destroy({ children: true });
-    this.renderer.destroy();
   }
 
   /** Post-processing for the current tier: bloom, colour grade, vignette and grain. */

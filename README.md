@@ -1,6 +1,6 @@
 # Dhanush
 
-Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js (App Router) + TypeScript + HTML5 canvas**, exported as a static site and deployed to **GitHub Pages** by GitHub Actions.
+Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js (App Router) + TypeScript + WebGL (PixiJS)**, with an HTML5 canvas fallback,, exported as a static site and deployed to **GitHub Pages** by GitHub Actions.
 
 Every duel is fought on the field of Kurukshetra during the eighteen days of the war, narrated by Sanjaya to the blind king Dhritarashtra.
 
@@ -14,6 +14,17 @@ Every duel is fought on the field of Kurukshetra during the eighteen days of the
 - From level 5 the opponent invokes astras too; break his mantra with a hit, or answer with a counter-astra
 - 29 archers of both armies, each with his own colours, banner and build (elders bearded, brahmins with a topknot)
 - Synthesized sound (bow creak, twang, hits, clashes, conch on victory), blood, and a slow-motion fall
+- Settings (⚙): blood (full, low, off), renderer and graphics quality
+
+## Rendering
+
+The duel is drawn with **WebGL** (PixiJS 8) by default: bloom, a colour grade, vignette and film grain, with quality presets (Low, Medium, High, Ultra) and **Auto**, which lowers the render scale and then the tier when frames run slow. PixiJS loads only when WebGL is used.
+
+If WebGL2 is missing, fails to start or the GPU context is lost, the game falls back to the **canvas** renderer, which can also be chosen as "Simple" in settings. Both renderers draw from the same per-frame view of the duel (`render/renderer.ts`), so gameplay is identical.
+
+While the new art is being made, today's drawings come into the WebGL scene as canvas-texture layers (background, one per chariot); arrows, particles and stains are drawn natively on the GPU, and astra effects on a 2D overlay above.
+
+Performance: `?perf` (or F3) shows frame time, percentiles, draw calls and counts. `npm run build && npm run bench` plays a scripted duel in headless Chrome for each renderer and quality and prints frame-time percentiles (options: `--seconds`, `--configs canvas,webgl:high`, `--slot`, `--dpr`).
 
 ## Heroes and journeys
 
@@ -76,7 +87,7 @@ npm run lint
 npm run build      # static site -> ./out
 ```
 
-Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible.
+Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay.
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 
@@ -96,6 +107,8 @@ python3 -m http.server -d /tmp/site 8000   # open http://localhost:8000/dhanush/
 | Music on/off | ♫ button | — |
 | Mute | 🔊 button | — |
 | Pause | ❚❚ button | Esc / P |
+| Settings | ⚙ button | — |
+| Perf overlay | — | F3 |
 | Start / retry | Buttons | Enter |
 
 ## Deploy to GitHub Pages
@@ -115,6 +128,9 @@ src/
   app/                    # html shell, page, global styles, favicon
   components/
     DuelScreen.tsx        # React: mounts the engine, intro card, HUD, pause, result
+    SettingsPanel.tsx     # blood, renderer, graphics quality
+    LoadingSpinner.tsx    # progress ring while assets load
+    PerfOverlay.tsx       # ?perf / F3 frame statistics
   game/
     engine/               # framework-agnostic: loop, input, scaling, rng, audio, assets, storage
     data/
@@ -136,7 +152,12 @@ src/
       game.ts             # Game: player input, camera, slow-mo, effects, sounds, events to React
       sfx.ts              # synthesized sound effects (Web Audio)
       fx.ts               # particles and ground stains
+      view.ts             # the per-frame view of a duel that renderers draw (with the camera)
       render/             # background, chariot, horses, archer, bow, arrows, wounds, astra effects
+        renderer.ts       # WorldRenderer interface; fallback.ts = canvas renderer
+        quality.ts        # quality presets and adaptive quality
+        webgl/            # PixiJS renderer: canvas-texture bridge, GPU particles/arrows, post-processing
+scripts/bench.mjs         # renderer benchmark (npm run bench)
 ```
 
 The simulation (`sim.ts`, `ai.ts`, `ballistics.ts`, `intercept.ts`, `sway.ts`, `collision.ts`) has no rendering or DOM code, so it runs under Vitest. Rendering only reads simulation state; the game talks to audio through a small `SoundSink` interface.

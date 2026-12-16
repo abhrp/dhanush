@@ -19,6 +19,11 @@ const QUALITY_CHOICES: { value: Quality; label: string; hint: string }[] = [
   { value: "ultra", label: "Ultra", hint: "Sharpest, smoothest glow; for fast GPUs" },
 ];
 
+const RENDERERS: { value: "webgl" | "canvas"; label: string; hint: string }[] = [
+  { value: "webgl", label: "WebGL", hint: "Full effects, on the graphics card" },
+  { value: "canvas", label: "Simple", hint: "No post-processing; for very old devices" },
+];
+
 /** Player settings, saved in the browser. */
 export function SettingsPanel({
   blood,
@@ -26,6 +31,8 @@ export function SettingsPanel({
   quality,
   onQuality,
   webgl,
+  renderer,
+  onRenderer,
   onClose,
 }: {
   blood: BloodLevel;
@@ -34,6 +41,8 @@ export function SettingsPanel({
   onQuality: (q: Quality) => void;
   /** Quality applies only to the WebGL renderer. */
   webgl: boolean;
+  renderer: "webgl" | "canvas";
+  onRenderer: (r: "webgl" | "canvas") => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -72,6 +81,24 @@ export function SettingsPanel({
               />
               <span className={styles.choiceLabel}>{c.label}</span>
               <span className={styles.choiceHint}>{c.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.settingsGroup}>
+          <legend>Renderer</legend>
+          {RENDERERS.map((c) => (
+            <label key={c.value} className={`${styles.choice} ${renderer === c.value ? styles.choiceOn : ""}`}>
+              <input
+                type="radio"
+                name="renderer"
+                value={c.value}
+                checked={renderer === c.value}
+                onChange={() => onRenderer(c.value)}
+              />
+              <span className={styles.choiceLabel}>{c.label}</span>
+              <span className={styles.choiceHint}>
+                {c.value === "webgl" && renderer === "webgl" && !webgl ? "Not available on this device: using Simple" : c.hint}
+              </span>
             </label>
           ))}
         </fieldset>

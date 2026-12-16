@@ -35,6 +35,8 @@ const SPINNER_MIN_MS = 400;
 const STALL_MS = 15000;
 
 /** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123 */
+type RendererPref = "webgl" | "canvas";
+
 function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string } {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
@@ -55,6 +57,8 @@ export default function DuelScreen() {
   const [webgl, setWebgl] = useState(false);
   const webglRef = useRef<WebglRenderer | null>(null);
   const [quality, setQuality] = useState<Quality>("auto");
+  /** Which renderer the player wants; null until read from storage. */
+  const [rendererPref, setRendererPref] = useState<RendererPref | null>(null);
   const engineRef = useRef<Engine<DuelEvent> | null>(null);
   const gameRef = useRef<DuelGame | null>(null);
   const [status, setStatus] = useState<Status>("choose");
@@ -149,37 +153,9 @@ export default function DuelScreen() {
     gameRef.current = game;
     engineRef.current = engine;
 
-    // The WebGL renderer (opt-in with ?renderer=webgl while it is being built).
-    // PixiJS loads only then; any failure leaves the canvas renderer in place.
-    let disposed = false;
-    const host = glHostRef.current;
-    const gl = document.createElement("canvas"); // one per mount: React may mount twice in development
-    gl.className = styles.glCanvas;
-    if (url.renderer === "webgl" && host) {
-      host.appendChild(gl);
-      void (async () => {
-        const { createWebglRenderer } = await import("@/game/duel/render/webgl");
-        const r = await createWebglRenderer(
-          gl,
-          () => {
-            webglRef.current = null;
-            game.setRenderer(new FallbackRenderer());
-            setWebgl(false);
-          },
-          savedQuality,
-        );
-        if (!r) return;
-        if (disposed) return r.destroy();
-        game.setRenderer(r);
-        webglRef.current = r;
-        setWebgl(true);
-      })();
-    }
+    setRendererPref(url.renderer === "canvas" || url.renderer === "webgl" ? url.renderer : load<RendererPref>("renderer", "webgl"));
     return () => {
-      disposed = true;
-      webglRef.current = null;
       game.setRenderer(new FallbackRenderer()); // release the GPU
-      gl.remove();
       engine.destroy();
       audio.close();
       engineRef.current = null;
@@ -188,6 +164,38 @@ export default function DuelScreen() {
       musicRef.current = null;
     };
   }, []);
+
+  // The WebGL renderer (the default). PixiJS loads only when it is used; if
+  // WebGL2 is missing, fails to start or the GPU context is lost, the canvas
+  // renderer stays in place.
+  useEffect(() => {
+    const game = gameRef.current;
+    const host = glHostRef.current;
+    if (rendererPref !== "webgl" || !game || !host) return;
+    let disposed = false;
+    const gl = document.createElement("canvas"); // one per run: React may mount twice in development
+    gl.className = styles.glCanvas;
+    host.appendChild(gl);
+    const fallBack = () => {
+      webglRef.current = null;
+      game.setRenderer(new FallbackRenderer());
+      setWebgl(false);
+    };
+    void (async () => {
+      const { createWebglRenderer } = await import("@/game/duel/render/webgl");
+      const r = await createWebglRenderer(gl, fallBack, load<Quality>("quality", "auto"));
+      if (!r) return;
+      if (disposed) return r.destroy();
+      game.setRenderer(r);
+      webglRef.current = r;
+      setWebgl(true);
+    })();
+    return () => {
+      disposed = true;
+      if (webglRef.current) fallBack();
+      gl.remove();
+    };
+  }, [rendererPref]);
 
   // Browsers allow audio only after a gesture: the first click or key press
   // anywhere starts the narration theme behind Sanjaya's telling.
@@ -357,6 +365,11 @@ export default function DuelScreen() {
     });
   }, [perfSample]);
 
+  const chooseRenderer = useCallback((r: RendererPref) => {
+    setRendererPref(r);
+    save("renderer", r);
+  }, []);
+
   const chooseQuality = useCallback((q: Quality) => {
     setQuality(q);
     save("quality", q);
@@ -523,6 +536,8 @@ export default function DuelScreen() {
           quality={quality}
           onQuality={chooseQuality}
           webgl={webgl}
+          renderer={rendererPref ?? "webgl"}
+          onRenderer={chooseRenderer}
           onClose={() => setSettingsOpen(false)}
         />
       )}
