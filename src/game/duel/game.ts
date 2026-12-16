@@ -16,11 +16,13 @@ import { Fx } from "./fx";
 import type { SoundName, SoundSink } from "./sfx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./layout";
 import { AstraFx, drawAstraTitle, drawFoeInvocation, drawInvocation } from "./render/astras";
-import { drawBackground } from "./render/background";
-import { bodyPointToWorld, drawArrowShape, drawBodyArrows, drawFighter } from "./render/fighter";
+import { bodyPointToWorld } from "./render/fighter";
+import { FallbackRenderer } from "./render/fallback";
+import type { WorldRenderer } from "./render/renderer";
 import { DuelSim, MAX_SPEED, NOCK_TIME, opponentOf, speedForPower } from "./sim";
 import { createSway, swayOffset, tremor, updateSway, type SwayState } from "./sway";
 import { createWind } from "./wind";
+import { applyCamera, type Camera, type DuelView } from "./view";
 
 export interface DuelStats {
   shots: number;
@@ -81,6 +83,9 @@ export interface DuelGame extends Game<DuelEvent> {
   /** Choose an astra for the next arrow (again, or null, to put it away). */
   selectAstra(id: AstraId | null): void;
   /** For automated checks: the exact full-draw angle onto his heart, and the invocation. */
+  /** Swap the world renderer (the old one is destroyed). */
+  setRenderer(renderer: WorldRenderer): void;
+  readonly rendererKind: WorldRenderer["kind"];
   debug(): {
     heartAngle: number | null;
     invocation: Invocation | null;
@@ -122,6 +127,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   /** After the death call, the slow-motion ending plays in silence. */
   let silenced = false;
   let astraFx: AstraFx;
+  let renderer: WorldRenderer = new FallbackRenderer();
   let used: Partial<Record<AstraId, number>> = {};
   let selected: AstraId | null = null;
   let inv: Invocation | null = null;
@@ -615,44 +621,22 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
     },
 
+    setRenderer(next) {
+      renderer.destroy();
+      renderer = next;
+    },
+
+    get rendererKind() {
+      return renderer.kind;
+    },
+
     render(g, ctx) {
+      const view = viewOf(ctx);
+      renderer.drawWorld(view, g);
+
+      // Aiming guides and invocation rings: crisp 2D overlays in world space.
       g.save();
-      // Camera: shake on impacts; slow push-in on the defeated archer.
-      const quake = Math.max(shake, astraFx.shake);
-      if (quake > 0) g.translate((Math.random() - 0.5) * quake, (Math.random() - 0.5) * quake);
-      if (sim.winner) {
-        const loser = sim.fighters[sim.winner === "player" ? "enemy" : "player"];
-        const z = 1 + 0.35 * easeOut(Math.min(1, endTimer / 1.2));
-        const fx0 = loser.x;
-        const fy0 = GROUND_Y - 110;
-        g.translate(fx0, fy0);
-        g.scale(z, z);
-        g.translate(-fx0, -fy0);
-      }
-
-      const wind = sim.air.wind;
-      drawBackground(g, time, drift, wind);
-
-      fx.renderStains(g);
-      for (const s of sim.stuck) {
-        if (s.on === "ground") drawArrowShape(g, s.dx, s.y, s.angle, "#888", 38, 8);
-      }
-      drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind, sim.time);
-      drawFighter(g, sim.fighters.player, looks.player, time, wind, sim.time);
-      for (const side of ["enemy", "player"] as const) {
-        const f = sim.fighters[side];
-        const shooter = looks[opponentOf(side)];
-        for (const s of sim.stuck) {
-          if (s.on === side && s.zone === "chariot") drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
-        }
-        drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time);
-      }
-      astraFx.renderUnder(g);
-      for (const a of sim.arrows) {
-        astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
-      }
-      astraFx.renderWorld(g, time);
-      fx.render(g);
+      applyCamera(g, view.camera);
       drawPreview(g);
       drawGuide(g);
       const foe = sim.fighters.enemy;
@@ -666,16 +650,35 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       drawNockRing(g);
       g.restore();
 
-      drawWindGauge(g, wind, sim.wind.peak);
+      drawWindGauge(g, view.wind, sim.wind.peak);
       drawTitle(g);
-
-      if (flash > 0) {
-        g.fillStyle = `rgba(255,245,220,${flash * 0.6})`;
-        g.fillRect(0, 0, ctx.width, ctx.height);
-      }
-      astraFx.renderScreen(g, ctx.width, ctx.height);
+      renderer.drawScreen(view, g);
     },
   };
+
+  /** This frame's camera: shake on impacts; slow push-in on the defeated archer. */
+  function cameraNow(): Camera {
+    const quake = Math.max(shake, astraFx.shake);
+    const cam: Camera = { dx: 0, dy: 0, zoom: 1, fx: 0, fy: 0 };
+    if (quake > 0) {
+      cam.dx = (Math.random() - 0.5) * quake;
+      cam.dy = (Math.random() - 0.5) * quake;
+    }
+    if (sim.winner) {
+      const loser = sim.fighters[sim.winner === "player" ? "enemy" : "player"];
+      cam.zoom = 1 + 0.35 * easeOut(Math.min(1, endTimer / 1.2));
+      cam.fx = loser.x;
+      cam.fy = GROUND_Y - 110;
+    }
+    return cam;
+  }
+
+  function viewOf(ctx: GameContext<DuelEvent>): DuelView {
+    return {
+      time, sim, looks, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash,
+      width: ctx.width, height: ctx.height,
+    };
+  }
 }
 
 /** Wind gauge, top centre under the pause button: arrow length ∝ strength. */

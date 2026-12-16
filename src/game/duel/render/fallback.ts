@@ -1,0 +1,49 @@
+import { opponentOf } from "../sim";
+import { applyCamera, type DuelView } from "../view";
+import { drawBackground } from "./background";
+import { drawArrowShape, drawBodyArrows, drawFighter } from "./fighter";
+import type { WorldRenderer } from "./renderer";
+
+/** The original Canvas 2D look: used when WebGL2 is unavailable. */
+export class FallbackRenderer implements WorldRenderer {
+  readonly kind = "canvas" as const;
+
+  drawWorld(view: DuelView, g: CanvasRenderingContext2D): void {
+    const { sim, looks, fx, astraFx, time, wind, drift } = view;
+    g.save();
+    applyCamera(g, view.camera);
+    drawBackground(g, time, drift, wind);
+
+    fx.renderStains(g);
+    for (const s of sim.stuck) {
+      if (s.on === "ground") drawArrowShape(g, s.dx, s.y, s.angle, "#888", 38, 8);
+    }
+    drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind, sim.time);
+    drawFighter(g, sim.fighters.player, looks.player, time, wind, sim.time);
+    for (const side of ["enemy", "player"] as const) {
+      const f = sim.fighters[side];
+      const shooter = looks[opponentOf(side)];
+      for (const s of sim.stuck) {
+        if (s.on === side && s.zone === "chariot") drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
+      }
+      drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time);
+    }
+    astraFx.renderUnder(g);
+    for (const a of sim.arrows) {
+      astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
+    }
+    astraFx.renderWorld(g, time);
+    fx.render(g);
+    g.restore();
+  }
+
+  drawScreen(view: DuelView, g: CanvasRenderingContext2D): void {
+    if (view.flash > 0) {
+      g.fillStyle = `rgba(255,245,220,${view.flash * 0.6})`;
+      g.fillRect(0, 0, view.width, view.height);
+    }
+    view.astraFx.renderScreen(g, view.width, view.height);
+  }
+
+  destroy(): void {}
+}
