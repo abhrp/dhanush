@@ -1,19 +1,29 @@
 import type { Difficulty } from "../data/difficulty";
 import { gaussian, type Rng } from "../engine/rng";
 import { aimAngle } from "./ballistics";
-import { aimPointOf, shoulderOf, type Side } from "./layout";
+import { TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
 import { DuelSim, GRAVITY, MAX_SPEED, opponentOf, powerForSpeed } from "./sim";
 
 /** How long the AI visibly draws before releasing — gives the player a tell. */
 export const AI_DRAW_TIME = 0.55;
+/** How long a dodge lasts once the AI decides to move out of the way. */
+const DODGE_TIME = 0.6;
+/** Wandering uses part of the chariot's top speed. */
+const WANDER_SPEED = 0.45;
+/** Track needed behind the chariot to dodge by backing away. */
+const DODGE_ROOM = 70;
 
 /**
- * M1 opponent: aims at the player's torso with Gaussian error and shoots on
- * a jittered timer. Intercepts, dodging and astras come in M2/M3.
+ * Opponent archer: drifts around its track, dodges arrows it sees coming,
+ * and shoots at the player's torso with Gaussian aim error.
  */
 export class AiArcher {
   private cooldown: number;
   private plan: { angle: number; speed: number; left: number } | null = null;
+  private dodge: { dir: number; left: number } | null = null;
+  private wanderTarget: number;
+  private wanderTimer = 0;
+  private readonly seen = new Set<number>();
 
   constructor(
     private readonly sim: DuelSim,
@@ -23,15 +33,61 @@ export class AiArcher {
   ) {
     // Opening shot comes a little sooner than the usual interval.
     this.cooldown = difficulty.shotInterval * (0.4 + 0.3 * rng());
+    this.wanderTarget = sim.fighters[side].x;
   }
 
   update(dt: number): void {
     const me = this.sim.fighters[this.side];
     if (this.sim.winner) {
       this.plan = null;
+      me.move = 0;
       return;
     }
+    this.watchForThreats();
+    this.drive(dt);
+    this.shoot(dt);
+  }
 
+  /** Decide once per incoming arrow whether to dodge it. */
+  private watchForThreats(): void {
+    for (const arrow of this.sim.arrows) {
+      if (arrow.side === this.side || this.seen.has(arrow.id)) continue;
+      this.seen.add(arrow.id);
+      const impact = this.sim.predictImpact(arrow);
+      if (impact?.zone !== "body" || this.dodge) continue;
+      if (this.rng() < this.difficulty.dodge) {
+        // Back away from the shooter if there's room: a descending arrow
+        // met earlier (by driving toward it) is higher, and finds the head.
+        const me = this.sim.fighters[this.side];
+        const { min, max } = TRACK[this.side];
+        const back = -me.facing;
+        const room = back > 0 ? max - me.x : me.x - min;
+        this.dodge = { dir: room >= DODGE_ROOM ? back : -back, left: DODGE_TIME };
+      }
+    }
+    if (this.seen.size > 200) this.seen.clear();
+  }
+
+  private drive(dt: number): void {
+    const me = this.sim.fighters[this.side];
+    if (this.dodge) {
+      me.move = this.dodge.dir;
+      this.dodge.left -= dt;
+      if (this.dodge.left <= 0) this.dodge = null;
+      return;
+    }
+    this.wanderTimer -= dt;
+    if (this.wanderTimer <= 0) {
+      const { min, max } = TRACK[this.side];
+      this.wanderTarget = min + this.rng() * (max - min);
+      this.wanderTimer = 2 + this.rng() * 3;
+    }
+    const gap = this.wanderTarget - me.x;
+    me.move = Math.abs(gap) > 10 ? Math.sign(gap) * WANDER_SPEED : 0;
+  }
+
+  private shoot(dt: number): void {
+    const me = this.sim.fighters[this.side];
     if (this.plan) {
       this.plan.left -= dt;
       const progress = 1 - Math.max(0, this.plan.left) / AI_DRAW_TIME;
@@ -44,22 +100,34 @@ export class AiArcher {
       }
       return;
     }
-
     this.cooldown -= dt;
     if (this.cooldown <= 0 && this.sim.canFire(this.side)) {
       this.plan = { ...this.chooseShot(), left: AI_DRAW_TIME };
     }
   }
 
-  /** Perfect solution for the current target, plus aim error. */
+  /** Solution for the target (led if the difficulty allows), plus aim error. */
   chooseShot(): { angle: number; speed: number } {
-    const from = shoulderOf(this.side);
-    const to = aimPointOf(opponentOf(this.side));
+    const me = this.sim.fighters[this.side];
+    const foe = this.sim.fighters[opponentOf(this.side)];
+    const from = shoulderOf(this.side, me.x);
     let speed = 720 + this.rng() * 200;
-    let angle = aimAngle(from.x, from.y, to.x, to.y, speed, GRAVITY);
+    const solve = (tx: number) => {
+      const to = aimPointOf(foe.side, tx);
+      return aimAngle(from.x, from.y, to.x, to.y, speed, GRAVITY);
+    };
+
+    let angle = solve(foe.x);
     if (angle === null) {
       speed = MAX_SPEED;
-      angle = aimAngle(from.x, from.y, to.x, to.y, speed, GRAVITY) ?? -Math.PI / 4;
+      angle = solve(foe.x) ?? -Math.PI / 4;
+    }
+    if (this.difficulty.leads && foe.vx !== 0) {
+      // Fire where the target will be: x + vx·(flight time + time left to draw).
+      const flight = Math.abs(aimPointOf(foe.side, foe.x).x - from.x) / Math.abs(speed * Math.cos(angle));
+      const ahead = foe.x + foe.vx * (flight + AI_DRAW_TIME);
+      const { min, max } = TRACK[foe.side];
+      angle = solve(Math.min(max, Math.max(min, ahead))) ?? angle;
     }
     const error = (gaussian(this.rng) * this.difficulty.aimErrorDeg * Math.PI) / 180;
     return { angle: angle + error, speed };

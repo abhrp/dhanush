@@ -7,8 +7,16 @@ export const GROUND_Y = 470;
 
 export type Side = "player" | "enemy";
 
-/** Chariot centre x for each side. Fixed in M1; chariots move from M2. */
-export const CHARIOT_X: Record<Side, number> = { player: 170, enemy: 790 };
+/** Where each chariot starts. */
+export const START_X: Record<Side, number> = { player: 170, enemy: 790 };
+/**
+ * How far each chariot can drive. The inner limits keep the two teams of
+ * horses from overlapping (horses reach 170 px ahead of the chariot centre).
+ */
+export const TRACK: Record<Side, { min: number; max: number }> = {
+  player: { min: 80, max: 300 },
+  enemy: { min: 660, max: 880 },
+};
 export const FACING: Record<Side, 1 | -1> = { player: 1, enemy: -1 };
 
 /*
@@ -24,17 +32,18 @@ export const LOCAL = {
   horses: { x0: 58, y0: -100, x1: 170, y1: -4 },
 } as const;
 
-export function toWorld(side: Side, lx: number, ly: number): { x: number; y: number } {
-  return { x: CHARIOT_X[side] + FACING[side] * lx, y: GROUND_Y + ly };
+/** Local → world, for a chariot of `side` centred at `cx`. */
+export function toWorld(side: Side, cx: number, lx: number, ly: number): { x: number; y: number } {
+  return { x: cx + FACING[side] * lx, y: GROUND_Y + ly };
 }
 
-export function shoulderOf(side: Side): { x: number; y: number } {
-  return toWorld(side, LOCAL.shoulder.x, LOCAL.shoulder.y);
+export function shoulderOf(side: Side, cx: number): { x: number; y: number } {
+  return toWorld(side, cx, LOCAL.shoulder.x, LOCAL.shoulder.y);
 }
 
 /** Point the AI aims for: middle of the torso. */
-export function aimPointOf(side: Side): { x: number; y: number } {
-  return toWorld(side, LOCAL.torso.ax, (LOCAL.torso.ay + LOCAL.torso.by) / 2 - 6);
+export function aimPointOf(side: Side, cx: number): { x: number; y: number } {
+  return toWorld(side, cx, LOCAL.torso.ax, (LOCAL.torso.ay + LOCAL.torso.by) / 2 - 6);
 }
 
 export type HitZone = "body" | "chariot";
@@ -44,9 +53,9 @@ export interface HitShape {
   shape: Shape;
 }
 
-function box(side: Side, b: { x0: number; y0: number; x1: number; y1: number }): Shape {
-  const a = toWorld(side, b.x0, b.y0);
-  const c = toWorld(side, b.x1, b.y1);
+function box(side: Side, cx: number, b: { x0: number; y0: number; x1: number; y1: number }): Shape {
+  const a = toWorld(side, cx, b.x0, b.y0);
+  const c = toWorld(side, cx, b.x1, b.y1);
   return {
     kind: "box",
     x0: Math.min(a.x, c.x),
@@ -57,16 +66,16 @@ function box(side: Side, b: { x0: number; y0: number; x1: number; y1: number }):
 }
 
 /** Everything an arrow can strike on one side, in world space. */
-export function hitShapesOf(side: Side): HitShape[] {
-  const head = toWorld(side, LOCAL.head.x, LOCAL.head.y);
-  const ta = toWorld(side, LOCAL.torso.ax, LOCAL.torso.ay);
-  const tb = toWorld(side, LOCAL.torso.bx, LOCAL.torso.by);
-  const wheel = toWorld(side, LOCAL.wheel.x, LOCAL.wheel.y);
+export function hitShapesOf(side: Side, cx: number): HitShape[] {
+  const head = toWorld(side, cx, LOCAL.head.x, LOCAL.head.y);
+  const ta = toWorld(side, cx, LOCAL.torso.ax, LOCAL.torso.ay);
+  const tb = toWorld(side, cx, LOCAL.torso.bx, LOCAL.torso.by);
+  const wheel = toWorld(side, cx, LOCAL.wheel.x, LOCAL.wheel.y);
   return [
     { zone: "body", shape: { kind: "circle", x: head.x, y: head.y, r: LOCAL.head.r } },
     { zone: "body", shape: { kind: "capsule", ax: ta.x, ay: ta.y, bx: tb.x, by: tb.y, r: LOCAL.torso.r } },
-    { zone: "chariot", shape: box(side, LOCAL.chariot) },
+    { zone: "chariot", shape: box(side, cx, LOCAL.chariot) },
     { zone: "chariot", shape: { kind: "circle", x: wheel.x, y: wheel.y, r: LOCAL.wheel.r } },
-    { zone: "chariot", shape: box(side, LOCAL.horses) },
+    { zone: "chariot", shape: box(side, cx, LOCAL.horses) },
   ];
 }

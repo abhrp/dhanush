@@ -121,6 +121,13 @@ export default function DuelScreen() {
         </div>
       )}
 
+      {status === "playing" && (
+        <div className={styles.drive}>
+          <DriveButton label="Drive left" dir={-1} game={gameRef} />
+          <DriveButton label="Drive right" dir={1} game={gameRef} />
+        </div>
+      )}
+
       {status === "intro" && (
         <div className={styles.overlay}>
           <p className={styles.kicker}>
@@ -142,6 +149,9 @@ export default function DuelScreen() {
             </li>
             <li>
               Or hold <b>Space</b> to draw, aim with <b>↑ ↓</b>, release to shoot.
+            </li>
+            <li>
+              Drive the chariot with <b>A D</b> or <b>← →</b> to dodge his arrows.
             </li>
             <li>
               Strike {foe.name}&apos;s body {HITS_TO_WIN} times before he strikes you.
@@ -190,6 +200,35 @@ export default function DuelScreen() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Hold-to-drive button for touch screens. */
+function DriveButton({
+  label,
+  dir,
+  game,
+}: {
+  label: string;
+  dir: number;
+  game: React.RefObject<DuelGame | null>;
+}) {
+  const stop = () => game.current?.setMove(0);
+  return (
+    <button
+      className={styles.driveButton}
+      aria-label={label}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        game.current?.setMove(dir);
+      }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onLostPointerCapture={stop}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {dir < 0 ? "◀" : "▶"}
+    </button>
   );
 }
 

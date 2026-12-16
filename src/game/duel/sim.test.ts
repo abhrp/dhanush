@@ -3,14 +3,14 @@ import { DIFFICULTY } from "../data/difficulty";
 import { createRng } from "../engine/rng";
 import { AiArcher } from "./ai";
 import { aimAngle } from "./ballistics";
-import { aimPointOf, shoulderOf, type Side } from "./layout";
-import { DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, opponentOf } from "./sim";
+import { START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
+import { CHARIOT_MAX_SPEED, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, opponentOf } from "./sim";
 
 const DT = 1 / 60;
 
 function perfectAngle(side: Side, speed: number): number {
-  const from = shoulderOf(side);
-  const to = aimPointOf(opponentOf(side));
+  const from = shoulderOf(side, START_X[side]);
+  const to = aimPointOf(opponentOf(side), START_X[opponentOf(side)]);
   const a = aimAngle(from.x, from.y, to.x, to.y, speed, GRAVITY);
   if (a === null) throw new Error("unreachable");
   return a;
@@ -78,6 +78,84 @@ describe("DuelSim", () => {
     runUntilQuiet(sim);
     expect(sim.winner).toBe("enemy");
     expect(sim.fighters.player.score).toBe(0);
+  });
+});
+
+describe("chariot movement", () => {
+  it("accelerates to top speed and stops at the end of its track", () => {
+    const sim = new DuelSim();
+    const p = sim.fighters.player;
+    p.move = 1;
+    for (let t = 0; t < 0.5; t += DT) sim.step(DT);
+    expect(p.vx).toBeCloseTo(CHARIOT_MAX_SPEED);
+    for (let t = 0; t < 3; t += DT) sim.step(DT);
+    expect(p.x).toBe(TRACK.player.max);
+    expect(p.vx).toBe(0);
+    p.move = -1;
+    for (let t = 0; t < 5; t += DT) sim.step(DT);
+    expect(p.x).toBe(TRACK.player.min);
+  });
+
+  it("brakes to a stop when the reins are released", () => {
+    const sim = new DuelSim();
+    const p = sim.fighters.player;
+    p.move = 1;
+    for (let t = 0; t < 0.3; t += DT) sim.step(DT);
+    p.move = 0;
+    for (let t = 0; t < 0.5; t += DT) sim.step(DT);
+    expect(p.vx).toBe(0);
+  });
+
+  it("an enemy that drives away makes a perfect shot miss", () => {
+    const sim = new DuelSim();
+    sim.fire("player", perfectAngle("player", 900), 900);
+    sim.fighters.enemy.move = 1; // drive back, away from the arrow
+    runUntilQuiet(sim);
+    expect(sim.fighters.player.score).toBe(0);
+  });
+});
+
+describe("AI behaviour", () => {
+  it("a dodging AI avoids most perfect shots; a non-dodging one avoids none", () => {
+    const trial = (dodge: number) => {
+      let hits = 0;
+      for (let i = 0; i < 30; i++) {
+        const sim = new DuelSim(1000);
+        const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[0], dodge, shotInterval: 99 }, createRng(i));
+        sim.fire("player", perfectAngle("player", 900), 900);
+        for (let t = 0; t < 3 && sim.arrows.length; t += DT) {
+          ai.update(DT);
+          sim.step(DT);
+        }
+        hits += sim.fighters.player.score;
+      }
+      return hits;
+    };
+    expect(trial(1)).toBeLessThan(8);
+    expect(trial(0)).toBeGreaterThan(20); // wandering alone sometimes saves it
+  });
+
+  it("a leading AI hits a moving target more often than a non-leading one", () => {
+    const rate = (leads: boolean) => {
+      const rng = createRng(5);
+      let hits = 0;
+      for (let i = 0; i < 300; i++) {
+        const sim = new DuelSim(1000);
+        const p = sim.fighters.player;
+        p.x = TRACK.player.min + 40;
+        p.vx = CHARIOT_MAX_SPEED;
+        p.move = 1;
+        const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[9], leads }, rng);
+        const { angle, speed } = ai.chooseShot();
+        // the AI draws for a moment before releasing
+        for (let t = 0; t < 0.55; t += DT) sim.step(DT);
+        sim.fire("enemy", angle, speed);
+        runUntilQuiet(sim);
+        hits += sim.fighters.enemy.score;
+      }
+      return hits / 300;
+    };
+    expect(rate(true)).toBeGreaterThan(rate(false) + 0.2);
   });
 });
 

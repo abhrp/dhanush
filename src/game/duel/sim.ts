@@ -1,10 +1,12 @@
 import { integrate, velocityFromAngle } from "./ballistics";
 import { sweep } from "./collision";
 import {
-  CHARIOT_X,
   FACING,
   GROUND_Y,
+  LOCAL,
   STAGE_W,
+  START_X,
+  TRACK,
   hitShapesOf,
   shoulderOf,
   type HitShape,
@@ -17,6 +19,9 @@ export const MIN_SPEED = 420; // px/s at the lightest draw (falls short of the e
 export const MAX_SPEED = 1100; // px/s at full draw
 export const NOCK_TIME = 0.6; // s between shots
 export const HITS_TO_WIN = 5;
+export const CHARIOT_MAX_SPEED = 200; // px/s
+export const CHARIOT_ACCEL = 900; // px/s² while driving
+export const CHARIOT_BRAKE = 1100; // px/s² when the reins are released
 const MAX_STUCK = 80;
 
 export function speedForPower(power: number): number {
@@ -50,7 +55,13 @@ export interface StuckArrow {
 
 export interface Fighter {
   side: Side;
+  /** Chariot centre. */
   x: number;
+  vx: number;
+  /** Driving intent, -1 (left) … 1 (right). Set by the controller each step. */
+  move: number;
+  /** Wheel rotation in radians, for rendering. */
+  wheel: number;
   facing: 1 | -1;
   /** Body hits landed on the opponent. */
   score: number;
@@ -90,12 +101,15 @@ export class DuelSim {
   /** Events since the last drain(). */
   private events: SimEvent[] = [];
   private nextId = 1;
-  private readonly shapes: Record<Side, HitShape[]>;
+  private shapes: Record<Side, HitShape[]>;
 
   constructor(readonly hitsToWin = HITS_TO_WIN) {
     const fighter = (side: Side): Fighter => ({
       side,
-      x: CHARIOT_X[side],
+      x: START_X[side],
+      vx: 0,
+      move: 0,
+      wheel: 0,
       facing: FACING[side],
       score: 0,
       nock: 0,
@@ -104,7 +118,19 @@ export class DuelSim {
       shots: 0,
     });
     this.fighters = { player: fighter("player"), enemy: fighter("enemy") };
-    this.shapes = { player: hitShapesOf("player"), enemy: hitShapesOf("enemy") };
+    this.shapes = this.computeShapes();
+  }
+
+  private computeShapes(): Record<Side, HitShape[]> {
+    return {
+      player: hitShapesOf("player", this.fighters.player.x),
+      enemy: hitShapesOf("enemy", this.fighters.enemy.x),
+    };
+  }
+
+  /** Current hit shapes of one side (world space). */
+  shapesOf(side: Side): readonly HitShape[] {
+    return this.shapes[side];
   }
 
   canFire(side: Side): boolean {
@@ -115,7 +141,7 @@ export class DuelSim {
   fire(side: Side, angle: number, speed: number): boolean {
     if (!this.canFire(side)) return false;
     const f = this.fighters[side];
-    const s = shoulderOf(side);
+    const s = shoulderOf(side, f.x);
     this.arrows.push({ id: this.nextId++, side, x: s.x, y: s.y, ...velocityFromAngle(angle, speed) });
     f.nock = NOCK_TIME;
     f.shots++;
@@ -128,7 +154,9 @@ export class DuelSim {
     for (const f of Object.values(this.fighters)) {
       f.nock = Math.max(0, f.nock - dt);
       f.recoil = Math.max(0, f.recoil - dt);
+      driveChariot(f, dt);
     }
+    this.shapes = this.computeShapes();
 
     const hits: PendingHit[] = [];
     for (const a of this.arrows) {
@@ -147,6 +175,22 @@ export class DuelSim {
       if (h.zone !== "gone") this.resolve({ ...h, zone: h.zone });
     }
     if (removed.size) this.arrows = this.arrows.filter((a) => !removed.has(a.id));
+  }
+
+  /**
+   * Where an arrow will first strike if nothing moves from here on:
+   * the opponent's current shapes or the ground. Used by the AI to judge threats.
+   */
+  predictImpact(arrow: Arrow, maxTime = 3, dt = 1 / 60): { zone: PendingHit["zone"]; time: number; x: number; y: number } | null {
+    const a = { ...arrow };
+    for (let t = 0; t < maxTime; t += dt) {
+      const px = a.x;
+      const py = a.y;
+      integrate(a, dt, GRAVITY);
+      const hit = this.collide(a, px, py);
+      if (hit) return { zone: hit.zone, time: t + dt * hit.t, x: hit.x, y: hit.y };
+    }
+    return null;
   }
 
   /** Take the events produced since the last call. */
@@ -196,4 +240,20 @@ export class DuelSim {
       this.events.push({ type: "won", winner: arrow.side });
     }
   }
+}
+
+/** Accelerate toward the driving intent, brake when idle, stop at the track ends. */
+export function driveChariot(f: Fighter, dt: number): void {
+  const move = Math.max(-1, Math.min(1, f.move));
+  const target = move * CHARIOT_MAX_SPEED;
+  const rate = move !== 0 ? CHARIOT_ACCEL : CHARIOT_BRAKE;
+  const dv = target - f.vx;
+  f.vx += Math.sign(dv) * Math.min(Math.abs(dv), rate * dt);
+  f.x += f.vx * dt;
+  const { min, max } = TRACK[f.side];
+  if (f.x < min || f.x > max) {
+    f.x = Math.min(max, Math.max(min, f.x));
+    f.vx = 0;
+  }
+  f.wheel += (f.vx * dt) / LOCAL.wheel.r;
 }

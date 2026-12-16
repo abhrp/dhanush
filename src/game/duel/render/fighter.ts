@@ -25,9 +25,11 @@ export function drawFighter(
     worldAngle === undefined ? IDLE_ANGLE : Math.atan2(Math.sin(worldAngle), f.facing * Math.cos(worldAngle));
   const power = f.draw?.power ?? 0;
 
+  // Gallop faster the faster the chariot moves; wheel turns with distance.
+  const pace = 1 + Math.abs(f.vx) / 40;
   drawBanner(g, look, time);
-  drawHorses(g, look, time);
-  drawWheel(g);
+  drawHorses(g, look, time, pace);
+  drawWheel(g, f.wheel * f.facing);
   drawArcher(g, f, look, local, power);
   drawChariotBody(g, look);
   drawBow(g, f, look, local, power);
@@ -69,8 +71,12 @@ function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number):
   g.fill();
 }
 
-function drawHorse(g: CanvasRenderingContext2D, x: number, y: number, coat: string, time: number, phase: number): void {
-  const bob = Math.sin(time * 2 + phase) * 1.2;
+function drawHorse(
+  g: CanvasRenderingContext2D, x: number, y: number, coat: string, time: number, phase: number, pace: number,
+): void {
+  const t = time * pace;
+  const bob = Math.sin(t * 2 + phase) * 1.2 * Math.min(2.5, pace);
+  const stride = 1.5 * Math.min(6, pace * pace);
   g.save();
   g.translate(x, y + bob);
   // legs
@@ -80,7 +86,7 @@ function drawHorse(g: CanvasRenderingContext2D, x: number, y: number, coat: stri
   g.beginPath();
   for (const lx of [-28, -18, 22, 32]) {
     g.moveTo(lx, 8);
-    g.lineTo(lx + Math.sin(time * 2 + phase + lx) * 1.5, 56 - bob);
+    g.lineTo(lx + Math.sin(t * 6 + phase + lx) * stride, 56 - bob);
   }
   g.stroke();
   // body
@@ -118,7 +124,7 @@ function drawHorse(g: CanvasRenderingContext2D, x: number, y: number, coat: stri
   g.restore();
 }
 
-function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number): void {
+function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, pace: number): void {
   // Yoke pole
   g.strokeStyle = "#4a2c14";
   g.lineWidth = 4;
@@ -126,11 +132,11 @@ function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number):
   g.moveTo(30, -42);
   g.lineTo(140, -66);
   g.stroke();
-  drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3); // far horse
-  drawHorse(g, 104, -58, look.horse, time, 0);
+  drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3, pace); // far horse
+  drawHorse(g, 104, -58, look.horse, time, 0, pace);
 }
 
-function drawWheel(g: CanvasRenderingContext2D): void {
+function drawWheel(g: CanvasRenderingContext2D, spin: number): void {
   const { x, y, r } = LOCAL.wheel;
   g.strokeStyle = "#3b2412";
   g.lineWidth = 5;
@@ -140,7 +146,7 @@ function drawWheel(g: CanvasRenderingContext2D): void {
   g.lineWidth = 2.5;
   g.beginPath();
   for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
+    const a = (i / 8) * Math.PI * 2 + spin;
     g.moveTo(x, y);
     g.lineTo(x + Math.cos(a) * (r - 3), y + Math.sin(a) * (r - 3));
   }

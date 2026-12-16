@@ -7,7 +7,7 @@ import type { Game, GameContext } from "../engine/types";
 import { AiArcher } from "./ai";
 import { tracePath } from "./ballistics";
 import { Fx } from "./fx";
-import { GROUND_Y, STAGE_W, shoulderOf, type Side } from "./layout";
+import { GROUND_Y, LOCAL, STAGE_W, shoulderOf, type Side } from "./layout";
 import { drawBackground } from "./render/background";
 import { drawArrowShape, drawFighter } from "./render/fighter";
 import { DuelSim, GRAVITY, NOCK_TIME, speedForPower } from "./sim";
@@ -50,6 +50,8 @@ type Aim =
 
 export interface DuelGame extends Game<DuelEvent> {
   configure(options: Partial<DuelOptions>): void;
+  /** Driving input from on-screen buttons: -1 left, 0 stop, 1 right. */
+  setMove(dir: number): void;
 }
 
 export function createDuelGame(initial: DuelOptions): DuelGame {
@@ -64,6 +66,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let keyPower = 0;
   let queued: { angle: number; speed: number } | null = null;
   let prevPointerDown = false;
+  let touchMove = 0;
+  let dustTimer = 0;
   let shake = 0;
   let flash = 0;
   let endTimer = 0;
@@ -98,6 +102,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     prevPointerDown = p.down;
 
     if (queued && sim.fire("player", queued.angle, queued.speed)) queued = null;
+
+    // Drive: keyboard or on-screen buttons.
+    me.move = input.axis(KEYS.LEFT, KEYS.RIGHT) || touchMove;
 
     // Start a draw: pointer on the left part of the field, or Space.
     if (!aim && pressed && p.x < STAGE_W * 0.6) aim = { mode: "pointer", ax: p.x, ay: p.y };
@@ -150,10 +157,24 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     }
   }
 
+  /** Dust from the wheels of moving chariots. */
+  function kickUpDust(dt: number): void {
+    dustTimer -= dt;
+    if (dustTimer > 0) return;
+    dustTimer = 0.06;
+    for (const f of Object.values(sim.fighters)) {
+      if (Math.abs(f.vx) < 40) continue;
+      const wheelX = f.x + f.facing * LOCAL.wheel.x;
+      fx.burst(wheelX - Math.sign(f.vx) * 20, GROUND_Y - 4, 2, ["rgba(196,150,100,0.55)", "rgba(170,125,80,0.45)"], {
+        dir: Math.sign(f.vx) > 0 ? Math.PI + 0.4 : -0.4, spread: 0.8, speed: 70, gravity: -20, life: 0.7, size: 6,
+      });
+    }
+  }
+
   function drawPreview(g: CanvasRenderingContext2D): void {
     const draw = sim.fighters.player.draw;
     if (!draw) return;
-    const s = shoulderOf("player");
+    const s = shoulderOf("player", sim.fighters.player.x);
     const pts = tracePath(s.x, s.y, draw.angle, speedForPower(draw.power), GRAVITY, difficulty.previewTime, 1 / 60, GROUND_Y);
     for (let i = 3; i < pts.length; i += 3) {
       const fade = 1 - i / pts.length;
@@ -184,7 +205,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   function drawNockRing(g: CanvasRenderingContext2D): void {
     const me = sim.fighters.player;
     if (me.nock <= 0 || sim.winner) return;
-    const s = shoulderOf("player");
+    const s = shoulderOf("player", me.x);
     g.strokeStyle = "rgba(255,244,214,0.7)";
     g.lineWidth = 2;
     g.beginPath();
@@ -195,6 +216,10 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   return {
     configure(next) {
       options = { ...options, ...next };
+    },
+
+    setMove(dir) {
+      touchMove = Math.max(-1, Math.min(1, dir));
     },
 
     reset() {
@@ -221,11 +246,13 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       else {
         aim = null;
         prevPointerDown = ctx.input.pointer.down;
+        sim.fighters.player.move = 0;
       }
       ai.update(scaled);
       sim.step(scaled);
       onSimEvents(ctx);
       fx.update(scaled);
+      kickUpDust(scaled);
       shake = Math.max(0, shake - dt * 30);
       flash = Math.max(0, flash - dt * 2.5);
 

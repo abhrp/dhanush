@@ -1,6 +1,6 @@
 /**
  * Opponent strength by duel slot (1–10), from docs/GAME_PLAN.md §6.
- * M1 uses aimErrorDeg, shotInterval and previewTime; the rest arrive in M2/M3.
+ * interceptChance and astras are used from later steps.
  */
 export interface Difficulty {
   slot: number;
@@ -10,7 +10,7 @@ export interface Difficulty {
   shotInterval: number;
   /** Chance the AI shoots down an incoming arrow (M2). */
   interceptChance: number;
-  /** How readily the AI moves to dodge (M2). 0 = never, 1 = always. */
+  /** Chance the AI drives out of the way of an arrow it sees coming. */
   dodge: number;
   /** Astra types the AI may use (M3). */
   astras: number;
@@ -18,6 +18,8 @@ export interface Difficulty {
   wind: number;
   /** Seconds of flight shown by the player's aiming preview. */
   previewTime: number;
+  /** Aim ahead of a moving target instead of at where it is now. */
+  leads: boolean;
 }
 
 const ROWS: [number, number, number, number, number, number, number][] = [
@@ -44,6 +46,7 @@ export const DIFFICULTY: readonly Difficulty[] = ROWS.map(
     astras,
     wind,
     previewTime,
+    leads: i >= 6,
   }),
 );
 
