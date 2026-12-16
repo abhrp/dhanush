@@ -23,6 +23,8 @@ export const CHARIOT_MAX_SPEED = 200; // px/s
 export const CHARIOT_ACCEL = 900; // px/s² while driving
 export const CHARIOT_BRAKE = 1100; // px/s² when the reins are released
 const MAX_STUCK = 80;
+/** Two arrows whose tips pass this close destroy each other. */
+export const CLASH_RADIUS = 14;
 
 export function speedForPower(power: number): number {
   return MIN_SPEED + (MAX_SPEED - MIN_SPEED) * Math.min(1, Math.max(0, power));
@@ -77,6 +79,7 @@ export interface Fighter {
 export type SimEvent =
   | { type: "shot"; side: Side }
   | { type: "hit"; shooter: Side; zone: HitZone | "ground"; x: number; y: number; angle: number }
+  | { type: "clash"; x: number; y: number }
   | { type: "score"; player: number; enemy: number }
   | { type: "won"; winner: Side };
 
@@ -158,18 +161,31 @@ export class DuelSim {
     }
     this.shapes = this.computeShapes();
 
+    const prev = new Map<number, { x: number; y: number }>();
+    for (const a of this.arrows) {
+      prev.set(a.id, { x: a.x, y: a.y });
+      integrate(a, dt, GRAVITY);
+    }
+
+    // Arrows cutting arrows: resolved first, earliest meeting wins.
+    const removed = new Set<number>();
+    for (const c of this.findClashes(prev)) {
+      if (removed.has(c.a.id) || removed.has(c.b.id)) continue;
+      removed.add(c.a.id);
+      removed.add(c.b.id);
+      this.events.push({ type: "clash", x: c.x, y: c.y });
+    }
+
     const hits: PendingHit[] = [];
     for (const a of this.arrows) {
-      const px = a.x;
-      const py = a.y;
-      integrate(a, dt, GRAVITY);
-      const hit = this.collide(a, px, py);
+      if (removed.has(a.id)) continue;
+      const p = prev.get(a.id)!;
+      const hit = this.collide(a, p.x, p.y);
       if (hit) hits.push(hit);
     }
 
     // Resolve in order of arrival so simultaneous hits are fair.
     hits.sort((p, q) => p.t - q.t);
-    const removed = new Set<number>();
     for (const h of hits) {
       removed.add(h.arrow.id);
       if (h.zone !== "gone") this.resolve({ ...h, zone: h.zone });
@@ -198,6 +214,23 @@ export class DuelSim {
     const out = this.events;
     this.events = [];
     return out;
+  }
+
+  /** Pairs of opposing arrows whose tips came within CLASH_RADIUS this step. */
+  private findClashes(prev: Map<number, { x: number; y: number }>) {
+    const mine = this.arrows.filter((a) => a.side === "player");
+    const theirs = this.arrows.filter((a) => a.side === "enemy");
+    const out: { a: Arrow; b: Arrow; t: number; x: number; y: number }[] = [];
+    for (const a of mine) {
+      const pa = prev.get(a.id)!;
+      for (const b of theirs) {
+        const pb = prev.get(b.id)!;
+        const t = closestApproach(pa, a, pb, b, CLASH_RADIUS);
+        if (t === null) continue;
+        out.push({ a, b, t, x: pa.x + (a.x - pa.x) * t, y: pa.y + (a.y - pa.y) * t });
+      }
+    }
+    return out.sort((p, q) => p.t - q.t);
   }
 
   private collide(a: Arrow, px: number, py: number): PendingHit | null {
@@ -256,4 +289,28 @@ export function driveChariot(f: Fighter, dt: number): void {
     f.vx = 0;
   }
   f.wheel += (f.vx * dt) / LOCAL.wheel.r;
+}
+
+/**
+ * Two points moving in straight lines over one step (a0→a1, b0→b1).
+ * Returns the fraction of the step at which they first come within r, or null.
+ */
+export function closestApproach(
+  a0: { x: number; y: number }, a1: { x: number; y: number },
+  b0: { x: number; y: number }, b1: { x: number; y: number },
+  r: number,
+): number | null {
+  const rx = a0.x - b0.x;
+  const ry = a0.y - b0.y;
+  const dx = a1.x - a0.x - (b1.x - b0.x);
+  const dy = a1.y - a0.y - (b1.y - b0.y);
+  const a = dx * dx + dy * dy;
+  const b = 2 * (rx * dx + ry * dy);
+  const c = rx * rx + ry * ry - r * r;
+  if (c <= 0) return 0;
+  if (a === 0) return null;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return null;
+  const t = (-b - Math.sqrt(disc)) / (2 * a);
+  return t >= 0 && t <= 1 ? t : null;
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DIFFICULTY } from "../data/difficulty";
 import { createRng } from "../engine/rng";
-import { AiArcher } from "./ai";
+import { AiArcher, INTERCEPT_DRAW_STEPS } from "./ai";
+import { solveIntercept } from "./intercept";
 import { aimAngle } from "./ballistics";
 import { START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
-import { CHARIOT_MAX_SPEED, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, opponentOf } from "./sim";
+import { CHARIOT_MAX_SPEED, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, closestApproach, opponentOf } from "./sim";
 
 const DT = 1 / 60;
 
@@ -78,6 +79,67 @@ describe("DuelSim", () => {
     runUntilQuiet(sim);
     expect(sim.winner).toBe("enemy");
     expect(sim.fighters.player.score).toBe(0);
+  });
+});
+
+describe("arrows cutting arrows", () => {
+  it("closestApproach finds two points crossing paths", () => {
+    // a moves right, b moves left along y=0: 20 apart, closing 20 per step, within 2 at t = 0.9.
+    expect(closestApproach({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 0 }, { x: 10, y: 0 }, 2)).toBeCloseTo(0.9);
+    expect(closestApproach({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 50 }, { x: 10, y: 50 }, 2)).toBeNull();
+  });
+
+  it("mirror-image shots meet in the middle and destroy each other", () => {
+    const sim = new DuelSim();
+    sim.fire("player", perfectAngle("player", 900), 900);
+    sim.fire("enemy", perfectAngle("enemy", 900), 900);
+    runUntilQuiet(sim);
+    const events = sim.drain();
+    expect(events.some((e) => e.type === "clash")).toBe(true);
+    expect(events.some((e) => e.type === "hit")).toBe(false);
+    expect(sim.fighters.player.score + sim.fighters.enemy.score).toBe(0);
+  });
+
+  it("arrows from the same side never clash", () => {
+    const sim = new DuelSim();
+    sim.fire("player", perfectAngle("player", 900), 900);
+    sim.fighters.player.nock = 0;
+    sim.fire("player", perfectAngle("player", 900), 900);
+    runUntilQuiet(sim);
+    expect(sim.drain().some((e) => e.type === "clash")).toBe(false);
+  });
+
+  it("solveIntercept produces a shot that meets the incoming arrow", () => {
+    let met = 0;
+    for (const speed of [700, 800, 900, 1000, 1100]) {
+      const sim = new DuelSim();
+      sim.fire("player", perfectAngle("player", speed), speed);
+      const shot = solveIntercept(sim, "enemy", sim.arrows[0], INTERCEPT_DRAW_STEPS);
+      expect(shot).not.toBeNull();
+      for (let i = 0; i < INTERCEPT_DRAW_STEPS; i++) sim.step(DT);
+      sim.fire("enemy", shot!.angle, shot!.speed);
+      runUntilQuiet(sim);
+      if (sim.drain().some((e) => e.type === "clash")) met++;
+    }
+    expect(met).toBe(5);
+  });
+
+  it("an AI that always intercepts stops most perfect shots, even while driving", () => {
+    let hits = 0;
+    for (let i = 0; i < 30; i++) {
+      const sim = new DuelSim(1000);
+      const rng = createRng(100 + i);
+      const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[0], interceptChance: 1, dodge: 0, shotInterval: 99 }, rng);
+      sim.fighters.enemy.vx = (rng() - 0.5) * 2 * CHARIOT_MAX_SPEED;
+      const speed = 750 + rng() * 300;
+      sim.fire("player", perfectAngle("player", speed), speed);
+      for (let t = 0; t < 3 && sim.arrows.length; t += DT) {
+        ai.update(DT);
+        sim.step(DT);
+      }
+      hits += sim.fighters.player.score;
+    }
+    expect(hits).toBeLessThan(5);
   });
 });
 

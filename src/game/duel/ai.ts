@@ -1,11 +1,15 @@
 import type { Difficulty } from "../data/difficulty";
 import { gaussian, type Rng } from "../engine/rng";
 import { aimAngle } from "./ballistics";
+import { solveIntercept } from "./intercept";
 import { TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
 import { DuelSim, GRAVITY, MAX_SPEED, opponentOf, powerForSpeed } from "./sim";
 
 /** How long the AI visibly draws before releasing — gives the player a tell. */
 export const AI_DRAW_TIME = 0.55;
+/** Quick draw used to shoot down an incoming arrow, in simulation steps. */
+export const INTERCEPT_DRAW_STEPS = 14;
+const STEP = 1 / 60;
 /** How long a dodge lasts once the AI decides to move out of the way. */
 const DODGE_TIME = 0.6;
 /** Wandering uses part of the chariot's top speed. */
@@ -19,7 +23,7 @@ const DODGE_ROOM = 70;
  */
 export class AiArcher {
   private cooldown: number;
-  private plan: { angle: number; speed: number; left: number } | null = null;
+  private plan: { angle: number; speed: number; left: number; total: number; intercept: boolean } | null = null;
   private dodge: { dir: number; left: number } | null = null;
   private wanderTarget: number;
   private wanderTimer = 0;
@@ -48,13 +52,27 @@ export class AiArcher {
     this.shoot(dt);
   }
 
-  /** Decide once per incoming arrow whether to dodge it. */
+  /** Decide once per incoming arrow: shoot it down, dodge it, or take the chance. */
   private watchForThreats(): void {
     for (const arrow of this.sim.arrows) {
       if (arrow.side === this.side || this.seen.has(arrow.id)) continue;
       this.seen.add(arrow.id);
       const impact = this.sim.predictImpact(arrow);
-      if (impact?.zone !== "body" || this.dodge) continue;
+      if (impact?.zone !== "body") continue;
+
+      const me = this.sim.fighters[this.side];
+      const free = !this.plan?.intercept && me.nock <= 0;
+      if (free && this.rng() < this.difficulty.interceptChance) {
+        const shot = solveIntercept(this.sim, this.side, arrow, INTERCEPT_DRAW_STEPS);
+        if (shot) {
+          // Fires on the INTERCEPT_DRAW_STEPS-th update from now (this one included).
+          const total = (INTERCEPT_DRAW_STEPS + 0.5) * STEP;
+          this.plan = { ...shot, left: total, total, intercept: true };
+          me.move = 0;
+          continue;
+        }
+      }
+      if (this.dodge) continue;
       if (this.rng() < this.difficulty.dodge) {
         // Back away from the shooter if there's room: a descending arrow
         // met earlier (by driving toward it) is higher, and finds the head.
@@ -70,6 +88,10 @@ export class AiArcher {
 
   private drive(dt: number): void {
     const me = this.sim.fighters[this.side];
+    if (this.plan?.intercept) {
+      me.move = 0; // stand and aim
+      return;
+    }
     if (this.dodge) {
       me.move = this.dodge.dir;
       this.dodge.left -= dt;
@@ -90,19 +112,19 @@ export class AiArcher {
     const me = this.sim.fighters[this.side];
     if (this.plan) {
       this.plan.left -= dt;
-      const progress = 1 - Math.max(0, this.plan.left) / AI_DRAW_TIME;
+      const progress = 1 - Math.max(0, this.plan.left) / this.plan.total;
       me.draw = { angle: this.plan.angle, power: progress * powerForSpeed(this.plan.speed) };
       if (this.plan.left <= 0) {
         this.sim.fire(this.side, this.plan.angle, this.plan.speed);
         me.draw = null;
+        this.cooldown = this.difficulty.shotInterval * (this.plan.intercept ? 0.5 : 0.8 + 0.4 * this.rng());
         this.plan = null;
-        this.cooldown = this.difficulty.shotInterval * (0.8 + 0.4 * this.rng());
       }
       return;
     }
     this.cooldown -= dt;
     if (this.cooldown <= 0 && this.sim.canFire(this.side)) {
-      this.plan = { ...this.chooseShot(), left: AI_DRAW_TIME };
+      this.plan = { ...this.chooseShot(), left: AI_DRAW_TIME, total: AI_DRAW_TIME, intercept: false };
     }
   }
 

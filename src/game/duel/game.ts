@@ -136,6 +136,11 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   function onSimEvents(ctx: GameContext<DuelEvent>): void {
     for (const e of sim.drain()) {
       if (e.type === "score") ctx.emit(e);
+      if (e.type === "clash") {
+        fx.burst(e.x, e.y, 26, ["#fff6d8", "#ffd36b", "#ffffff"], { speed: 260, life: 0.35, size: 2.2, gravity: 150 });
+        fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600 });
+        shake = Math.max(shake, 3);
+      }
       if (e.type === "won") {
         flash = 1;
         shake = 10;
