@@ -183,7 +183,7 @@ export default function DuelScreen() {
     };
     void (async () => {
       const { createWebglRenderer } = await import("@/game/duel/render/webgl");
-      const r = await createWebglRenderer(gl, fallBack, load<Quality>("quality", "auto"));
+      const r = await createWebglRenderer(gl, fallBack, load<Quality>("quality", "auto"), canvasRef.current ?? gl);
       if (!r) return;
       if (disposed) return r.destroy();
       game.setRenderer(r);
@@ -229,6 +229,7 @@ export default function DuelScreen() {
     if (process.env.NODE_ENV === "production") return;
     Object.assign(window, {
       __duel: () => gameRef.current?.debug(),
+      __webgl: () => webglRef.current,
       __renderSfx: async (name: SoundName, seconds = SOUND_LENGTH[name]) => {
         const rate = 44100;
         const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);

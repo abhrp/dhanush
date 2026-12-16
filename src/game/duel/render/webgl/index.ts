@@ -25,12 +25,17 @@ export function webgl2Available(): boolean {
 /**
  * Create the WebGL renderer on `canvas` (under the 2D overlay canvas), or
  * null when WebGL2 is missing or fails: the caller keeps the fallback.
- * `onLost` is called if the GPU context is lost later.
+ * `onLost` is called if the GPU context is lost later. `measure` is an
+ * element of the same on-screen size that is visible now (the 2D canvas):
+ * the GL canvas may still be hidden, and the renderer should start at its
+ * final resolution (an early resize can leave PixiJS's filter passes at the
+ * old size).
  */
 export async function createWebglRenderer(
   canvas: HTMLCanvasElement,
   onLost: () => void,
   quality: Quality = "auto",
+  measure: HTMLElement = canvas,
 ): Promise<WebglRenderer | null> {
   if (!webgl2Available()) return null;
   try {
@@ -39,19 +44,19 @@ export async function createWebglRenderer(
       preference: "webgl",
       width: STAGE_W,
       height: STAGE_H,
-      resolution: resolutionFor(canvas, new AdaptiveQuality(quality)),
+      resolution: resolutionFor(measure, new AdaptiveQuality(quality)),
       antialias: true,
       backgroundColor: 0x2a1636,
     });
-    return new WebglRenderer(renderer, canvas, onLost, quality);
+    return new WebglRenderer(renderer, canvas, measure, onLost, quality);
   } catch {
     return null;
   }
 }
 
 /** Pixels per logical unit: the screen's, capped by the quality tier, times the adaptive scale. */
-function resolutionFor(canvas: HTMLCanvasElement, q: AdaptiveQuality): number {
-  const css = canvas.clientWidth || STAGE_W;
+function resolutionFor(el: HTMLElement, q: AdaptiveQuality): number {
+  const css = el.clientWidth || STAGE_W;
   return Math.max(0.5, Math.min(q.spec.maxRes, (css / STAGE_W) * (window.devicePixelRatio || 1)) * q.scale);
 }
 
@@ -90,11 +95,12 @@ export class WebglRenderer implements WorldRenderer {
   constructor(
     private readonly renderer: Renderer,
     private readonly canvas: HTMLCanvasElement,
+    private readonly measure: HTMLElement,
     private readonly onLost: () => void,
     quality: Quality,
   ) {
     this.quality = new AdaptiveQuality(quality);
-    this.res = resolutionFor(canvas, this.quality);
+    this.res = resolutionFor(measure, this.quality);
     this.stage.filterArea = new Rectangle(0, 0, STAGE_W, STAGE_H);
     this.applyFilters();
     this.world.addChild(
@@ -237,7 +243,7 @@ export class WebglRenderer implements WorldRenderer {
 
   /** Follow the canvas's on-screen size (window resize, rotation) and the quality's resolution. */
   private syncSize(): void {
-    const res = resolutionFor(this.canvas, this.quality);
+    const res = resolutionFor(this.measure, this.quality);
     if (Math.abs(res - this.res) > 0.01) {
       this.res = res;
       this.renderer.resize(STAGE_W, STAGE_H, res);
