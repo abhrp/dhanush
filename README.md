@@ -4,7 +4,7 @@ Chariot archery duels from the Mahabharata, in the browser. Built with **Next.js
 
 Every duel is fought on the field of Kurukshetra during the eighteen days of the war, narrated by Sanjaya to the blind king Dhritarashtra.
 
-**Current state:** Arjuna vs Ashwatthama across 10 levels of difficulty. First to strike the opponent's body 5 times wins. Winning a level opens the next (saved in the browser).
+**Current state:** choose one of six heroes and fight through his journey: ten duels against archers of the other army, each harder than the last. First to strike the opponent's body 5 times wins. Winning a duel opens the next; each hero's progress is saved in the browser.
 
 - Drag back to draw, release to shoot; arrows fly under gravity, air drag and wind
 - Drive the chariot to dodge; shoot incoming arrows out of the air
@@ -12,7 +12,21 @@ Every duel is fought on the field of Kurukshetra during the eighteen days of the
 - The opponent wanders, dodges, intercepts and (from slot 7) leads moving targets
 - Astras (divine weapons) that open level by level, each with its own power and spectacle
 - From level 5 the opponent invokes astras too; break his mantra with a hit, or answer with a counter-astra
+- 29 archers of both armies, each with his own colours, banner and build (elders bearded, brahmins with a topknot)
 - Synthesized sound (bow creak, twang, hits, clashes, conch on victory), blood, and a slow-motion fall
+
+## Heroes and journeys
+
+| Hero | Army | His ten opponents, in order |
+| --- | --- | --- |
+| Arjuna | Pandava | Susharma, Bhagadatta, Duryodhana, Kripa, Bhurishravas, Jayadratha, Ashwatthama, Drona, Bhishma, Karna |
+| Karna | Kaurava | Nakula, Sahadeva, Shikhandi, Satyaki, Dhrishtadyumna, Abhimanyu, Yudhishthira, Bhima, Ghatotkacha, Arjuna |
+| Bhishma | Kaurava | Shweta, Virata, Drupada, Satyaki, Abhimanyu, Dhrishtadyumna, Ghatotkacha, Yudhishthira, Bhima, Arjuna |
+| Drona | Kaurava | Nakula, Shikhandi, Virata, Drupada, Satyaki, Abhimanyu, Bhima, Yudhishthira, Dhrishtadyumna, Arjuna |
+| Abhimanyu | Pandava | Lakshmana, Brihadbala, Dushasana, Shalya, Kritavarma, Jayadratha, Kripa, Ashwatthama, Karna, Drona |
+| Yudhishthira | Pandava | Shakuni, Kritavarma, Jayadratha, Kripa, Duryodhana, Ashwatthama, Bhishma, Drona, Karna, Shalya |
+
+Each duel follows an encounter from the epic, with Sanjaya's narration and the day of the war where the epic fixes it; the outcome is yours. The other 23 archers (Bhima, Nakula, Sahadeva, Satyaki, Dhrishtadyumna, Shikhandi, Drupada, Virata, Shweta and Ghatotkacha for the Pandavas; Ashwatthama, Duryodhana, Dushasana, Kripa, Shalya, Jayadratha, Kritavarma, Bhagadatta, Shakuni, Bhurishravas, Susharma, Lakshmana and Brihadbala for the Kauravas) appear as opponents. The difficulty and the astras open are set by the duel's number, whoever the hero.
 
 ## Astras
 
@@ -62,7 +76,7 @@ npm run lint
 npm run build      # static site -> ./out
 ```
 
-Dev URL options: `?slot=1..10` opens that level (difficulty and astras), `?seed=123` makes a duel reproducible.
+Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible.
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 
@@ -104,11 +118,11 @@ src/
   game/
     engine/               # framework-agnostic: loop, input, scaling, rng, audio, assets, storage
     data/
-      archers.ts          # the six archers' looks
+      archers.ts          # every archer: army, looks, one-line story; the six heroes
       astras.ts           # astras: lore, powers, unlock levels, mantra difficulty
       music.ts            # background score
       difficulty.ts       # AI strength per duel slot 1–10
-      duels.ts            # duel definitions (opponent, day of the war, Sanjaya's narration)
+      duels.ts            # each hero's journey: ten duels (opponent, day of the war, Sanjaya's narration)
     duel/
       sim.ts              # pure simulation: chariots, arrows, clashes, hits, scoring, win rule
       ballistics.ts       # air model (gravity, drag, wind), aim solver, trajectory preview

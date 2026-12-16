@@ -276,9 +276,10 @@ function drawChariotBody(g: CanvasRenderingContext2D, look: ArcherDef): void {
 function drawArcher(g: CanvasRenderingContext2D, look: ArcherDef): void {
   const { head } = LOCAL;
   // Torso (armour + robe)
+  const w = look.broad ? 7 : 0; // broad shoulders
   g.fillStyle = look.robe;
   g.beginPath();
-  g.roundRect(-19, -124, 26, 56, 8);
+  g.roundRect(-19 - w / 2, -124, 26 + w, 56, 8);
   g.fill();
   g.strokeStyle = look.trim;
   g.lineWidth = 3;
@@ -287,27 +288,49 @@ function drawArcher(g: CanvasRenderingContext2D, look: ArcherDef): void {
   g.lineTo(5, -86); // sash
   g.stroke();
   g.fillStyle = look.trim;
-  g.fillRect(-19, -96, 26, 4); // belt
+  g.fillRect(-19 - w / 2, -96, 26 + w, 4); // belt
 
   // Head
   g.fillStyle = look.hair;
   g.beginPath();
-  g.arc(head.x - 7, head.y + 2, 7, 0, Math.PI * 2); // hair knot
+  g.arc(head.x - 7, head.y + 2, 7, 0, Math.PI * 2); // hair at the nape
   g.fill();
   g.fillStyle = look.skin;
   g.beginPath();
   g.arc(head.x, head.y, head.r, 0, Math.PI * 2);
   g.fill();
-  // Crown (mukut)
-  g.fillStyle = look.trim;
-  g.beginPath();
-  g.moveTo(head.x - 10, head.y - 6);
-  g.lineTo(head.x - 6, head.y - 22);
-  g.lineTo(head.x, head.y - 12);
-  g.lineTo(head.x + 5, head.y - 22);
-  g.lineTo(head.x + 10, head.y - 6);
-  g.closePath();
-  g.fill();
+  if (look.beard) {
+    g.fillStyle = look.hair;
+    g.beginPath();
+    g.moveTo(head.x - 4, head.y + 3);
+    g.quadraticCurveTo(head.x + 12, head.y + 2, head.x + 9, head.y + 6);
+    g.quadraticCurveTo(head.x + 4, head.y + 22, head.x - 3, head.y + 14);
+    g.closePath();
+    g.fill();
+  }
+  if (look.topknot) {
+    // A brahmin's tied-up hair and a band of trim.
+    g.fillStyle = look.hair;
+    g.beginPath();
+    g.arc(head.x - 2, head.y - head.r - 4, 6, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(head.x - 1, head.y - 4, head.r, Math.PI, Math.PI * 2);
+    g.fill();
+    g.fillStyle = look.trim;
+    g.fillRect(head.x - 8, head.y - head.r - 1, 12, 3);
+  } else {
+    // Crown (mukut)
+    g.fillStyle = look.trim;
+    g.beginPath();
+    g.moveTo(head.x - 10, head.y - 6);
+    g.lineTo(head.x - 6, head.y - 22);
+    g.lineTo(head.x, head.y - 12);
+    g.lineTo(head.x + 5, head.y - 22);
+    g.lineTo(head.x + 10, head.y - 6);
+    g.closePath();
+    g.fill();
+  }
   if (look.gem) {
     g.shadowColor = "#9ff6ff";
     g.shadowBlur = 8;

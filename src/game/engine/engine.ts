@@ -67,6 +67,12 @@ export class Engine<E> {
     this.paused = false;
   }
 
+  /** Reset the game without starting it: a fresh scene behind menus. */
+  preview(): void {
+    this.game.reset(this.ctx);
+    this.paused = true;
+  }
+
   pause(): void {
     this.paused = true;
   }

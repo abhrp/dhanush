@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ARCHERS } from "@/game/data/archers";
+import { ARCHERS, HEROES, isHero, type HeroId } from "@/game/data/archers";
 import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
 import { difficultyFor } from "@/game/data/difficulty";
-import { BATTLEFIELD, FIRST_DUEL } from "@/game/data/duels";
+import { BATTLEFIELD, JOURNEYS } from "@/game/data/duels";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
@@ -16,38 +16,50 @@ import { Music } from "@/game/engine/music";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
 
-type Status = "intro" | "playing" | "paused" | "over";
+type Status = "choose" | "intro" | "playing" | "paused" | "over";
 
 const LEVELS = 10;
 
-const duel = FIRST_DUEL;
-const hero = ARCHERS[duel.player];
-const foe = ARCHERS[duel.opponent];
-
-/** Dev overrides from the URL: ?slot=1..10&seed=123 */
-function urlOverrides(): { slot?: number; seed?: number } {
+/** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123 */
+function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number } {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
-  return { slot: num("slot"), seed: num("seed") };
+  const hero = q.get("hero") ?? "";
+  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed") };
+}
+
+/** Highest duel unlocked in a hero's journey (Arjuna inherits the old single save). */
+function savedLevel(hero: HeroId): number {
+  const legacy = hero === "arjuna" ? load("level", 1) : 1;
+  return Math.max(1, Math.min(LEVELS, load(`level:${hero}`, legacy)));
 }
 
 export default function DuelScreen() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine<DuelEvent> | null>(null);
   const gameRef = useRef<DuelGame | null>(null);
-  const [status, setStatus] = useState<Status>("intro");
+  const [status, setStatus] = useState<Status>("choose");
   const [score, setScore] = useState({ player: 0, enemy: 0 });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
   const [kit, setKit] = useState<KitEntry[]>([]);
   const [chosen, setChosen] = useState<AstraId | null>(null);
-  /** Level being played, and the highest level unlocked (saved). */
+  /** The hero whose journey is being played. */
+  const [heroId, setHeroId] = useState<HeroId>("arjuna");
+  const heroRef = useRef<HeroId>("arjuna");
+  useEffect(() => {
+    heroRef.current = heroId;
+  }, [heroId]);
+  /** Level being played, and the highest level unlocked in this journey (saved). */
   const [level, setLevel] = useState(1);
   const [unlocked, setUnlocked] = useState(1);
   const levelRef = useRef(1);
   useEffect(() => {
     levelRef.current = level;
   }, [level]);
+  const duel = JOURNEYS[heroId][level - 1];
+  const hero = ARCHERS[duel.player];
+  const foe = ARCHERS[duel.opponent];
   const [musicOn, setMusicOn] = useState(true);
   const audioRef = useRef<AudioEngine | null>(null);
   const musicRef = useRef<Music<TrackName> | null>(null);
@@ -57,10 +69,15 @@ export default function DuelScreen() {
     if (!canvas) return;
     const audio = new AudioEngine();
     audioRef.current = audio;
-    const saved = Math.max(1, Math.min(LEVELS, load("level", 1)));
-    const forced = urlOverrides().slot;
-    setUnlocked(Math.max(saved, forced ?? 1));
-    setLevel(forced ?? saved);
+    const url = urlOverrides();
+    const savedHero = load<string | null>("hero", null);
+    const first = url.hero ?? (savedHero && isHero(savedHero) ? savedHero : null);
+    // Returning players go straight to their journey's next duel; newcomers choose an archer.
+    const saved = savedLevel(first ?? "arjuna");
+    setUnlocked(Math.max(saved, url.slot ?? 1));
+    setLevel(url.slot ?? saved);
+    setHeroId(first ?? "arjuna");
+    setStatus(first ? "intro" : "choose");
     const music = new Music(audio, TRACKS);
     music.setEnabled(load("music", true));
     setMusicOn(music.isEnabled);
@@ -71,7 +88,7 @@ export default function DuelScreen() {
         if (o && !audio.isMuted) playSound(name, o.ctx, o.out, pan);
       },
     };
-    const game = createDuelGame({ duel, sound });
+    const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound });
     const engine = new Engine(canvas, game, {
       width: STAGE_W,
       height: STAGE_H,
@@ -87,7 +104,7 @@ export default function DuelScreen() {
             const next = Math.min(LEVELS, levelRef.current + 1);
             setUnlocked((u) => {
               const n = Math.max(u, next);
-              save("level", n);
+              save(`level:${heroRef.current}`, n);
               return n;
             });
           }
@@ -190,7 +207,7 @@ export default function DuelScreen() {
     const lvl = at ?? levelRef.current;
     levelRef.current = lvl;
     setLevel(lvl);
-    gameRef.current?.configure({ slot: lvl, seed: urlOverrides().seed });
+    gameRef.current?.configure({ duel: JOURNEYS[heroRef.current][lvl - 1], slot: lvl, seed: urlOverrides().seed });
     setScore({ player: 0, enemy: 0 });
     setKit([]);
     setChosen(null);
@@ -222,6 +239,7 @@ export default function DuelScreen() {
       if (status === "playing" && pauseKey) pause();
       else if (status === "paused" && (pauseKey || enter)) resume();
       else if ((status === "intro" || status === "over") && enter) start();
+      else if (status === "intro" && e.code === "Backspace") setStatus("choose");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -243,11 +261,24 @@ export default function DuelScreen() {
 
   const won = result?.winner === "player";
 
+  // Behind the duel's introduction, the two chariots that are about to meet.
+  useEffect(() => {
+    if (status !== "intro") return;
+    gameRef.current?.configure({ duel, slot: level });
+    engineRef.current?.preview();
+  }, [status, duel, level]);
+
+  /** Show the next duel's narration before it starts: each opponent has his own story. */
+  const setNextIntro = (n: number) => {
+    setLevel(n);
+    setStatus("intro");
+  };
+
   return (
     <div className={styles.frame}>
       <canvas ref={canvasRef} className={styles.canvas} tabIndex={0} aria-label="Duel" />
 
-      {status !== "intro" && (
+      {status !== "intro" && status !== "choose" && (
         <div className={styles.hud}>
           <Tally name={hero.name} hits={score.player} side="left" />
           <div className={styles.hudButtons}>
@@ -305,10 +336,48 @@ export default function DuelScreen() {
         </div>
       )}
 
+      {status === "choose" && (
+        <div className={styles.overlay}>
+          <p className={styles.kicker}>{BATTLEFIELD}</p>
+          <h1 className={styles.title}>Choose your archer</h1>
+          <p className={styles.chooseNote}>
+            Each walks his own road through the war: ten duels against the greatest archers of the other army.
+          </p>
+          <div className={styles.heroes}>
+            {HEROES.map((id) => {
+              const a = ARCHERS[id];
+              const done = savedLevel(id) - 1;
+              return (
+                <button
+                  key={id}
+                  className={`${styles.heroCard} ${id === heroId ? styles.heroOn : ""}`}
+                  style={{ "--robe": a.robe, "--banner": a.banner, "--trim": a.trim } as React.CSSProperties}
+                  onClick={() => {
+                    const saved = savedLevel(id);
+                    save("hero", id);
+                    setHeroId(id);
+                    setUnlocked(saved);
+                    setLevel(saved);
+                    setStatus("intro");
+                  }}
+                >
+                  <span className={styles.heroSwatch} aria-hidden />
+                  <span className={styles.heroName}>{a.name}</span>
+                  <span className={styles.heroDeva}>{a.devanagari}</span>
+                  <span className={styles.heroArmy}>{a.army === "pandava" ? "Pandava" : "Kaurava"}</span>
+                  <span className={styles.heroBlurb}>{a.blurb}</span>
+                  <span className={styles.heroProgress}>{done > 0 ? `${done} of ${LEVELS} duels won` : "Journey not begun"}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {status === "intro" && (
         <div className={styles.overlay}>
           <p className={styles.kicker}>
-            Duel {level} · {BATTLEFIELD}
+            {hero.name}&apos;s journey · Duel {level}: {duel.title} · {BATTLEFIELD}
             {duel.day ? `, day ${duel.day}` : ""}
           </p>
           <h1 className={styles.title}>
@@ -335,7 +404,7 @@ export default function DuelScreen() {
               Strike {foe.name}&apos;s body {HITS_TO_WIN} times before he strikes you.
             </li>
             <li>
-              <b>Astras:</b> press <b>1–{astrasAt(level).length >= 10 ? "9, 0" : Math.max(1, astrasAt(level).length)}</b> or tap one, draw fully, and hold the
+              <b>Astras:</b> press <b>{astrasAt(level).length >= 10 ? "1–9, 0" : astrasAt(level).length > 1 ? `1–${astrasAt(level).length}` : "1"}</b> or tap one, draw fully, and hold the
               arrow&apos;s path on his heart until the mantra completes. Then release.
             </li>
           </ul>
@@ -348,6 +417,7 @@ export default function DuelScreen() {
                 disabled={n > unlocked}
                 aria-pressed={n === level}
                 aria-label={n > unlocked ? `Level ${n} (locked)` : `Level ${n}`}
+                title={n > unlocked ? "Win the duel before to open this one" : `vs ${ARCHERS[JOURNEYS[heroId][n - 1].opponent].name}`}
                 onClick={() => setLevel(n)}
               >
                 {n}
@@ -355,10 +425,15 @@ export default function DuelScreen() {
             ))}
           </div>
           <AstraList level={level} />
-          <FoeAstras level={level} />
-          <button className={styles.button} onClick={() => start()}>
-            Begin the duel
-          </button>
+          <FoeAstras level={level} name={foe.name} />
+          <div className={styles.resultButtons}>
+            <button className={styles.button} onClick={() => start()}>
+              Begin the duel
+            </button>
+            <button className={styles.buttonQuiet} onClick={() => setStatus("choose")}>
+              Choose another archer
+            </button>
+          </div>
           <p className={styles.credits}>
             Music:{" "}
             {MUSIC_CREDITS.map((c, i) => (
@@ -409,19 +484,31 @@ export default function DuelScreen() {
             <dt>Time</dt>
             <dd>{Math.round(result.stats.seconds)}s</dd>
           </dl>
-          {won && level < LEVELS && newAt(level + 1).length > 0 && (
+          {won && level < LEVELS && (
             <p className={styles.unlock}>
-              Next: {newAt(level + 1).map((a) => `${a.devanagari} ${a.name}`).join(", ")}
+              Next: {ARCHERS[JOURNEYS[heroId][level].opponent].name}, “{JOURNEYS[heroId][level].title}”
+              {newAt(level + 1).length > 0 && (
+                <>
+                  {" "}
+                  · new astras: {newAt(level + 1).map((a) => `${a.devanagari} ${a.name}`).join(", ")}
+                </>
+              )}
             </p>
+          )}
+          {won && level === LEVELS && (
+            <p className={styles.unlock}>{hero.name}&apos;s journey through the war is complete.</p>
           )}
           <div className={styles.resultButtons}>
             {won && level < LEVELS && (
-              <button className={styles.button} onClick={() => start(level + 1)}>
-                Next duel (level {level + 1})
+              <button className={styles.button} onClick={() => setNextIntro(level + 1)}>
+                Next duel
               </button>
             )}
             <button className={won && level < LEVELS ? styles.buttonQuiet : styles.button} onClick={() => start()}>
               {won ? "Fight again" : "Retry"}
+            </button>
+            <button className={styles.buttonQuiet} onClick={() => setStatus("choose")}>
+              Choose another archer
             </button>
           </div>
         </div>
@@ -448,14 +535,14 @@ function AstraList({ level }: { level: number }) {
 }
 
 /** What the opponent can call on at this level. */
-function FoeAstras({ level }: { level: number }) {
+function FoeAstras({ level, name }: { level: number; name: string }) {
   const kit = opponentKit(level, difficultyFor(level).astras);
   if (!kit.attacks.length) return null;
   const names = kit.attacks.map((id) => ASTRA[id].name);
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   return (
     <p className={styles.foeAstras} title="Strike him while he invokes to break his mantra, or answer with a counter-astra.">
-      {foe.name} wields {list}, and counters yours.
+      {name} wields {list}, and counters yours.
     </p>
   );
 }

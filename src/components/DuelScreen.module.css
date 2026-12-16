@@ -413,3 +413,91 @@
   border: 1px solid rgb(255 255 255 / 0.4);
   box-shadow: none;
 }
+
+/* Choosing an archer */
+.chooseNote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.heroes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 15rem));
+  gap: 0.8rem;
+  margin-top: 0.6rem;
+}
+
+.heroCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.9rem 0.8rem 0.8rem;
+  font: inherit;
+  color: var(--fg);
+  text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--robe) 30%, rgb(16 6 20 / 0.85)), rgb(16 6 20 / 0.85));
+  border: 1px solid color-mix(in srgb, var(--trim) 45%, transparent);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.heroCard:hover,
+.heroCard:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--trim) 50%, transparent);
+  outline: none;
+}
+
+.heroOn {
+  border-color: var(--trim);
+}
+
+.heroSwatch {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, var(--banner) 0 35%, var(--robe) 36% 100%);
+  border: 2px solid var(--trim);
+}
+
+.heroName {
+  font-family: Palatino, "Palatino Linotype", serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.heroDeva {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.heroArmy {
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.heroBlurb {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+.heroProgress {
+  margin-top: 0.3rem;
+  font-size: 0.7rem;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+@media (max-width: 720px) {
+  .heroes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
