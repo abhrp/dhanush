@@ -6,7 +6,7 @@ import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from
 import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS } from "@/game/data/duels";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
-import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
+import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { HITS_TO_WIN } from "@/game/duel/sim";
@@ -15,6 +15,7 @@ import { Engine } from "@/game/engine/engine";
 import { Music } from "@/game/engine/music";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
+import { SettingsPanel } from "./SettingsPanel";
 
 type Status = "choose" | "intro" | "playing" | "paused" | "over";
 
@@ -61,6 +62,8 @@ export default function DuelScreen() {
   const hero = ARCHERS[duel.player];
   const foe = ARCHERS[duel.opponent];
   const [musicOn, setMusicOn] = useState(true);
+  const [blood, setBlood] = useState<BloodLevel>("full");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const audioRef = useRef<AudioEngine | null>(null);
   const musicRef = useRef<Music<TrackName> | null>(null);
 
@@ -78,6 +81,8 @@ export default function DuelScreen() {
     setLevel(url.slot ?? saved);
     setHeroId(first ?? "arjuna");
     setStatus(first ? "intro" : "choose");
+    const savedBlood = load<BloodLevel>("blood", "full");
+    setBlood(savedBlood);
     const music = new Music(audio, TRACKS);
     music.setEnabled(load("music", true));
     setMusicOn(music.isEnabled);
@@ -88,7 +93,7 @@ export default function DuelScreen() {
         if (o && !audio.isMuted) playSound(name, o.ctx, o.out, pan);
       },
     };
-    const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound });
+    const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound, blood: savedBlood });
     const engine = new Engine(canvas, game, {
       width: STAGE_W,
       height: STAGE_H,
@@ -217,6 +222,12 @@ export default function DuelScreen() {
     canvasRef.current?.focus();
   }, []);
 
+  const chooseBlood = useCallback((level: BloodLevel) => {
+    setBlood(level);
+    save("blood", level);
+    gameRef.current?.configure({ blood: level });
+  }, []);
+
   const pause = useCallback(() => {
     engineRef.current?.pause();
     audioRef.current?.suspend();
@@ -236,6 +247,7 @@ export default function DuelScreen() {
       if (e.repeat) return;
       const pauseKey = e.code === "Escape" || e.code === "KeyP";
       const enter = e.code === "Enter";
+      if (settingsOpen) return; // the settings dialog handles its own keys
       if (status === "playing" && pauseKey) pause();
       else if (status === "paused" && (pauseKey || enter)) resume();
       else if ((status === "intro" || status === "over") && enter) start();
@@ -243,7 +255,7 @@ export default function DuelScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [status, start, pause, resume]);
+  }, [status, start, pause, resume, settingsOpen]);
 
   // Auto-pause when the tab is hidden or the window loses focus.
   useEffect(() => {
@@ -298,6 +310,16 @@ export default function DuelScreen() {
             <button className={styles.pauseButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
               {muted ? "🔇" : "🔊"}
             </button>
+            <button
+              className={styles.pauseButton}
+              onClick={() => {
+                if (status === "playing") pause();
+                setSettingsOpen(true);
+              }}
+              aria-label="Settings"
+            >
+              ⚙
+            </button>
           </div>
           <Tally name={foe.name} hits={score.enemy} side="right" />
         </div>
@@ -334,6 +356,16 @@ export default function DuelScreen() {
           <DriveButton label="Drive left" dir={-1} game={gameRef} />
           <DriveButton label="Drive right" dir={1} game={gameRef} />
         </div>
+      )}
+
+      {(status === "choose" || status === "intro") && (
+        <button className={`${styles.pauseButton} ${styles.gear}`} onClick={() => setSettingsOpen(true)} aria-label="Settings">
+          ⚙
+        </button>
+      )}
+
+      {settingsOpen && (
+        <SettingsPanel blood={blood} onBlood={chooseBlood} onClose={() => setSettingsOpen(false)} />
       )}
 
       {status === "choose" && (

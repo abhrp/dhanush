@@ -28,6 +28,8 @@ export interface DuelView {
   wind: number;
   drift: number;
   camera: Camera;
+  /** The player's blood setting: wounds are drawn only when not "off". */
+  blood: "off" | "low" | "full";
   /** Death flash, 0–1. */
   flash: number;
   width: number;

@@ -26,7 +26,7 @@ export class FallbackRenderer implements WorldRenderer {
       for (const s of sim.stuck) {
         if (s.on === side && s.zone === "chariot") drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
       }
-      drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time);
+      drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time, view.blood !== "off");
     }
     astraFx.renderUnder(g);
     for (const a of sim.arrows) {

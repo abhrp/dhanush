@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIRST_DUEL } from "../data/duels";
 import { Input } from "../engine/input";
 import type { GameContext } from "../engine/types";
-import { createDuelGame, type DuelEvent } from "./game";
+import { createDuelGame, type BloodLevel, type DuelEvent } from "./game";
 import { STAGE_H, STAGE_W } from "./layout";
 import type { SoundName } from "./sfx";
 
@@ -68,5 +68,26 @@ describe("duel sounds", () => {
       }
       expect(events.at(-1)).toMatchObject({ type: "end", winner: "enemy" });
     }
+  });
+
+  it("the blood setting: stains only at full", () => {
+    const stains = (blood: BloodLevel) => {
+      // A passive player at the last level is struck five times.
+      const events: DuelEvent[] = [];
+      const game = createDuelGame({ duel: FIRST_DUEL, slot: 10, seed: 2, blood });
+      const ctx: GameContext<DuelEvent> = {
+        width: STAGE_W,
+        height: STAGE_H,
+        input: new Input(() => ({ x: 0, y: 0 })),
+        emit: (e) => events.push(e),
+      };
+      game.reset(ctx);
+      for (let i = 0; i < 60 * 120 && !events.some((e) => e.type === "end"); i++) game.update(1 / 60, ctx);
+      expect(events.at(-1)).toMatchObject({ type: "end", winner: "enemy" });
+      return game.debug().bloodStains;
+    };
+    expect(stains("full")).toBeGreaterThan(0);
+    expect(stains("low")).toBe(0);
+    expect(stains("off")).toBe(0);
   });
 });

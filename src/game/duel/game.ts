@@ -12,7 +12,7 @@ import {
   FULL_DRAW_POWER,
   aimError, canLoose, createInvocation, stepInvocation, type Invocation } from "./astras";
 import { solveAim, tracePath } from "./ballistics";
-import { Fx } from "./fx";
+import { BLOOD_RGB, Fx, type BurstOptions } from "./fx";
 import type { SoundName, SoundSink } from "./sfx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./layout";
 import { AstraFx, drawAstraTitle, drawFoeInvocation, drawInvocation } from "./render/astras";
@@ -38,8 +38,13 @@ export type DuelEvent =
   /** The player's astras changed: uses, readiness or selection. */
   | { type: "astras"; kit: KitEntry[]; selected: AstraId | null };
 
+/** How much blood is shown: a player setting. */
+export type BloodLevel = "off" | "low" | "full";
+
 export interface DuelOptions {
   duel: DuelDef;
+  /** Default "full". */
+  blood?: BloodLevel;
   /** Override the duel's difficulty slot (dev / testing). */
   slot?: number;
   seed?: number;
@@ -91,6 +96,8 @@ export interface DuelGame extends Game<DuelEvent> {
     invocation: Invocation | null;
     foeInvoking: { astra: AstraId; progress: number } | null;
     score: [number, number];
+    /** Blood stains on the ground (tests of the blood setting). */
+    bloodStains: number;
     draw: { angle: number; power: number } | null;
     pointer: { x: number; y: number; down: boolean };
   };
@@ -361,11 +368,11 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         // The fallen archer: a heavier spray, and a pool spreading under the chariot.
         const loser = sim.fighters[opponentOf(e.winner)];
         const chest = aimPointOf(loser.side, loser.x);
-        fx.burst(chest.x, chest.y, 40, BLOOD, {
+        spill(chest.x, chest.y, 40, {
           dir: -Math.PI / 2 - loser.facing * 0.6, spread: 1.6, speed: 220, gravity: 900, life: 3, size: 3.2,
           stainBand: [GROUND_Y + 2, GROUND_Y + 40],
         });
-        fx.stain(loser.x - loser.facing * 30, GROUND_Y + 10, 4, 0.6, 34);
+        if (bloodLevel() === "full") fx.stain(loser.x - loser.facing * 30, GROUND_Y + 10, 4, 0.6, 34);
         flash = 1;
         shake = 10;
       }
@@ -377,8 +384,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         if (e.zone === "body") {
           // Blood: most carries on along the arrow's path, some splashes back.
           const stainBand: [number, number] = [GROUND_Y - 2, GROUND_Y + 45];
-          fx.burst(e.x, e.y, 24, BLOOD, { dir: e.angle, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
-          fx.burst(e.x, e.y, 10, BLOOD, { dir: back, spread: 1.4, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
+          spill(e.x, e.y, 24, { dir: e.angle, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
+          spill(e.x, e.y, 10, { dir: back, spread: 1.4, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
           fx.burst(e.x, e.y, 6, ["#fff1c1"], { dir: back, spread: 1.8, speed: 200, life: 0.15, size: 2 });
           shake = Math.max(shake, 6);
         } else if (e.zone === "chariot") {
@@ -394,8 +401,27 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     if (silenceAfter) silenced = true;
   }
 
+  function bloodLevel(): BloodLevel {
+    return options.blood ?? "full";
+  }
+
+  /**
+   * Blood from a wound, as much as the player's setting allows: full sprays
+   * and stains, a little dark spray, or (off) dust and glints from armour.
+   */
+  function spill(x: number, y: number, count: number, opts: BurstOptions): void {
+    const level = bloodLevel();
+    if (level === "full") fx.burst(x, y, count, BLOOD, opts);
+    else if (level === "low") {
+      fx.burst(x, y, Math.ceil(count * 0.35), BLOOD_LOW, { ...opts, size: (opts.size ?? 3) * 0.8, stainBand: undefined, life: 1.2 });
+    } else {
+      fx.burst(x, y, Math.ceil(count * 0.4), NO_BLOOD, { ...opts, gravity: 300, stainBand: undefined, life: 0.5, size: 2.5 });
+    }
+  }
+
   /** Fresh wounds keep dripping for a few seconds. */
   function bleed(dt: number): void {
+    if (bloodLevel() !== "full") return;
     dripTimer -= dt;
     if (dripTimer > 0) return;
     dripTimer = 0.35;
@@ -538,6 +564,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         draw: sim.fighters.player.draw,
         pointer: { ...lastPointer },
         score: [sim.fighters.player.score, sim.fighters.enemy.score],
+        bloodStains: fx.stains.filter((st) => st.rgb === BLOOD_RGB).length,
       };
     },
 
@@ -675,7 +702,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
 
   function viewOf(ctx: GameContext<DuelEvent>): DuelView {
     return {
-      time, sim, looks, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash,
+      time, sim, looks, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash, blood: bloodLevel(),
       width: ctx.width, height: ctx.height,
     };
   }
@@ -711,6 +738,9 @@ function drawWindGauge(g: CanvasRenderingContext2D, wind: number, peak: number):
 }
 
 const BLOOD = ["#7a0a0f", "#9b111e", "#5c0609", "#b3141f"];
+const BLOOD_LOW = ["#4a0608", "#5c0609"];
+/** With blood off, a strike throws up dust and a glint from the armour. */
+const NO_BLOOD = ["#d9c7a3", "#bfa77a", "#fff1c1"];
 
 /** Extra sound as some astras leave the bow. */
 const LOOSE_SOUND: Partial<Record<AstraId, SoundName>> = {

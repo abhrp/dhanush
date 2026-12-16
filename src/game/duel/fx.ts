@@ -18,6 +18,21 @@ interface Particle {
   grow?: number;
 }
 
+export interface BurstOptions {
+  speed?: number;
+  spread?: number;
+  dir?: number;
+  life?: number;
+  size?: number;
+  gravity?: number;
+  /** Ground band [top, bottom] where landing drops leave stains. */
+  stainBand?: [number, number];
+  glow?: boolean;
+  grow?: number;
+  /** Spawn spread around (x, y), px. */
+  jitter?: number;
+}
+
 export interface Stain {
   x: number;
   y: number;
@@ -41,18 +56,7 @@ export class Fx {
 
   constructor(private readonly rng: Rng) {}
 
-  burst(
-    x: number, y: number, count: number, colors: string[],
-    opts: {
-      speed?: number; spread?: number; dir?: number; life?: number; size?: number; gravity?: number;
-      /** Ground band [top, bottom] where landing drops leave stains. */
-      stainBand?: [number, number];
-      glow?: boolean;
-      grow?: number;
-      /** Spawn spread around (x, y), px. */
-      jitter?: number;
-    } = {},
-  ): void {
+  burst(x: number, y: number, count: number, colors: string[], opts: BurstOptions = {}): void {
     const {
       speed = 180, spread = Math.PI * 2, dir = 0, life = 0.5, size = 2.5, gravity = 400, stainBand, glow, grow,
       jitter = 0,

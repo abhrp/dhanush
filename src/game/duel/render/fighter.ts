@@ -98,6 +98,7 @@ export function drawBodyArrows(
   stuck: readonly StuckArrow[],
   fletch: string,
   simTime: number,
+  wounds = true,
 ): void {
   g.save();
   bodyFrame(g, f, simTime);
@@ -105,6 +106,10 @@ export function drawBodyArrows(
     const lx = s.dx * f.facing;
     const ly = s.y - GROUND_Y;
     const angle = Math.atan2(Math.sin(s.angle), f.facing * Math.cos(s.angle));
+    if (!wounds) {
+      drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
+      continue;
+    }
     // Wound: a dark blot and a trickle that lengthens for a few seconds.
     const age = simTime - s.at;
     const drip = Math.min(16, age * 9);
