@@ -299,6 +299,93 @@ function brahma(g: CanvasRenderingContext2D, f: Frame, time: number): void {
   head(g, f, "#ffffff", 15, 6.5);
 }
 
+/** Prajnastra: a clear blue shaft carrying an open, unblinking eye of wisdom. */
+function prajna(g: CanvasRenderingContext2D, f: Frame, time: number): void {
+  g.globalCompositeOperation = "lighter";
+  glow(g, f.x, f.y, 24, "rgba(155,231,255,0.5)", "rgba(155,231,255,0)");
+  g.globalCompositeOperation = "source-over";
+  shaft(g, f, "#bfefff", 2.4, 12);
+  // Clear rays streaming back along the shaft.
+  g.strokeStyle = "rgba(230,251,255,0.6)";
+  g.lineWidth = 1;
+  for (let k = -1; k <= 1; k += 2) {
+    const ph = (time * 3) % 1;
+    g.beginPath();
+    g.moveTo(...at(f, 14 + ph * 10, k * 5));
+    g.lineTo(...at(f, 34 + ph * 10, k * 8));
+    g.stroke();
+  }
+  // The eye: an almond across the line of flight, with a dark pupil.
+  const [ex, ey] = at(f, 6);
+  const ang = Math.atan2(f.dy, f.dx) + Math.PI / 2;
+  g.save();
+  g.translate(ex, ey);
+  g.rotate(ang);
+  g.fillStyle = "#f2fdff";
+  g.beginPath();
+  g.moveTo(-10, 0);
+  g.quadraticCurveTo(0, -8, 10, 0);
+  g.quadraticCurveTo(0, 8, -10, 0);
+  g.fill();
+  g.fillStyle = "#1d6f9a";
+  g.beginPath();
+  g.arc(0, 0, 3.4, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.beginPath();
+  g.arc(-1, -1, 1, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/** Sauparnastra: Garuda himself, a golden eagle with beating wings and a fiery tail. */
+function sauparna(g: CanvasRenderingContext2D, f: Frame, time: number): void {
+  g.globalCompositeOperation = "lighter";
+  glow(g, ...at(f, 14), 30, "rgba(255,204,77,0.45)", "rgba(255,140,30,0)");
+  g.globalCompositeOperation = "source-over";
+  // Tail feathers of flame.
+  for (let k = -2; k <= 2; k++) {
+    g.strokeStyle = k % 2 ? "#ff8a1a" : "#ffcc4d";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(...at(f, 26));
+    g.lineTo(...at(f, 44 + Math.abs(k) * -3 + Math.sin(time * 20 + k) * 2, k * 5));
+    g.stroke();
+  }
+  // Wings beating up and down across the line of flight.
+  const beat = Math.sin(time * 16);
+  g.fillStyle = "#e0a020";
+  for (const side of [-1, 1]) {
+    const reach = side * (16 + 6 * beat * side);
+    g.beginPath();
+    g.moveTo(...at(f, 12));
+    g.quadraticCurveTo(...at(f, 8, reach * 0.8), ...at(f, 24, reach));
+    g.quadraticCurveTo(...at(f, 22, reach * 0.4), ...at(f, 26));
+    g.closePath();
+    g.fill();
+  }
+  // Body and head.
+  g.fillStyle = "#ffcc4d";
+  g.beginPath();
+  g.ellipse(...at(f, 16), 12, 4.5, Math.atan2(f.dy, f.dx), 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(...at(f, 5), 4.5, 0, Math.PI * 2);
+  g.fill();
+  // Hooked beak and an eye.
+  g.fillStyle = "#c0461a";
+  g.beginPath();
+  g.moveTo(...at(f, -4, 1));
+  g.lineTo(...at(f, 2, -2.5));
+  g.lineTo(...at(f, 3, 2));
+  g.closePath();
+  g.fill();
+  g.fillStyle = "#1a0d05";
+  g.beginPath();
+  g.arc(...at(f, 5, -1.8), 1.1, 0, Math.PI * 2);
+  g.fill();
+}
+
 /**
  * Draw a divine arrow. Shards and discs (no `astra`, only `from`) that
  * aren't handled here return false, for the caller to draw.
@@ -319,6 +406,8 @@ export function drawAstraArrow(g: CanvasRenderingContext2D, a: Arrow, time: numb
     case "aindra": aindra(g, f, !a.astra); break;
     case "narayana": narayana(g, f, time); break;
     case "brahma": brahma(g, f, time); break;
+    case "prajna": prajna(g, f, time); break;
+    case "sauparna": sauparna(g, f, time); break;
   }
   g.restore();
   return true;

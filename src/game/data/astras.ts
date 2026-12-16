@@ -9,7 +9,17 @@
  * aligned. Aim sway and arm fatigue make the longer mantras a real test.
  */
 
-export type AstraId = "agneya" | "varuna" | "vayavya" | "sammohana" | "naga" | "aindra" | "narayana" | "brahma";
+export type AstraId =
+  | "agneya"
+  | "varuna"
+  | "vayavya"
+  | "sammohana"
+  | "prajna"
+  | "naga"
+  | "sauparna"
+  | "aindra"
+  | "narayana"
+  | "brahma";
 
 export interface AstraDef {
   id: AstraId;
@@ -36,6 +46,13 @@ export interface AstraDef {
   radius: number;
   /** Most body hits its shards or discs can count, all together. */
   maxHits?: number;
+  /**
+   * Astras this one answers. Loosed while one of them is being invoked or
+   * is in flight, it seeks that astra and both are destroyed.
+   */
+  counters?: AstraId[];
+  /** Has no power of its own: can only be loosed against an astra it counters. */
+  counterOnly?: boolean;
   color: string;
   glow: string;
 }
@@ -47,12 +64,13 @@ export const ASTRAS: readonly AstraDef[] = [
     devanagari: "आग्नेयास्त्र",
     deity: "Agni",
     lore: "Agni's weapon: flames that ordinary means cannot put out. Ashwatthama burned a whole akshauhini with it.",
-    power: "Bursts into fire. Landing near him still counts as a hit, and the flames stop him drawing for 2 s.",
+    power: "Bursts into fire. Landing near him still counts as a hit, and the flames stop him drawing for 2 s. Counters Vayavyastra.",
     unlock: 1,
     uses: 2,
     tolerance: 12,
     mantra: 0.7,
     radius: 70,
+    counters: ["vayavya"],
     color: "#ff7a1a",
     glow: "#ffd36b",
   },
@@ -62,12 +80,13 @@ export const ASTRAS: readonly AstraDef[] = [
     devanagari: "वारुणास्त्र",
     deity: "Varuna",
     lore: "Varuna's weapon: torrents of water, the answer to the Agneyastra.",
-    power: "A deluge washes his arrows from the sky and soaks his bowstring: he can't shoot for 4 s.",
+    power: "A deluge washes his arrows from the sky and soaks his bowstring: he can't shoot for 4 s. Counters Agneyastra.",
     unlock: 2,
     uses: 2,
     tolerance: 11,
     mantra: 0.8,
     radius: 120,
+    counters: ["agneya"],
     color: "#3aa0ff",
     glow: "#bfe4ff",
   },
@@ -77,12 +96,13 @@ export const ASTRAS: readonly AstraDef[] = [
     devanagari: "वायव्यास्त्र",
     deity: "Vayu",
     lore: "Vayu's weapon: a gale that lifts armies off the ground. Arjuna loosed it against Drona.",
-    power: "A gale hurls his chariot back, scatters his arrows, stuns him for 1.5 s, and the wind turns at your back for 6 s.",
+    power: "A gale hurls his chariot back, scatters his arrows, stuns him for 1.5 s, and the wind turns at your back for 6 s. Counters Varunastra.",
     unlock: 3,
     uses: 1,
     tolerance: 10,
     mantra: 0.85,
     radius: 130,
+    counters: ["varuna"],
     color: "#cfe9dc",
     glow: "#ffffff",
   },
@@ -102,6 +122,23 @@ export const ASTRAS: readonly AstraDef[] = [
     glow: "#ffffff",
   },
   {
+    id: "prajna",
+    name: "Prajnastra",
+    devanagari: "प्रज्ञास्त्र",
+    deity: "wisdom (prajna)",
+    lore: "The weapon of wisdom, which restores the senses. Drona broke Dhrishtadyumna's Sammohanastra with it.",
+    power: "Counter only: meets a Sammohanastra in flight and dispels it.",
+    unlock: 5,
+    uses: 1,
+    tolerance: 10,
+    mantra: 0.6,
+    radius: 0,
+    counters: ["sammohana"],
+    counterOnly: true,
+    color: "#9be7ff",
+    glow: "#e6fbff",
+  },
+  {
     id: "naga",
     name: "Nagastra",
     devanagari: "नागास्त्र",
@@ -115,6 +152,23 @@ export const ASTRAS: readonly AstraDef[] = [
     radius: 0,
     color: "#3ddc84",
     glow: "#c8ffd9",
+  },
+  {
+    id: "sauparna",
+    name: "Sauparnastra",
+    devanagari: "सौपर्णास्त्र",
+    deity: "Garuda (Suparna)",
+    lore: "Garuda's weapon, the bane of serpents. Susharma loosed it against Arjuna's Nagastra.",
+    power: "Counter only: Garuda's fire takes a Nagastra in flight.",
+    unlock: 6,
+    uses: 1,
+    tolerance: 10,
+    mantra: 0.6,
+    radius: 0,
+    counters: ["naga"],
+    counterOnly: true,
+    color: "#ffcc4d",
+    glow: "#fff1c2",
   },
   {
     id: "aindra",
@@ -138,7 +192,7 @@ export const ASTRAS: readonly AstraDef[] = [
     devanagari: "नारायणास्त्र",
     deity: "Narayana (Vishnu)",
     lore: "Narayana's weapon: showers of arrows and discs. Ashwatthama loosed it after Drona fell; only those who laid down their arms were spared.",
-    power: "Burning discs rain on him for 2 s (up to 3 count), and he must lay down his bow until it passes.",
+    power: "Burning discs rain on him for 2 s; up to 3 count. No astra counters it: only one who lays down his bow is spared.",
     unlock: 9,
     uses: 1,
     tolerance: 7,
@@ -154,7 +208,7 @@ export const ASTRAS: readonly AstraDef[] = [
     devanagari: "ब्रह्मास्त्र",
     deity: "Brahma",
     lore: "Brahma's weapon, which could destroy entire armies at once and counter almost any other astra.",
-    power: "Ends the duel if it lands near him. Once, in the final duel, and only after 3 of your arrows have struck.",
+    power: "Ends the duel if it lands near him. Once, in the final duel, after 3 of your arrows have struck (or at once, to counter his Brahmastra).",
     unlock: 10,
     onlyAt: 10,
     minHits: 3,
@@ -162,6 +216,7 @@ export const ASTRAS: readonly AstraDef[] = [
     tolerance: 6,
     mantra: 1.4,
     radius: 150,
+    counters: ["brahma"],
     color: "#fff8e0",
     glow: "#ffe08a",
   },
@@ -190,16 +245,46 @@ export interface KitEntry {
   ready: boolean;
   /** Why not, when not ready. */
   reason?: string;
+  /** Answers the opponent's astra being invoked or in flight right now. */
+  answers?: boolean;
 }
 
-/** The player's astras for this duel, given uses spent and hits landed. */
-export function kitState(level: number, used: Partial<Record<AstraId, number>>, hits: number): KitEntry[] {
+export function counters(a: AstraId, b: AstraId): boolean {
+  return ASTRA[a].counters?.includes(b) ?? false;
+}
+
+/**
+ * Astras for one side this duel, given uses spent, hits landed, and the
+ * opponent's astra being invoked or in flight (`threat`), if any.
+ */
+export function kitState(
+  level: number,
+  used: Partial<Record<AstraId, number>>,
+  hits: number,
+  threat: AstraId | null = null,
+): KitEntry[] {
   return astrasAt(level).map((a) => {
     const left = a.uses - (used[a.id] ?? 0);
+    const answers = threat !== null && counters(a.id, threat);
     if (left <= 0) return { id: a.id, left: 0, ready: false, reason: "spent" };
-    if (a.minHits !== undefined && hits < a.minHits) {
+    if (a.counterOnly && !answers) return { id: a.id, left, ready: false, reason: "counter only" };
+    // The hit requirement is waived to answer a Brahmastra with a Brahmastra.
+    if (a.minHits !== undefined && hits < a.minHits && !answers) {
       return { id: a.id, left, ready: false, reason: `after ${a.minHits} hits` };
     }
-    return { id: a.id, left, ready: true };
+    return answers ? { id: a.id, left, ready: true, answers } : { id: a.id, left, ready: true };
   });
+}
+
+/**
+ * The opponent's astras at a level: the strongest `count` attack astras
+ * open there (no Brahmastra before the final level), plus every counter
+ * open there once he has any astras at all.
+ */
+export function opponentKit(level: number, count: number): { attacks: AstraId[]; counters: AstraId[] } {
+  if (count <= 0) return { attacks: [], counters: [] };
+  const open = astrasAt(level);
+  const attacks = open.filter((a) => !a.counterOnly).slice(-count).map((a) => a.id);
+  const answers = open.filter((a) => a.counters?.length).map((a) => a.id);
+  return { attacks, counters: answers };
 }

@@ -11,6 +11,7 @@ Every duel is fought on the field of Kurukshetra during the eighteen days of the
 - A heavy draw sways, and holding it tires the arm (aim wanders more)
 - The opponent wanders, dodges, intercepts and (from slot 7) leads moving targets
 - Astras (divine weapons) that open level by level, each with its own power and spectacle
+- From level 5 the opponent invokes astras too; break his mantra with a hit, or answer with a counter-astra
 - Synthesized sound (bow creak, twang, hits, clashes, conch on victory), blood, and a slow-motion fall
 
 ## Astras
@@ -23,12 +24,33 @@ Choose one (number keys or the buttons along the bottom), draw to full power and
 | 2 | Varunastra | Varuna | 0.8 s | 11 px | Deluge washes his arrows away, soaked bowstring: no shooting for 4 s (2) |
 | 3 | Vayavyastra | Vayu | 0.85 s | 10 px | Gale hurls his chariot back, stuns 1.5 s, wind at your back for 6 s (1) |
 | 5 | Sammohanastra | the Gandharvas | 0.95 s | 9 px | Blinding light; 5 s trance: no shooting, driving or dodging (1) |
+| 5 | Prajnastra | wisdom | 0.6 s | 10 px | Counter only: dispels a Sammohanastra (1) |
 | 6 | Nagastra | the Nagas | 1.0 s | 8 px | Serpent that can't be cut down, seeks his head; a direct hit counts twice (1) |
+| 6 | Sauparnastra | Garuda | 0.6 s | 10 px | Counter only: Garuda takes a Nagastra (1) |
 | 7 | Aindrastra | Indra | 1.05 s | 8 px | Thunder splits it into seven divine arrows; up to 2 count (1) |
-| 9 | Narayanastra | Narayana | 1.15 s | 7 px | Burning discs rain down (up to 3 count); he must lay down his bow (1) |
+| 9 | Narayanastra | Narayana | 1.15 s | 7 px | Burning discs rain down (up to 3 count); spares only one who has laid down his bow (1) |
 | 10 | Brahmastra | Brahma | 1.4 s | 6 px | Ends the duel. Final level only, once, and only after 3 hits (1) |
 
-Divine arrows burn through ordinary arrows that try to cut them down. Lore lines follow the epic (Wikipedia's [Astra](https://en.wikipedia.org/wiki/Astra_(weapon)) article summarises the sources); the game powers are interpretations.
+Divine arrows burn through ordinary arrows that try to cut them down.
+
+### Counter-astras
+
+An astra loosed while one it answers is being invoked or in flight seeks that astra out, and both are destroyed in the air. The counter's button glows when it can answer.
+
+| Answer | Destroys |
+| --- | --- |
+| Varunastra (water) | Agneyastra (fire) |
+| Vayavyastra (wind) | Varunastra (clouds) |
+| Agneyastra (fire) | Vayavyastra |
+| Prajnastra | Sammohanastra |
+| Sauparnastra | Nagastra |
+| Brahmastra | Brahmastra (allowed before 3 hits, to answer one) |
+
+Nothing counters the Narayanastra; as in the epic, lower your bow until it passes. Nothing counters the Aindrastra.
+
+### The opponent's astras
+
+From level 5 the opponent carries 1–4 attack astras (the strongest open at that level) and every counter open there. Before loosing one he stands and invokes it for its mantra plus a second: an aura swells round him, a ring closes on your heart and the astra's name appears. A hit while he invokes breaks his mantra; so does a hit on you while you invoke. He answers your astras with his counters as often as he cuts down arrows (up to 70% at level 10), and lays down his bow before a Narayanastra. Lore lines follow the epic (Wikipedia's [Astra](https://en.wikipedia.org/wiki/Astra_(weapon)) article summarises the sources); the game powers are interpretations.
 
 ## Quick start
 
@@ -56,7 +78,7 @@ python3 -m http.server -d /tmp/site 8000   # open http://localhost:8000/dhanush/
 |---|---|---|
 | Draw and shoot | Press on the left of the field, drag back, release | Hold Space, aim with ↑ ↓ (or W S), release |
 | Drive the chariot | ◀ ▶ buttons (touch screens) | A D or ← → |
-| Astra | Astra buttons | 1–8, then draw as usual |
+| Astra | Astra buttons | 1–9, 0, then draw as usual |
 | Music on/off | ♫ button | — |
 | Mute | 🔊 button | — |
 | Pause | ❚❚ button | Esc / P |

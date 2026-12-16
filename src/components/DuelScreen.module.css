@@ -284,6 +284,27 @@
   border-color: var(--astra-glow);
 }
 
+.astraAnswer {
+  border-color: var(--astra-glow);
+  animation: answer 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes answer {
+  from {
+    box-shadow: 0 0 2px var(--astra-glow);
+  }
+  to {
+    box-shadow: 0 0 16px var(--astra-glow);
+  }
+}
+
+.foeAstras {
+  margin: 0 auto 0.6rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+  color: #f3c9c0;
+}
+
 .astraKey {
   grid-row: span 2;
   font-size: 0.8em;

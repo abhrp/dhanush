@@ -1,4 +1,4 @@
-import { ASTRA, type AstraId } from "../data/astras";
+import { ASTRA, counters, type AstraId } from "../data/astras";
 import { integrate, velocityFromAngle, type Air } from "./ballistics";
 import { sweep } from "./collision";
 import { CALM, type Wind } from "./wind";
@@ -45,7 +45,10 @@ export const AINDRA_SPLIT_AT = 0.45; // fraction of the gap between chariots
 export const AINDRA_SHARDS = [-3, -2, -1, 1, 2, 3].map((k) => (k * 1.6 * Math.PI) / 180);
 export const NARAYANA_DISCS = 12;
 export const NARAYANA_EVERY = 0.15; // s between discs
-export const NARAYANA_DISARM = 2.5;
+/** Two divine arrows passing this close meet (a counter finds its mark). */
+export const ASTRA_CLASH_RADIUS = 30;
+/** How hard a counter-astra turns toward the astra it answers (rad/s). */
+export const COUNTER_TURN = 9;
 
 export function speedForPower(power: number): number {
   return MIN_SPEED + (MAX_SPEED - MIN_SPEED) * Math.min(1, Math.max(0, power));
@@ -116,6 +119,8 @@ export interface Fighter {
   disarm: number;
   /** The astra behind the current stun/disarm, for looks. */
   afflicted: AstraId | null;
+  /** An astra being invoked (set by the controller), for the other side to see. */
+  invoking: { astra: AstraId; progress: number } | null;
 }
 
 export type SimEvent =
@@ -125,6 +130,8 @@ export type SimEvent =
   | { type: "clash"; x: number; y: number; burn?: boolean }
   /** split: Aindrastra multiplies; burst: an astra lands (struck = its power took him). */
   | { type: "astra"; side: Side; astra: AstraId; phase: "split" | "burst"; x: number; y: number; struck: boolean }
+  /** `by` (loosed by `side`) met and destroyed the opponent's `astra` in the air. */
+  | { type: "countered"; side: Side; by: AstraId; astra: AstraId; x: number; y: number }
   | { type: "score"; player: number; enemy: number }
   | { type: "won"; winner: Side };
 
@@ -181,6 +188,7 @@ export class DuelSim {
       stun: 0,
       disarm: 0,
       afflicted: null,
+      invoking: null,
     });
     this.fighters = { player: fighter("player"), enemy: fighter("enemy") };
     this.shapes = this.computeShapes();
@@ -242,6 +250,7 @@ export class DuelSim {
         f.draw = null;
       }
       if (f.disarm > 0) f.draw = null;
+      if (f.stun > 0 || f.disarm > 0) f.invoking = null;
       if (f.stun <= 0 && f.disarm <= 0) f.afflicted = null;
       driveChariot(f, dt);
     }
@@ -252,6 +261,7 @@ export class DuelSim {
     for (const a of this.arrows) {
       prev.set(a.id, { x: a.x, y: a.y });
       if (a.astra === "naga") this.seekHead(a, dt);
+      if (a.astra && ASTRA[a.astra].counters) this.seekAstra(a, dt);
       integrate(a, dt, air);
       if (a.astra === "aindra" && !a.split) this.maybeSplit(a);
     }
@@ -261,7 +271,17 @@ export class DuelSim {
     const removed = (this.removed = new Set<number>());
     for (const c of this.findClashes(prev)) {
       if (removed.has(c.a.id) || removed.has(c.b.id)) continue;
-      if (c.a.divine && c.b.divine) continue; // gods' weapons pass each other by
+      if (c.a.divine && c.b.divine) {
+        // A counter-astra meets the astra it answers: both are destroyed.
+        const [winner, loser] = c.a.astra && c.b.astra && counters(c.a.astra, c.b.astra) ? [c.a, c.b]
+          : c.a.astra && c.b.astra && counters(c.b.astra, c.a.astra) ? [c.b, c.a] : [null, null];
+        if (winner && loser) {
+          removed.add(c.a.id);
+          removed.add(c.b.id);
+          this.events.push({ type: "countered", side: winner.side, by: winner.astra!, astra: loser.astra!, x: c.x, y: c.y });
+        }
+        continue; // otherwise gods' weapons pass each other by
+      }
       const burn = !!(c.a.divine || c.b.divine);
       if (!c.a.divine) removed.add(c.a.id);
       if (!c.b.divine) removed.add(c.b.id);
@@ -301,6 +321,28 @@ export class DuelSim {
     let diff = Math.atan2(head.y - a.y, head.x - a.x) - cur;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     const turn = Math.max(-NAGA_TURN * dt, Math.min(NAGA_TURN * dt, diff));
+    a.vx = Math.cos(cur + turn) * speed;
+    a.vy = Math.sin(cur + turn) * speed;
+  }
+
+  /** A counter-astra steers for the nearest opposing astra it answers. */
+  private seekAstra(a: Arrow, dt: number): void {
+    let target: Arrow | null = null;
+    let best = Infinity;
+    for (const b of this.arrows) {
+      if (b.side === a.side || !b.astra || !counters(a.astra!, b.astra)) continue;
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d < best) {
+        best = d;
+        target = b;
+      }
+    }
+    if (!target) return;
+    const speed = Math.max(Math.hypot(a.vx, a.vy), 700);
+    const cur = Math.atan2(a.vy, a.vx);
+    let diff = Math.atan2(target.y - a.y, target.x - a.x) - cur;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const turn = Math.max(-COUNTER_TURN * dt, Math.min(COUNTER_TURN * dt, diff));
     a.vx = Math.cos(cur + turn) * speed;
     a.vy = Math.sin(cur + turn) * speed;
   }
@@ -381,7 +423,6 @@ export class DuelSim {
       case "aindra":
         break; // its power is in the shards
       case "narayana":
-        afflict(0, NARAYANA_DISARM);
         for (let i = 0; i < NARAYANA_DISCS; i++) {
           this.rain.push({ side: arrow.side, at: this.time + 0.25 + i * NARAYANA_EVERY, x: heart.x, i, origin: arrow.id });
         }
@@ -432,7 +473,7 @@ export class DuelSim {
       const pa = prev.get(a.id)!;
       for (const b of theirs) {
         const pb = prev.get(b.id)!;
-        const t = closestApproach(pa, a, pb, b, CLASH_RADIUS);
+        const t = closestApproach(pa, a, pb, b, a.divine && b.divine ? ASTRA_CLASH_RADIUS : CLASH_RADIUS);
         if (t === null) continue;
         out.push({ a, b, t, x: pa.x + (a.x - pa.x) * t, y: pa.y + (a.y - pa.y) * t });
       }
@@ -488,6 +529,8 @@ export class DuelSim {
   /** Shards and discs count only up to their astra's limit. */
   private counts(arrow: Arrow): boolean {
     if (arrow.origin === undefined || !arrow.from) return true;
+    // Narayanastra spares one who has laid down his bow.
+    if (arrow.from === "narayana" && this.fighters[opponentOf(arrow.side)].draw === null) return false;
     const n = this.spawnHits.get(arrow.origin) ?? 0;
     if (n >= (ASTRA[arrow.from].maxHits ?? Infinity)) return false;
     this.spawnHits.set(arrow.origin, n + 1);

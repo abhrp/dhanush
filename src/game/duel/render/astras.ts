@@ -158,6 +158,21 @@ export class AstraFx {
     }
   }
 
+  /** A counter-astra meets the astra it answers: both perish in a great clash. */
+  countered(by: AstraId, astra: AstraId, x: number, y: number): void {
+    const a = ASTRA[by];
+    const b = ASTRA[astra];
+    const fx = this.fx;
+    this.add("ring", x, y, 0.8, a.glow);
+    this.add("ring", x, y, 1.1, b.glow);
+    fx.burst(x, y, 60, [a.color, a.glow], { speed: 360, life: 0.9, size: 4, gravity: 40, glow: true, jitter: 6 });
+    fx.burst(x, y, 60, [b.color, b.glow], { speed: 300, life: 0.9, size: 4, gravity: 40, glow: true, jitter: 6 });
+    fx.burst(x, y, 14, ["rgba(240,235,225,0.35)"], { speed: 90, life: 1.6, size: 14, gravity: -30, grow: 0.8, jitter: 12 });
+    if (astra === "agneya" || by === "agneya") fx.burst(x, y, 30, ["rgba(220,235,255,0.4)"], { speed: 60, life: 1.8, size: 12, gravity: -60, grow: 1 }); // steam
+    this.flash(astra === "brahma" ? "#fff6dc" : a.glow, astra === "brahma" ? 0.9 : 0.5, astra === "brahma" ? 1.4 : 0.8);
+    this.shake = Math.max(this.shake, astra === "brahma" ? 16 : 10);
+  }
+
   /** Aindrastra multiplies with a thunderbolt from the sky. */
   split(x: number, y: number): void {
     const pts = [{ x: x + (this.rng() - 0.5) * 120, y: -10 }];
@@ -242,6 +257,13 @@ export class AstraFx {
         break;
       case "narayana":
         if (a.astra || chance(40)) fx.burst(a.x, a.y, a.astra ? 2 : 1, FIRE.concat(GOLD), { speed: 40, life: 0.6, size: 4, gravity: -80, glow: true, jitter: 3 });
+        break;
+      case "prajna":
+        if (chance(50)) fx.burst(a.x, a.y, 1, ["#e6fbff", "#9be7ff"], { speed: 30, life: 0.6, size: 2.4, gravity: 0, glow: true, jitter: 4 });
+        break;
+      case "sauparna":
+        fx.burst(a.x, a.y, 1, FIRE.concat(GOLD), { speed: 50, life: 0.5, size: 3.5, gravity: -60, glow: true, jitter: 4 });
+        if (chance(10)) fx.burst(a.x, a.y, 1, ["#e0a020"], { speed: 40, life: 1.4, size: 3, gravity: 120 }); // a falling feather
         break;
       case "brahma":
         fx.burst(a.x, a.y, 3, ["#ffffff", ...GOLD], { speed: 40, life: 1, size: 7, gravity: -20, glow: true, jitter: 6 });
@@ -655,6 +677,51 @@ export function drawInvocation(
 }
 
 /** The astra's name, top centre, while it is being invoked or as it flies. */
+/**
+ * The opponent invoking an astra: an aura that swells around him and a
+ * mantra ring closing on the player's heart. `progress` 0–1.
+ */
+export function drawFoeInvocation(
+  g: CanvasRenderingContext2D,
+  def: AstraDef,
+  shoulder: { x: number; y: number },
+  target: { x: number; y: number },
+  progress: number,
+  time: number,
+): void {
+  g.save();
+  const pulse = 0.5 + 0.5 * Math.sin(time * (6 + 14 * progress));
+  const auraR = 34 + 50 * progress + 8 * pulse;
+  g.globalCompositeOperation = "lighter";
+  const aura = g.createRadialGradient(shoulder.x, shoulder.y, 0, shoulder.x, shoulder.y, auraR);
+  aura.addColorStop(0, hexA(def.glow, 0.25 + 0.5 * progress));
+  aura.addColorStop(1, hexA(def.color, 0));
+  g.fillStyle = aura;
+  g.beginPath();
+  g.arc(shoulder.x, shoulder.y, auraR, 0, Math.PI * 2);
+  g.fill();
+  // Sigils turning around him.
+  g.fillStyle = hexA(def.glow, 0.5 + 0.4 * pulse);
+  for (let i = 0; i < 6; i++) {
+    const k = -time * 1.2 + (i * Math.PI) / 3;
+    const r = 46 + 6 * progress;
+    g.beginPath();
+    g.arc(shoulder.x + Math.cos(k) * r, shoulder.y + Math.sin(k) * r * 0.6, 2.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalCompositeOperation = "source-over";
+  // A ring closing on the player's heart: the danger.
+  const R = 70 - 44 * progress;
+  g.strokeStyle = hexA(def.color, 0.35 + 0.5 * pulse);
+  g.lineWidth = 2;
+  g.setLineDash([6, 5]);
+  g.beginPath();
+  g.arc(target.x, target.y, R, time * 0.8, time * 0.8 + Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+  g.restore();
+}
+
 export function drawAstraTitle(
   g: CanvasRenderingContext2D,
   def: AstraDef,

@@ -1,3 +1,4 @@
+import { ASTRA, counters, type AstraId } from "../data/astras";
 import type { Difficulty } from "../data/difficulty";
 import { gaussian, type Rng } from "../engine/rng";
 import { solveAim } from "./ballistics";
@@ -14,6 +15,20 @@ const STEP = 1 / 60;
 /** Wandering uses part of the chariot's top speed. */
 const WANDER_SPEED = 0.45;
 
+/** Extra seconds the AI spends invoking an attack astra: the player's chance to react. */
+export const AI_ASTRA_TELL = 1.0;
+/** Chance that a ready attack becomes an astra, while he has some left. */
+export const AI_ASTRA_CHANCE = 0.3;
+/** How long an invoked counter waits for the astra it answers to fly. */
+const COUNTER_HOLD = 1.5;
+/** A hit this fresh (recoil left, s) breaks a mantra. */
+const BREAKS_MANTRA = 0.3;
+
+export interface AiKit {
+  attacks: AstraId[];
+  counters: AstraId[];
+}
+
 
 /**
  * Opponent archer: drifts around its track, dodges arrows it sees coming,
@@ -26,12 +41,21 @@ export class AiArcher {
   private wanderTarget: number;
   private wanderTimer = 0;
   private readonly seen = new Set<number>();
+  /** An astra being invoked: an attack, or a counter to one of the player's. */
+  private invoke: { astra: AstraId; left: number; total: number; counter: boolean; hold: number } | null = null;
+  private used: Partial<Record<AstraId, number>> = {};
+  /** Threats already weighed (so each gets one roll). */
+  private readonly weighed = new Set<string>();
+  private foeWasInvoking: AstraId | null = null;
+  /** Laid down his bow before a Narayanastra until this sim time. */
+  private submitUntil = -1;
 
   constructor(
     private readonly sim: DuelSim,
     private readonly side: Side,
     private readonly difficulty: Difficulty,
     private readonly rng: Rng,
+    private readonly kit: AiKit = { attacks: [], counters: [] },
   ) {
     // Opening shot comes a little sooner than the usual interval.
     this.cooldown = difficulty.shotInterval * (0.4 + 0.3 * rng());
@@ -44,13 +68,20 @@ export class AiArcher {
       // Fallen, or in a trance: nothing to do.
       this.plan = null;
       this.dodge = null;
+      this.breakMantra();
       me.move = 0;
       return;
     }
     this.watchForThreats();
+    this.watchForAstras();
+    if (this.invoke) {
+      this.invoking(dt);
+      return;
+    }
     this.drive(dt);
-    if (me.disarm > 0) {
-      this.plan = null; // can't draw a burning or sodden bow
+    if (me.disarm > 0 || this.sim.time < this.submitUntil) {
+      this.plan = null; // can't draw a burning or sodden bow, or has laid it down
+      me.draw = null;
       return;
     }
     this.shoot(dt);
@@ -82,6 +113,108 @@ export class AiArcher {
       if (this.rng() < this.difficulty.dodge) this.dodge = this.planDodge(arrow, impact.time);
     }
     if (this.seen.size > 200) this.seen.clear();
+  }
+
+  /** Astras left of one kind. */
+  private left(id: AstraId): number {
+    return ASTRA[id].uses - (this.used[id] ?? 0);
+  }
+
+  /** The player's astra being invoked, or in flight. */
+  private foeThreat(): { astra: AstraId; flying: boolean } | null {
+    const foe = this.sim.fighters[opponentOf(this.side)];
+    const flying = this.sim.arrows.find((a) => a.side === foe.side && a.astra);
+    if (flying?.astra) return { astra: flying.astra, flying: true };
+    return foe.invoking ? { astra: foe.invoking.astra, flying: false } : null;
+  }
+
+  /** Answer the player's astras with counters, and submit to a Narayanastra. */
+  private watchForAstras(): void {
+    const foe = this.sim.fighters[opponentOf(this.side)];
+    const me = this.sim.fighters[this.side];
+    // One roll per astra the player starts to invoke, and per astra loosed.
+    const keys: [string, AstraId][] = [];
+    const invoking = foe.invoking && foe.invoking.progress > 0.35 ? foe.invoking.astra : null;
+    if (invoking && invoking !== this.foeWasInvoking) keys.push([`i${this.sim.time}`, invoking]);
+    this.foeWasInvoking = invoking;
+    for (const a of this.sim.arrows) if (a.side === foe.side && a.astra) keys.push([`a${a.id}`, a.astra]);
+
+    for (const [key, astra] of keys) {
+      if (this.weighed.has(key)) continue;
+      this.weighed.add(key);
+      if (astra === "narayana") {
+        // "Only those who laid down their arms were spared."
+        if (this.rng() < this.difficulty.dodge) this.submitUntil = this.sim.time + 3.2;
+        continue;
+      }
+      if (this.invoke || me.disarm > 0) continue;
+      const answer = this.kit.counters.find((c) => counters(c, astra) && this.left(c) > 0);
+      if (!answer || this.rng() >= this.difficulty.interceptChance) continue;
+      this.plan = null;
+      this.invoke = { astra: answer, left: ASTRA[answer].mantra * 0.9, total: ASTRA[answer].mantra * 0.9, counter: true, hold: COUNTER_HOLD };
+    }
+    if (this.weighed.size > 200) this.weighed.clear();
+  }
+
+  private breakMantra(): void {
+    const me = this.sim.fighters[this.side];
+    if (this.invoke) {
+      this.invoke = null;
+      me.draw = null;
+      this.cooldown = this.difficulty.shotInterval * 0.6;
+    }
+    me.invoking = null;
+  }
+
+  /** Stand, draw fully on the player's heart and gather the mantra; then loose. */
+  private invoking(dt: number): void {
+    const inv = this.invoke!;
+    const me = this.sim.fighters[this.side];
+    me.move = 0;
+    if (me.recoil > BREAKS_MANTRA || me.disarm > 0) {
+      this.breakMantra(); // struck while invoking: the mantra breaks
+      return;
+    }
+    const aim = this.astraAim(0);
+    inv.left -= dt;
+    const progress = 1 - Math.max(0, inv.left) / inv.total;
+    me.draw = { angle: aim.angle, power: Math.min(1, progress * 3) };
+    me.invoking = { astra: inv.astra, progress };
+    if (inv.left > 0 || me.nock > 0) return;
+
+    if (inv.counter) {
+      // Loose the counter only once the astra it answers is in the air.
+      const threat = this.foeThreat();
+      const target = threat && counters(inv.astra, threat.astra) ? threat : null;
+      if (!target?.flying) {
+        inv.hold -= dt;
+        if (!target || inv.hold <= 0) this.breakMantra();
+        return;
+      }
+    }
+    if (inv.astra === "brahma" && !inv.counter && me.score < (ASTRA.brahma.minHits ?? 0)) {
+      this.breakMantra();
+      return;
+    }
+    const shot = inv.counter ? aim : this.astraAim(0.7);
+    if (this.sim.fire(this.side, shot.angle, MAX_SPEED, inv.astra)) this.used[inv.astra] = (this.used[inv.astra] ?? 0) + 1;
+    this.invoke = null;
+    me.invoking = null;
+    me.draw = null;
+    this.cooldown = this.difficulty.shotInterval * (0.8 + 0.4 * this.rng());
+  }
+
+  /** Sometimes a ready attack becomes an astra. */
+  private maybeInvoke(): boolean {
+    const me = this.sim.fighters[this.side];
+    const ready = this.kit.attacks.filter(
+      (id) => this.left(id) > 0 && (ASTRA[id].minHits === undefined || me.score >= ASTRA[id].minHits!),
+    );
+    if (!ready.length || this.rng() >= AI_ASTRA_CHANCE) return false;
+    const astra = ready[Math.floor(this.rng() * ready.length)];
+    const total = ASTRA[astra].mantra + AI_ASTRA_TELL;
+    this.invoke = { astra, left: total, total, counter: false, hold: 0 };
+    return true;
   }
 
   /**
@@ -138,12 +271,24 @@ export class AiArcher {
     }
     this.cooldown -= dt;
     if (this.cooldown <= 0 && this.sim.canFire(this.side)) {
+      if (this.maybeInvoke()) return;
       this.plan = { ...this.chooseShot(), left: AI_DRAW_TIME, total: AI_DRAW_TIME, intercept: false };
     }
   }
 
-  /** Solution for the target (led if the difficulty allows), plus aim error. */
-  chooseShot(): { angle: number; speed: number } {
+  /** A full-draw shot on the player's heart (astras fly at full speed), with some aim error. */
+  private astraAim(errorScale: number): { angle: number } {
+    const me = this.sim.fighters[this.side];
+    const foe = this.sim.fighters[opponentOf(this.side)];
+    const from = shoulderOf(this.side, me.x);
+    const to = aimPointOf(foe.side, foe.x);
+    const angle = solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, this.sim.air) ?? Math.PI + 0.1;
+    if (errorScale === 0) return { angle };
+    return { angle: angle + (gaussian(this.rng) * this.difficulty.aimErrorDeg * errorScale * Math.PI) / 180 };
+  }
+
+  /** Solution for the target (led if the difficulty allows), plus aim error (scaled by `errorScale`). */
+  chooseShot(errorScale = 1): { angle: number; speed: number } {
     const me = this.sim.fighters[this.side];
     const foe = this.sim.fighters[opponentOf(this.side)];
     const from = shoulderOf(this.side, me.x);
@@ -166,7 +311,8 @@ export class AiArcher {
       const { min, max } = TRACK[foe.side];
       angle = solve(Math.min(max, Math.max(min, ahead))) ?? angle;
     }
-    const error = (gaussian(this.rng) * this.difficulty.aimErrorDeg * Math.PI) / 180;
+    if (errorScale === 0) return { angle, speed };
+    const error = (gaussian(this.rng) * this.difficulty.aimErrorDeg * errorScale * Math.PI) / 180;
     return { angle: angle + error, speed };
   }
 }

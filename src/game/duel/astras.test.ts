@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASTRA, ASTRAS, astrasAt, kitState, type AstraId } from "../data/astras";
+import { ASTRA, ASTRAS, astrasAt, counters, kitState, opponentKit, type AstraId } from "../data/astras";
 import { difficultyFor } from "../data/difficulty";
 import { createRng } from "../engine/rng";
 import { AiArcher } from "./ai";
@@ -16,7 +16,6 @@ import { aimPointOf, shoulderOf } from "./layout";
 import {
   DuelSim,
   MAX_SPEED,
-  NARAYANA_DISARM,
   SAMMOHANA_TRANCE,
   VARUNA_SOAK,
   speedForPower,
@@ -247,17 +246,30 @@ describe("astra powers", () => {
     expect(sim.fighters.player.score).toBeLessThanOrEqual(3);
   });
 
-  it("Narayanastra: discs rain on him while he lays down his bow", () => {
+  it("Narayanastra: discs rain on one who holds his bow drawn", () => {
     const sim = new DuelSim();
     sim.fire("player", heartAngle(sim), MAX_SPEED, "narayana");
     runUntil(sim, burst);
-    expect(sim.fighters.enemy.disarm).toBeGreaterThan(NARAYANA_DISARM - 0.5);
-    const evs = runUntil(sim, () => false, 4);
+    const evs: SimEvent[] = [];
+    for (let t = 0; t < 4; t += STEP) {
+      sim.fighters.enemy.draw = { angle: Math.PI + 0.2, power: 0.8 }; // he resists
+      sim.step(STEP);
+      evs.push(...sim.drain());
+    }
     const discs = evs.filter((e) => e.type === "hit" && e.from === "narayana");
     expect(discs.length).toBeGreaterThanOrEqual(10);
     // The astra itself, plus at most 3 discs.
     expect(sim.fighters.player.score).toBeGreaterThanOrEqual(2);
     expect(sim.fighters.player.score).toBeLessThanOrEqual(4);
+  });
+
+  it("Narayanastra spares one who lays down his bow", () => {
+    const sim = new DuelSim();
+    sim.fire("player", heartAngle(sim), MAX_SPEED, "narayana");
+    runUntil(sim, burst);
+    const after = sim.fighters.player.score;
+    runUntil(sim, () => false, 4); // he never draws
+    expect(sim.fighters.player.score).toBe(after);
   });
 
   it("Brahmastra: ends the duel", () => {
@@ -267,5 +279,151 @@ describe("astra powers", () => {
     const evs = runUntil(sim, burst);
     expect(sim.winner).toBe("player");
     expect(evs.some((e) => e.type === "won")).toBe(true);
+  });
+});
+
+/** The angle that sends a full-power enemy arrow into the player's heart. */
+function enemyHeartAngle(sim: DuelSim): number {
+  const s = shoulderOf("enemy", sim.fighters.enemy.x);
+  const h = aimPointOf("player", sim.fighters.player.x);
+  return solveAim(s.x, s.y, h.x, h.y, MAX_SPEED, sim.air)!;
+}
+
+describe("counter-astras", () => {
+  it("every counter pairing follows the epic", () => {
+    expect(counters("varuna", "agneya")).toBe(true);
+    expect(counters("vayavya", "varuna")).toBe(true);
+    expect(counters("agneya", "vayavya")).toBe(true);
+    expect(counters("prajna", "sammohana")).toBe(true);
+    expect(counters("sauparna", "naga")).toBe(true);
+    expect(counters("brahma", "brahma")).toBe(true);
+    // Nothing answers the Narayanastra or the Aindrastra.
+    for (const a of ASTRAS) {
+      expect(counters(a.id, "narayana")).toBe(false);
+      expect(counters(a.id, "aindra")).toBe(false);
+    }
+  });
+
+  it("counter-only astras wait for the astra they answer", () => {
+    const idle = kitState(6, {}, 0).find((k) => k.id === "sauparna")!;
+    expect(idle.ready).toBe(false);
+    expect(idle.reason).toBe("counter only");
+    const threatened = kitState(6, {}, 0, "naga").find((k) => k.id === "sauparna")!;
+    expect(threatened.ready).toBe(true);
+    expect(threatened.answers).toBe(true);
+  });
+
+  it("a Brahmastra may answer a Brahmastra before 3 hits", () => {
+    expect(kitState(10, {}, 0).find((k) => k.id === "brahma")!.ready).toBe(false);
+    expect(kitState(10, {}, 0, "brahma").find((k) => k.id === "brahma")!.ready).toBe(true);
+  });
+
+  it.each([
+    ["varuna", "agneya"],
+    ["vayavya", "varuna"],
+    ["agneya", "vayavya"],
+    ["prajna", "sammohana"],
+    ["sauparna", "naga"],
+    ["brahma", "brahma"],
+  ] as [AstraId, AstraId][])("%s loosed after it seeks out and destroys %s", (answer, astra) => {
+    const sim = new DuelSim();
+    sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, astra);
+    sim.step(0.25); // the counter goes a moment later, aimed at his heart, not at the astra
+    sim.drain();
+    sim.fire("player", heartAngle(sim), MAX_SPEED, answer);
+    const evs = runUntil(sim, (e) => e.type === "countered");
+    const c = evs.find((e) => e.type === "countered");
+    expect(c).toMatchObject({ side: "player", by: answer, astra });
+    expect(sim.arrows.some((a) => a.astra)).toBe(false);
+    runUntil(sim, () => false, 3);
+    expect(sim.fighters.player.score + sim.fighters.enemy.score).toBe(0);
+    expect(sim.winner).toBeNull();
+  });
+
+  it("astras that don't counter each other pass by", () => {
+    const sim = new DuelSim();
+    sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, "sammohana");
+    sim.fire("player", heartAngle(sim), MAX_SPEED, "agneya");
+    const evs = runUntil(sim, () => false, 2);
+    expect(evs.some((e) => e.type === "countered")).toBe(false);
+    expect(evs.filter(burst).length).toBe(2);
+  });
+});
+
+describe("the opponent's astras", () => {
+  it("he has none before level 5, and never more than the difficulty allows", () => {
+    for (let l = 1; l <= 4; l++) expect(opponentKit(l, difficultyFor(l).astras).attacks).toEqual([]);
+    for (let l = 5; l <= 10; l++) {
+      const kit = opponentKit(l, difficultyFor(l).astras);
+      expect(kit.attacks.length).toBe(difficultyFor(l).astras);
+      for (const id of kit.attacks) expect(ASTRA[id].unlock).toBeLessThanOrEqual(l);
+      expect(kit.attacks).not.toContain("prajna");
+    }
+    expect(opponentKit(10, 4).attacks).toContain("brahma");
+  });
+
+  /** Run a whole duel with the AI against a passive player. */
+  function aiDuel(level: number, seed: number, player?: (sim: DuelSim, t: number) => void) {
+    const d = difficultyFor(level);
+    const rng = createRng(seed);
+    const sim = new DuelSim(undefined, createWind(0, false, rng));
+    const ai = new AiArcher(sim, "enemy", d, rng, opponentKit(level, d.astras));
+    const evs: SimEvent[] = [];
+    const tells: AstraId[] = [];
+    for (let t = 0; t < 40 && !sim.winner; t += STEP) {
+      player?.(sim, t);
+      ai.update(STEP);
+      if (sim.fighters.enemy.invoking && tells.at(-1) !== sim.fighters.enemy.invoking.astra) tells.push(sim.fighters.enemy.invoking.astra);
+      sim.step(STEP);
+      evs.push(...sim.drain());
+    }
+    return { sim, evs, tells };
+  }
+
+  it("invokes astras with a visible tell before loosing them", () => {
+    let loosed = 0;
+    let told = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const { evs, tells } = aiDuel(9, seed);
+      loosed += evs.filter((e) => e.type === "shot" && e.side === "enemy" && e.astra).length;
+      told += tells.length;
+    }
+    expect(loosed).toBeGreaterThan(0);
+    expect(told).toBeGreaterThanOrEqual(loosed);
+  });
+
+  it("a hit while he invokes breaks his mantra", () => {
+    const d = difficultyFor(9);
+    const rng = createRng(3);
+    const sim = new DuelSim(undefined, createWind(0, false, rng));
+    const ai = new AiArcher(sim, "enemy", { ...d }, rng, { attacks: ["agneya"], counters: [] });
+    // Run until he starts invoking.
+    for (let t = 0; t < 30 && !sim.fighters.enemy.invoking; t += STEP) {
+      ai.update(STEP);
+      sim.step(STEP);
+      sim.drain();
+    }
+    expect(sim.fighters.enemy.invoking).not.toBeNull();
+    sim.fighters.enemy.recoil = 0.35; // as if struck
+    ai.update(STEP);
+    expect(sim.fighters.enemy.invoking).toBeNull();
+    expect(sim.fighters.enemy.draw).toBeNull();
+  });
+
+  it("answers the player's astra with its counter", () => {
+    let countered = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { evs } = aiDuel(10, seed, (sim, t) => {
+        // The player invokes Agneyastra for a second, then looses it.
+        if (t > 2 && t < 3.2) sim.fighters.player.invoking = { astra: "agneya", progress: (t - 2) / 1.2 };
+        if (Math.abs(t - 3.2) < STEP / 2) {
+          sim.fighters.player.invoking = null;
+          sim.fire("player", heartAngle(sim), MAX_SPEED, "agneya");
+        }
+      });
+      if (evs.some((e) => e.type === "countered" && e.side === "enemy")) countered++;
+    }
+    // At level 10 he answers 70% of the time; a counter can still miss.
+    expect(countered).toBeGreaterThanOrEqual(2);
   });
 });

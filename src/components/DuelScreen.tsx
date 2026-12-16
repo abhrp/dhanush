@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS } from "@/game/data/archers";
-import { ASTRA, astrasAt, newAt, type AstraId, type KitEntry } from "@/game/data/astras";
+import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
+import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, FIRST_DUEL } from "@/game/data/duels";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
@@ -278,7 +279,7 @@ export default function DuelScreen() {
             return (
               <button
                 key={k.id}
-                className={`${styles.astra} ${chosen === k.id ? styles.astraOn : ""}`}
+                className={`${styles.astra} ${chosen === k.id ? styles.astraOn : ""} ${k.answers ? styles.astraAnswer : ""}`}
                 style={{ "--astra": def.color, "--astra-glow": def.glow } as React.CSSProperties}
                 disabled={!k.ready}
                 aria-pressed={chosen === k.id}
@@ -288,7 +289,7 @@ export default function DuelScreen() {
                   canvasRef.current?.focus();
                 }}
               >
-                <span className={styles.astraKey}>{i + 1}</span>
+                <span className={styles.astraKey}>{(i + 1) % 10}</span>
                 <span className={styles.astraName}>{def.id[0].toUpperCase() + def.id.slice(1)}</span>
                 <span className={styles.astraUses}>{k.ready ? "●".repeat(k.left) : k.reason}</span>
               </button>
@@ -334,7 +335,7 @@ export default function DuelScreen() {
               Strike {foe.name}&apos;s body {HITS_TO_WIN} times before he strikes you.
             </li>
             <li>
-              <b>Astras:</b> press <b>1–{Math.max(1, astrasAt(level).length)}</b> or tap one, draw fully, and hold the
+              <b>Astras:</b> press <b>1–{astrasAt(level).length >= 10 ? "9, 0" : Math.max(1, astrasAt(level).length)}</b> or tap one, draw fully, and hold the
               arrow&apos;s path on his heart until the mantra completes. Then release.
             </li>
           </ul>
@@ -354,6 +355,7 @@ export default function DuelScreen() {
             ))}
           </div>
           <AstraList level={level} />
+          <FoeAstras level={level} />
           <button className={styles.button} onClick={() => start()}>
             Begin the duel
           </button>
@@ -442,6 +444,19 @@ function AstraList({ level }: { level: number }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What the opponent can call on at this level. */
+function FoeAstras({ level }: { level: number }) {
+  const kit = opponentKit(level, difficultyFor(level).astras);
+  if (!kit.attacks.length) return null;
+  const names = kit.attacks.map((id) => ASTRA[id].name);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return (
+    <p className={styles.foeAstras} title="Strike him while he invokes to break his mantra, or answer with a counter-astra.">
+      {foe.name} wields {list}, and counters yours.
+    </p>
   );
 }
 
