@@ -657,3 +657,26 @@
     display: block;
   }
 }
+
+/* WebGL world under the 2D overlay canvas */
+.glCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.glHost {
+  position: absolute;
+  inset: 0;
+}
+
+.glHost[hidden] {
+  display: none;
+}
+
+.overlayCanvas {
+  position: relative;
+  background: transparent;
+}

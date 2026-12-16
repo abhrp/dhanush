@@ -6,6 +6,7 @@ import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from
 import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS } from "@/game/data/duels";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
+import { FallbackRenderer } from "@/game/duel/render/fallback";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
@@ -31,11 +32,11 @@ const SPINNER_MIN_MS = 400;
 const STALL_MS = 15000;
 
 /** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123 */
-function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number } {
+function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string } {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
   const hero = q.get("hero") ?? "";
-  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed") };
+  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined };
 }
 
 /** Highest duel unlocked in a hero's journey (Arjuna inherits the old single save). */
@@ -46,6 +47,9 @@ function savedLevel(hero: HeroId): number {
 
 export default function DuelScreen() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Holds the WebGL canvas, under the 2D one (when the WebGL renderer is on). */
+  const glHostRef = useRef<HTMLDivElement>(null);
+  const [webgl, setWebgl] = useState(false);
   const engineRef = useRef<Engine<DuelEvent> | null>(null);
   const gameRef = useRef<DuelGame | null>(null);
   const [status, setStatus] = useState<Status>("choose");
@@ -137,7 +141,31 @@ export default function DuelScreen() {
     });
     gameRef.current = game;
     engineRef.current = engine;
+
+    // The WebGL renderer (opt-in with ?renderer=webgl while it is being built).
+    // PixiJS loads only then; any failure leaves the canvas renderer in place.
+    let disposed = false;
+    const host = glHostRef.current;
+    const gl = document.createElement("canvas"); // one per mount: React may mount twice in development
+    gl.className = styles.glCanvas;
+    if (url.renderer === "webgl" && host) {
+      host.appendChild(gl);
+      void (async () => {
+        const { createWebglRenderer } = await import("@/game/duel/render/webgl");
+        const r = await createWebglRenderer(gl, () => {
+          game.setRenderer(new FallbackRenderer());
+          setWebgl(false);
+        });
+        if (!r) return;
+        if (disposed) return r.destroy();
+        game.setRenderer(r);
+        setWebgl(true);
+      })();
+    }
     return () => {
+      disposed = true;
+      game.setRenderer(new FallbackRenderer()); // release the GPU
+      gl.remove();
       engine.destroy();
       audio.close();
       engineRef.current = null;
@@ -347,7 +375,13 @@ export default function DuelScreen() {
 
   return (
     <div className={styles.frame}>
-      <canvas ref={canvasRef} className={styles.canvas} tabIndex={0} aria-label="Duel" />
+      <div ref={glHostRef} className={styles.glHost} hidden={!webgl} aria-hidden />
+      <canvas
+        ref={canvasRef}
+        className={`${styles.canvas} ${webgl ? styles.overlayCanvas : ""}`}
+        tabIndex={0}
+        aria-label="Duel"
+      />
 
       {status !== "intro" && status !== "choose" && (
         <div className={styles.hud}>
