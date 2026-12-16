@@ -11,6 +11,7 @@ import { GROUND_Y, LOCAL, STAGE_W, shoulderOf, type Side } from "./layout";
 import { drawBackground } from "./render/background";
 import { drawArrowShape, drawFighter } from "./render/fighter";
 import { DuelSim, NOCK_TIME, speedForPower } from "./sim";
+import { createSway, swayOffset, tremor, updateSway, type SwayState } from "./sway";
 import { createWind } from "./wind";
 
 export interface DuelStats {
@@ -68,6 +69,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let queued: { angle: number; speed: number } | null = null;
   let prevPointerDown = false;
   let touchMove = 0;
+  let sway: SwayState = createSway();
+  /** Intended aim before sway, for the current draw. */
+  let intended: { angle: number; power: number } | null = null;
   let dustTimer = 0;
   let shake = 0;
   let flash = 0;
@@ -115,23 +119,30 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       keyPower = 0;
     }
 
+    let letGo = false;
     if (aim?.mode === "pointer") {
       const d = pointerDraw(aim.ax, aim.ay, p.x, p.y);
-      me.draw = d.len >= MIN_DRAW ? { angle: d.angle, power: d.power } : null;
-      if (released) {
-        if (d.len >= MIN_DRAW) release(d.angle, d.power);
-        aim = null;
-        me.draw = null;
-      }
+      intended = d.len >= MIN_DRAW ? { angle: d.angle, power: d.power } : null;
+      letGo = released;
     } else if (aim?.mode === "keys") {
       keyAngle = clampAngle(keyAngle + input.axis(KEYS.DOWN, KEYS.UP) * -KEY_AIM_SPEED * dt);
       keyPower = Math.min(1, keyPower + dt / KEY_DRAW_TIME);
-      me.draw = { angle: keyAngle, power: keyPower };
-      if (!input.isDown("Space")) {
-        release(keyAngle, keyPower);
-        aim = null;
-        me.draw = null;
-      }
+      intended = { angle: keyAngle, power: keyPower };
+      letGo = !input.isDown("Space");
+    } else {
+      intended = null;
+    }
+
+    // The arm tires while drawing; the bow, preview and arrow use the swayed aim.
+    updateSway(sway, dt, intended !== null, intended?.power ?? 0);
+    me.draw = intended
+      ? { angle: clampAngle(intended.angle + swayOffset(sway, intended.power, time)), power: intended.power }
+      : null;
+    if (letGo) {
+      if (me.draw) release(me.draw.angle, me.draw.power);
+      aim = null;
+      intended = null;
+      me.draw = null;
     }
   }
 
@@ -183,9 +194,12 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     if (!draw) return;
     const s = shoulderOf("player", sim.fighters.player.x);
     const pts = tracePath(s.x, s.y, draw.angle, speedForPower(draw.power), sim.air, difficulty.previewTime, 1 / 60, GROUND_Y);
+    // Dots warm toward red as the arm starts to tremble.
+    const shake = tremor(sway, draw.power);
+    const gb = Math.round(244 - 150 * shake);
     for (let i = 3; i < pts.length; i += 3) {
       const fade = 1 - i / pts.length;
-      g.fillStyle = `rgba(255,244,214,${0.75 * fade})`;
+      g.fillStyle = `rgba(255,${gb},${Math.round(214 - 150 * shake)},${0.75 * fade})`;
       g.beginPath();
       g.arc(pts[i].x, pts[i].y, 2.2, 0, Math.PI * 2);
       g.fill();
@@ -240,6 +254,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       aim = null;
       queued = null;
       keyPower = 0;
+      intended = null;
+      sway = createSway(rng() * Math.PI * 2);
       shake = 0;
       flash = 0;
       endTimer = 0;
