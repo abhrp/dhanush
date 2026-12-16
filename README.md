@@ -93,7 +93,7 @@ In development, `window.__renderSfx("shoot")` renders a sound effect offline and
 Background score by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/):
 
 - "Dhaka" (sarod, dilruba, drone): narration, menus and results
-- "Vadodora" (sitar, tambura, bansuri, percussion): duels
+- "Clash Defiant" (choir, war horn, brass, drums): duels
 
 Both were transcoded from MP3 to 96 kbps AAC (`public/music/`); see `public/music/CREDITS.txt`. The ♫ button turns the music off; 🔊 mutes everything.
 
