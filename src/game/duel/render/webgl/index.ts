@@ -5,7 +5,9 @@ import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
 import type { WorldRenderer } from "../renderer";
+import { ArrowLayer } from "./arrows";
 import { CanvasLayer } from "./bridge";
+import { ParticleLayer, StainLayer } from "./particles";
 
 /** Pixels per logical unit are capped here: sharper costs fill rate for little gain. */
 const MAX_RES = 2;
@@ -49,9 +51,9 @@ function resolutionFor(canvas: HTMLCanvasElement): number {
 }
 
 /**
- * The world drawn with WebGL (PixiJS). Step G1.4: the scene graph, camera
- * and the existing art carried over as canvas layers; arrows, particles
- * and astra effects are still drawn on the 2D overlay above it.
+ * The world drawn with WebGL (PixiJS): the existing art carried over as
+ * canvas layers, with stains, arrows and particles drawn natively on the
+ * GPU. Astra effects are still drawn on the 2D overlay above it.
  */
 export class WebglRenderer implements WorldRenderer {
   readonly kind = "webgl" as const;
@@ -59,6 +61,9 @@ export class WebglRenderer implements WorldRenderer {
   private readonly world = new Container();
   private readonly background = new CanvasLayer();
   private readonly fighters = { enemy: new CanvasLayer(), player: new CanvasLayer() };
+  private readonly stains = new StainLayer();
+  private readonly arrows = new ArrowLayer();
+  private readonly particles = new ParticleLayer();
   private res: number;
   private frame = 0;
   private readonly lost = (e: Event) => {
@@ -72,7 +77,15 @@ export class WebglRenderer implements WorldRenderer {
     private readonly onLost: () => void,
   ) {
     this.res = resolutionFor(canvas);
-    this.world.addChild(this.background.sprite, this.fighters.enemy.sprite, this.fighters.player.sprite);
+    this.world.addChild(
+      this.background.sprite,
+      this.stains.view,
+      this.arrows.ground,
+      this.fighters.enemy.sprite,
+      this.fighters.player.sprite,
+      this.arrows.flying,
+      this.particles.view,
+    );
     this.stage.addChild(this.world);
     canvas.addEventListener("webglcontextlost", this.lost);
   }
@@ -97,6 +110,10 @@ export class WebglRenderer implements WorldRenderer {
       });
     }
 
+    this.stains.update(view.fx.stains);
+    this.arrows.update(view);
+    this.particles.update(view.fx.particles);
+
     const c = view.camera;
     this.world.pivot.set(c.fx, c.fy);
     this.world.position.set(c.fx + c.dx, c.fy + c.dy);
@@ -111,16 +128,13 @@ export class WebglRenderer implements WorldRenderer {
     g.restore();
     g.save();
     applyCamera(g, c);
-    view.fx.renderStains(g);
-    for (const s of sim.stuck) {
-      if (s.on === "ground") drawArrowShape(g, s.dx, s.y, s.angle, "#888", 38, 8);
-    }
     view.astraFx.renderUnder(g);
     for (const a of sim.arrows) {
-      view.astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
+      if (a.from) {
+        view.astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
+      }
     }
     view.astraFx.renderWorld(g, time);
-    view.fx.render(g);
     g.restore();
   }
 
@@ -137,6 +151,7 @@ export class WebglRenderer implements WorldRenderer {
     this.background.destroy();
     this.fighters.enemy.destroy();
     this.fighters.player.destroy();
+    this.particles.destroy();
     this.stage.destroy({ children: true });
     this.renderer.destroy();
   }

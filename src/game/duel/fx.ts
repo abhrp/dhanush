@@ -1,6 +1,6 @@
 import type { Rng } from "../engine/rng";
 
-interface Particle {
+export interface Particle {
   x: number;
   y: number;
   vx: number;
@@ -53,6 +53,11 @@ const MAX_STAINS = 120;
 export class Fx {
   private parts: Particle[] = [];
   stains: Stain[] = [];
+
+  /** Live particles, for renderers (read only). */
+  get particles(): readonly Particle[] {
+    return this.parts;
+  }
 
   constructor(private readonly rng: Rng) {}
 
