@@ -5,8 +5,11 @@ import { ARCHERS } from "@/game/data/archers";
 import { FIRST_DUEL } from "@/game/data/duels";
 import { createDuelGame, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
+import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { HITS_TO_WIN } from "@/game/duel/sim";
+import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
+import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
 
 type Status = "intro" | "playing" | "paused" | "over";
@@ -29,11 +32,21 @@ export default function DuelScreen() {
   const [status, setStatus] = useState<Status>("intro");
   const [score, setScore] = useState({ player: 0, enemy: 0 });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
+  const [muted, setMuted] = useState(false);
+  const audioRef = useRef<AudioEngine | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const game = createDuelGame({ duel });
+    const audio = new AudioEngine();
+    audioRef.current = audio;
+    const sound: SoundSink = {
+      play(name, pan) {
+        const o = audio.output;
+        if (o && !audio.isMuted) playSound(name, o.ctx, o.out, pan);
+      },
+    };
+    const game = createDuelGame({ duel, sound });
     const engine = new Engine(canvas, game, {
       width: STAGE_W,
       height: STAGE_H,
@@ -50,12 +63,49 @@ export default function DuelScreen() {
     engineRef.current = engine;
     return () => {
       engine.destroy();
+      audio.close();
       engineRef.current = null;
       gameRef.current = null;
+      audioRef.current = null;
     };
   }, []);
 
+  // Dev only: render a sound offline and report its level, for automated checks.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    Object.assign(window, {
+      __renderSfx: async (name: SoundName) => {
+        const rate = 44100;
+        const ctx = new OfflineAudioContext(2, Math.ceil(rate * SOUND_LENGTH[name]), rate);
+        playSound(name, ctx, ctx.destination, 0, 0);
+        const data = (await ctx.startRendering()).getChannelData(0);
+        let peak = 0;
+        let sum = 0;
+        let bad = 0;
+        for (const x of data) {
+          if (!Number.isFinite(x)) bad++;
+          peak = Math.max(peak, Math.abs(x));
+          sum += x * x;
+        }
+        return { peak, rms: Math.sqrt(sum / data.length), nonFinite: bad };
+      },
+    });
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted((m) => {
+      audioRef.current?.setMuted(!m);
+      save("muted", !m);
+      return !m;
+    });
+  }, []);
+
   const start = useCallback(() => {
+    // A click or key press is a user gesture: the browser now allows audio.
+    const m = load("muted", false);
+    setMuted(m);
+    audioRef.current?.setMuted(m);
+    audioRef.current?.unlock();
     gameRef.current?.configure(urlOverrides());
     setScore({ player: 0, enemy: 0 });
     setResult(null);
@@ -112,11 +162,16 @@ export default function DuelScreen() {
       {status !== "intro" && (
         <div className={styles.hud}>
           <Tally name={hero.name} hits={score.player} side="left" />
-          {status === "playing" && (
-            <button className={styles.pauseButton} onClick={pause} aria-label="Pause">
-              ❚❚
+          <div className={styles.hudButtons}>
+            {status === "playing" && (
+              <button className={styles.pauseButton} onClick={pause} aria-label="Pause">
+                ❚❚
+              </button>
+            )}
+            <button className={styles.pauseButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+              {muted ? "🔇" : "🔊"}
             </button>
-          )}
+          </div>
           <Tally name={foe.name} hits={score.enemy} side="right" />
         </div>
       )}

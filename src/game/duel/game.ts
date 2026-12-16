@@ -7,6 +7,7 @@ import type { Game, GameContext } from "../engine/types";
 import { AiArcher } from "./ai";
 import { tracePath } from "./ballistics";
 import { Fx } from "./fx";
+import type { SoundName, SoundSink } from "./sfx";
 import { GROUND_Y, LOCAL, STAGE_W, shoulderOf, type Side } from "./layout";
 import { drawBackground } from "./render/background";
 import { drawArrowShape, drawFighter } from "./render/fighter";
@@ -31,6 +32,7 @@ export interface DuelOptions {
   /** Override the duel's difficulty slot (dev / testing). */
   slot?: number;
   seed?: number;
+  sound?: SoundSink;
 }
 
 /** Drag this far (logical px) for a full draw. */
@@ -79,6 +81,21 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let ended = false;
   let time = 0;
   let drift = 0;
+  const wasDrawing: Record<Side, boolean> = { player: false, enemy: false };
+
+  /** Stereo position for a world x: left speaker for Arjuna's side. */
+  function play(name: SoundName, x: number = STAGE_W / 2): void {
+    options.sound?.play(name, ((x / STAGE_W) * 2 - 1) * 0.7);
+  }
+
+  /** Creak when either archer starts drawing. */
+  function listenForDraws(): void {
+    for (const f of Object.values(sim.fighters)) {
+      const drawing = f.draw !== null && f.draw.power > 0.05;
+      if (drawing && !wasDrawing[f.side]) play("draw", f.x);
+      wasDrawing[f.side] = drawing;
+    }
+  }
 
   function clampAngle(a: number): number {
     return Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, a));
@@ -149,17 +166,21 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   function onSimEvents(ctx: GameContext<DuelEvent>): void {
     for (const e of sim.drain()) {
       if (e.type === "score") ctx.emit(e);
+      if (e.type === "shot") play("shoot", sim.fighters[e.side].x);
       if (e.type === "clash") {
+        play("clash", e.x);
         fx.burst(e.x, e.y, 26, ["#fff6d8", "#ffd36b", "#ffffff"], { speed: 260, life: 0.35, size: 2.2, gravity: 150 });
         fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600 });
         shake = Math.max(shake, 3);
       }
       if (e.type === "won") {
+        play(e.winner === "player" ? "victory" : "defeat");
         flash = 1;
         shake = 10;
       }
       if (e.type === "hit") {
         const back = e.angle + Math.PI;
+        play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : "hitGround", e.x);
         if (e.zone === "body") {
           fx.burst(e.x, e.y, 22, ["#ff4d4d", "#ffb347", "#fff1c1"], { dir: back, spread: 1.8, speed: 240 });
           shake = Math.max(shake, 6);
@@ -272,6 +293,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         sim.fighters.player.move = 0;
       }
       ai.update(scaled);
+      listenForDraws();
       sim.step(scaled);
       onSimEvents(ctx);
       fx.update(scaled);
