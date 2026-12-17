@@ -1,7 +1,7 @@
 import { AdjustmentFilter, AdvancedBloomFilter, ColorMapFilter, OldFilmFilter } from "pixi-filters";
 import { Container, Graphics, Matrix, Rectangle, Sprite, Texture, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
 import type { Pass } from "@/game/assets/manifest";
-import { FX_ATLAS, sceneAtlases, type DuelScene } from "@/game/data/art";
+import { ASTRA_ATLAS, FX_ATLAS, lateAtlases, sceneAtlases, type DuelScene } from "@/game/data/art";
 import { GRADES, lutStrip } from "../grade";
 import { ATMOSPHERE } from "../atmosphere";
 import { LIGHTS, strongest } from "../lights";
@@ -18,6 +18,7 @@ import { ArrowLayer } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
 import { ActorLighting } from "./lighting";
+import { Flipbooks } from "./flipbooks";
 import { GlowLayer } from "./glow";
 import { ShadowLayer } from "./shadows";
 import { ParticleLayer, StainLayer } from "./particles";
@@ -92,6 +93,13 @@ export class WebglRenderer implements WorldRenderer {
   private readonly layerToScreen = new Matrix();
   private readonly shadows = new ShadowLayer();
   private readonly glow = new GlowLayer();
+  /** The astras' fire, smoke, dust and mist (fx-astra, after Begin). */
+  private readonly flipbooks = new Flipbooks();
+  /** ?flipbooks: every flipbook playing on the field, for review. */
+  private flipbookPreview = false;
+  /** The scene whose late atlases were asked for, and the normal maps' arrival. */
+  private lateFor: string | null = null;
+  private normals: Promise<void> = Promise.resolve();
   private lastLit = 0;
   /** ?nolight: the actors as rendered, for comparison. */
   private readonly noLight: boolean;
@@ -137,6 +145,7 @@ export class WebglRenderer implements WorldRenderer {
     const q = new URLSearchParams(location.search);
     this.lighting.debug = q.has("lightdebug");
     this.noLight = q.has("nolight");
+    this.flipbookPreview = q.has("flipbooks");
     this.actorLayer.filters = [this.lighting.filter];
     this.applyFilters();
     this.world.addChild(
@@ -150,6 +159,7 @@ export class WebglRenderer implements WorldRenderer {
       this.actorLayer,
       this.glow.flames,
       this.dim,
+      this.flipbooks.view,
       this.arrows.flying,
       this.particles.view,
     );
@@ -227,13 +237,15 @@ export class WebglRenderer implements WorldRenderer {
     this.useGrade(scene);
     this.lighting.setRig(LIGHTS[scene.light]);
     const wanted = new Set(sceneAtlases(scene));
+    const late = new Set(lateAtlases(scene));
+    if (!late.has(ASTRA_ATLAS)) this.flipbooks.useAtlas(null);
     if (!wanted.has(FX_ATLAS)) {
       this.particles.useAtlas(null);
       this.stains.useAtlas(null);
       this.arrows.useAtlas(null);
     }
     for (const [name, atlas] of this.atlases) {
-      if (!wanted.has(name)) {
+      if (!wanted.has(name) && !late.has(name)) {
         atlas.destroy();
         this.atlases.delete(name);
       }
@@ -251,6 +263,10 @@ export class WebglRenderer implements WorldRenderer {
       const have = this.atlases.get(name);
       if (have) this.attach(name, have); // kept from the scene before (e.g. the same backdrop)
       else void this.ensureAtlas(name);
+    }
+    for (const name of late) {
+      const have = this.atlases.get(name);
+      if (have) this.attach(name, have);
     }
   }
 
@@ -284,7 +300,8 @@ export class WebglRenderer implements WorldRenderer {
   /** Put a newly loaded atlas to work if the scene being drawn uses it (fx, backdrop). */
   private attach(name: string, atlas: Atlas): void {
     const scene = this.scene;
-    if (!scene || !sceneAtlases(scene).includes(name)) return;
+    if (!scene || !(sceneAtlases(scene).includes(name) || lateAtlases(scene).includes(name))) return;
+    if (name === ASTRA_ATLAS) this.flipbooks.useAtlas(atlas);
     if (name === FX_ATLAS) {
       this.particles.useAtlas(atlas);
       this.stains.useAtlas(atlas);
@@ -368,6 +385,7 @@ export class WebglRenderer implements WorldRenderer {
     this.world.position.set(c.fx + c.dx, c.fy + c.dy);
     this.world.scale.set(c.zoom);
     this.light(view);
+    this.playFlipbooks(view);
     if (this.film.enabled) this.film.seed = Math.random();
     this.drawCalls = 0;
     this.renderer.render(this.stage);
@@ -407,6 +425,7 @@ export class WebglRenderer implements WorldRenderer {
     this.lighting.destroy();
     this.shadows.destroy();
     this.glow.destroy();
+    this.flipbooks.destroy();
     this.renderer.destroy();
     this.background.destroy();
     this.fighters.enemy.destroy();
@@ -470,10 +489,20 @@ export class WebglRenderer implements WorldRenderer {
     if (on && scene && this.normalsFor !== this.artKey) {
       this.normalsFor = this.artKey;
       const names = sceneAtlases(scene);
-      void Promise.all(names.map((n) => this.ensureAtlas(n))).then(async () => {
+      this.normals = Promise.all(names.map((n) => this.ensureAtlas(n))).then(async () => {
         // One at a time, so each set lights up as it arrives rather than all at the end.
         for (const n of names.filter((n) => n !== scene.env)) await this.atlases.get(n)?.loadPass("normal");
       });
+    }
+    if (scene && this.lateFor !== this.artKey) {
+      // After the scene's art and its normal maps (if lit): the astras' flipbooks.
+      this.lateFor = this.artKey;
+      const names = sceneAtlases(scene);
+      void Promise.all(names.map((n) => this.ensureAtlas(n)))
+        .then(() => (on ? this.normals : undefined))
+        .then(async () => {
+          for (const n of lateAtlases(scene)) await this.ensureAtlas(n);
+        });
     }
     this.world.updateLocalTransform();
     this.layerToScreen.copyFrom(this.world.localTransform);
@@ -488,6 +517,22 @@ export class WebglRenderer implements WorldRenderer {
     this.lighting.update(this.actorLayer, this.layerToScreen, split, [left.facing < 0, right.facing < 0], dt, on);
     this.shadows.update(!!this.actors && !!scene, LIGHTS[scene?.light ?? "noon"], view.sim.fighters, this.lighting.silhouette, this.layerToScreen);
   }
+
+  /** Advance the astras' flipbooks in game time (they slow with the duel); with ?flipbooks, play every one for review. */
+  private playFlipbooks(view: DuelView): void {
+    const dt = this.flipTime === null ? 0 : Math.max(0, Math.min(0.1, view.time - this.flipTime));
+    this.flipTime = view.time;
+    const books = this.flipbooks;
+    books.update(dt);
+    if (!this.flipbookPreview || !books.ready || books.count) return;
+    const anims = ["fireball_smoke", "fireball_fire", "flame_fire", "smoke_smoke", "dust_smoke", "mist_smoke"];
+    anims.forEach((anim, i) => {
+      const x = 130 + i * 140;
+      const add = anim.endsWith("_fire");
+      books.play(anim, x, GROUND_Y + 20, { scale: 0.6, blend: add ? "add" : "normal", tint: add ? 0xffffff : 0xd8c8b8, life: 4, speed: 1 });
+    });
+  }
+  private flipTime: number | null = null;
 
   /** Follow the canvas's on-screen size (window resize, rotation) and the quality's resolution. */
   private syncSize(): void {

@@ -70,6 +70,13 @@ export function sceneOf(duel: DuelDef, realArt: boolean, lightOverride?: TimeOfD
 /** Every atlas a scene needs, each once. */
 /** Arrows, drops, splinters, dust and splashes for rendered-art duels (tools/blender/fx.py). */
 export const FX_ATLAS = "fx";
+/** The astras' flipbooks (fire, smoke, dust, mist): loaded after Begin, never waited for. */
+export const ASTRA_ATLAS = "fx-astra";
+
+/** Atlases a rendered-art scene loads once the duel is under way (after its normal maps). */
+export function lateAtlases(scene: DuelScene): string[] {
+  return scene.art ? [ASTRA_ATLAS] : [];
+}
 
 export function sceneAtlases(scene: DuelScene): string[] {
   if (!scene.art) return [];

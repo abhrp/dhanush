@@ -47,3 +47,6 @@ public/transcoders
 public/atlases/test-*
 .venv-tts
 __pycache__
+
+# Mantaflow writes its noise tile into the working directory
+waveletNoiseTile.bin

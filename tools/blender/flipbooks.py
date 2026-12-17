@@ -1,0 +1,265 @@
+"""
+Flipbooks for the astras: Mantaflow gas sims rendered frame by frame.
+
+  blender -b --factory-startup -P tools/blender/flipbooks.py -- <renders dir> [--only fireball] [--samples 32]
+
+Each sim is rendered in up to two passes per frame:
+
+  <name>_fire_NN   the flames' light alone, on black: stored with alpha =
+                   its brightest channel and colour divided by it, so the
+                   game adds it (blend "add") and gets the light back
+  <name>_smoke_NN  the smoke alone, white and lit from above, with alpha:
+                   the game tints it for the time of day
+
+  fireball   Agneyastra's burst: a ball of fire that rolls up into a
+             mushroom of smoke (fire and smoke)
+  flame      a steady fire, looping: burning ground, the burning
+             arrowhead, Garuda's body (fire only)
+  smoke      a column of smoke rising (smoke)
+  dust       a sheet of dust thrown sideways (smoke, white: tinted)
+  mist       spray and mist, thin and quick (smoke, white: tinted)
+
+Cells are square, CELL px, the emitter's foot at the pivot (centre of
+the cell's width, PIVOT_Y down). pack.json names each animation.
+"""
+import json
+import math
+import os
+import shutil
+import sys
+import time
+
+import bpy
+import numpy as np
+
+argv = sys.argv[sys.argv.index("--") + 1 :]
+OUT = argv[0]
+ONLY = argv[argv.index("--only") + 1] if "--only" in argv else None
+SAMPLES = int(argv[argv.index("--samples") + 1]) if "--samples" in argv else 32
+
+CELL = 256
+# The camera frames VIEW m of the sim; the domain's floor sits FLOOR m below the frame's centre.
+VIEW = 2.8
+FLOOR = 1.2
+PIVOT_Y = round(CELL * (0.5 + (FLOOR - 0.2) / VIEW))  # the emitter's foot
+
+# name: emitter, flow, timing, look. frames: (first, last, step) rendered; fps: playback.
+SIMS = {
+    "fireball": {
+        "flow": "BOTH", "radius": 0.32, "z": 0.3, "fuel": 2.2, "density": 0.9, "temperature": 1.1,
+        "velocity": (0.0, 0.0, 0.0), "normal": 4.5, "stop": 12,
+        "burn": 0.32, "dissolve": 45, "vorticity": 0.25, "flame_vorticity": 0.9,
+        "frames": (2, 48, 2), "fps": 18, "loop": False, "passes": ("fire", "smoke"), "glow": 7.0,
+    },
+    "flame": {
+        "flow": "FIRE", "radius": 0.26, "z": 0.2, "fuel": 1.6, "density": 0.0, "temperature": 1.6,
+        "velocity": (0.0, 0.0, 0.7), "normal": 0.4, "stop": None, "shape": "disc",
+        "burn": 0.5, "dissolve": 20, "vorticity": 0.2, "flame_vorticity": 1.0,
+        "frames": (40, 70, 2), "fps": 15, "loop": True, "passes": ("fire",), "glow": 6.0,
+    },
+    "smoke": {
+        "flow": "SMOKE", "radius": 0.2, "z": 0.2, "fuel": 0.0, "density": 1.0, "temperature": 1.0,
+        "velocity": (0.0, 0.0, 0.8), "normal": 0.3, "stop": None, "shape": "disc", "noise": True,
+        "burn": 0.5, "dissolve": 35, "vorticity": 0.7, "flame_vorticity": 0.5,
+        "frames": (30, 76, 2), "fps": 12, "loop": False, "passes": ("smoke",),
+    },
+    "dust": {
+        "flow": "SMOKE", "radius": 0.28, "z": 0.15, "fuel": 0.0, "density": 0.7, "temperature": 0.0,
+        "velocity": (3.0, 0.0, 0.4), "normal": 0.0, "stop": 10, "x": -0.9,
+        "burn": 0.5, "dissolve": 30, "vorticity": 0.4, "flame_vorticity": 0.5,
+        "frames": (2, 40, 2), "fps": 16, "loop": False, "passes": ("smoke",),
+    },
+    "mist": {
+        "flow": "SMOKE", "radius": 0.35, "z": 0.25, "fuel": 0.0, "density": 1.3, "temperature": 1.0,
+        "velocity": (0.0, 0.0, 1.5), "normal": 3.5, "stop": 6,
+        "burn": 0.5, "dissolve": 25, "vorticity": 0.5, "flame_vorticity": 0.5,
+        "frames": (2, 32, 2), "fps": 18, "loop": False, "passes": ("smoke",),
+    },
+}
+
+
+def fire_material(glow):
+    mat = bpy.data.materials.new("fire")
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    pv = nt.nodes.new("ShaderNodeVolumePrincipled")
+    nt.links.new(pv.outputs[0], out.inputs["Volume"])
+    pv.inputs["Density"].default_value = 0.0
+    flame = nt.nodes.new("ShaderNodeAttribute")
+    flame.attribute_name = "flame"
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    r = ramp.color_ramp
+    r.elements[0].position, r.elements[0].color = 0.0, (0, 0, 0, 1)
+    r.elements[1].position, r.elements[1].color = 1.0, (1.0, 0.93, 0.7, 1)
+    for p, c in ((0.12, (0.3, 0.03, 0.0, 1)), (0.35, (0.9, 0.25, 0.02, 1)), (0.65, (1.0, 0.62, 0.16, 1))):
+        e = r.elements.new(p)
+        e.color = c
+    nt.links.new(flame.outputs["Fac"], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], pv.inputs["Emission Color"])
+    pv.inputs["Emission Strength"].default_value = glow
+    return mat
+
+
+def smoke_material():
+    mat = bpy.data.materials.new("smoke")
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    pv = nt.nodes.new("ShaderNodeVolumePrincipled")
+    nt.links.new(pv.outputs[0], out.inputs["Volume"])
+    pv.inputs["Density"].default_value = 8.0
+    pv.inputs["Color"].default_value = (0.85, 0.85, 0.85, 1)
+    return mat
+
+
+def additive(path):
+    """Fire on black → colour / max channel, alpha = max channel (straight alpha)."""
+    img = bpy.data.images.load(path)
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+    a = px[:, :3].max(axis=1)
+    keep = a > 1e-4
+    px[keep, :3] /= a[keep, None]
+    px[~keep, :3] = 0
+    px[:, 3] = np.clip(a, 0, 1)
+    img.pixels[:] = px.ravel()
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def run(name, P):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = SAMPLES
+    sc.cycles.device = "GPU"
+    sc.render.resolution_x = sc.render.resolution_y = CELL
+    sc.view_settings.view_transform = "Standard"
+    sc.render.image_settings.color_mode = "RGBA"
+    first, last, step = P["frames"]
+    sc.frame_start, sc.frame_end = 1, last
+
+    side = VIEW / 2
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    dom = bpy.context.object
+    dom.scale = (side, side, side)
+    dom.location = (0, 0, side)
+    m = dom.modifiers.new("fluid", "FLUID")
+    m.fluid_type = "DOMAIN"
+    d = m.domain_settings
+    d.domain_type = "GAS"
+    d.resolution_max = 96
+    d.cache_type = "ALL"
+    # Baked whole before rendering (a replay cache restarts whenever the domain's material is swapped).
+    cache = os.path.join(OUT, "cache", name)
+    shutil.rmtree(cache, ignore_errors=True)
+    d.cache_directory = cache
+    d.use_dissolve_smoke = True
+    d.dissolve_speed = P["dissolve"]
+    d.burning_rate = P["burn"]
+    d.flame_smoke = 1.0
+    d.flame_vorticity = P["flame_vorticity"]
+    d.vorticity = P["vorticity"]
+    d.alpha, d.beta = 0.6, 1.4
+    if P.get("noise"):
+        d.use_noise = True
+        d.noise_scale = 2
+        d.noise_strength = 1.2
+    for side_name in ("top", "front", "back", "left", "right"):
+        setattr(d, f"use_collision_border_{side_name}", False)
+
+    if P.get("shape") == "disc":
+        bpy.ops.mesh.primitive_cylinder_add(radius=P["radius"], depth=0.08, location=(P.get("x", 0), 0, P["z"]))
+    else:
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=P["radius"], location=(P.get("x", 0), 0, P["z"]))
+    fl = bpy.context.object
+    fl.hide_render = True
+    fm = fl.modifiers.new("fluid", "FLUID")
+    fm.fluid_type = "FLOW"
+    f = fm.flow_settings
+    f.flow_type = P["flow"]
+    f.flow_behavior = "INFLOW"
+    f.flow_source = "MESH"
+    f.surface_distance = 1.0
+    if P["flow"] != "SMOKE":
+        f.fuel_amount = P["fuel"]
+    if P["flow"] != "FIRE":
+        f.density = P["density"]
+    f.temperature = P["temperature"]
+    f.use_initial_velocity = True
+    f.velocity_normal = P["normal"]
+    f.velocity_coord = P["velocity"]
+    if P["stop"]:
+        attrs = [a for a, on in (("fuel_amount", P["flow"] != "SMOKE"), ("density", P["flow"] != "FIRE")) if on]
+        for a in attrs:
+            f.keyframe_insert(a, frame=P["stop"])
+            setattr(f, a, 0.0)
+            f.keyframe_insert(a, frame=P["stop"] + 1)
+
+    fire, smoke = fire_material(P.get("glow", 6.0)), smoke_material()
+    dom.data.materials.append(fire)
+
+    cam = bpy.data.cameras.new("cam")
+    cam.type = "ORTHO"
+    cam.ortho_scale = VIEW
+    co = bpy.data.objects.new("cam", cam)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    co.location = (0, -6, FLOOR)
+    co.rotation_euler = (math.pi / 2, 0, 0)
+    sun = bpy.data.lights.new("sun", "SUN")
+    so = bpy.data.objects.new("sun", sun)
+    sc.collection.objects.link(so)
+    so.rotation_euler = (0.9, -0.5, 0)
+    world = bpy.data.worlds.new("w")
+    sc.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes["Background"]
+    bg.inputs["Color"].default_value = (1, 1, 1, 1)
+
+    d.cache_frame_start, d.cache_frame_end = 1, last
+    with bpy.context.temp_override(scene=sc, object=dom, active_object=dom, selected_objects=[dom]):
+        bpy.ops.fluid.bake_all()
+
+    n = 0
+    for fr in range(first, last + 1, step):
+        sc.frame_set(fr)
+        if "fire" in P["passes"]:
+            dom.data.materials[0] = fire
+            sc.render.film_transparent = False
+            bg.inputs["Strength"].default_value = 0.0
+            sun.energy = 0.0
+            path = os.path.join(OUT, f"{name}_fire_{n:02d}.png")
+            sc.render.filepath = path
+            bpy.ops.render.render(write_still=True)
+            additive(path)
+        if "smoke" in P["passes"]:
+            dom.data.materials[0] = smoke
+            sc.render.film_transparent = True
+            bg.inputs["Strength"].default_value = 0.5
+            sun.energy = 3.0
+            sc.render.filepath = os.path.join(OUT, f"{name}_smoke_{n:02d}.png")
+            bpy.ops.render.render(write_still=True)
+        n += 1
+    return n
+
+
+os.makedirs(OUT, exist_ok=True)
+meta = {"scale": 1, "pivots": {"*": [CELL / 2, PIVOT_Y]}, "animations": {}}
+meta_path = os.path.join(OUT, "pack.json")
+if ONLY and os.path.exists(meta_path):
+    with open(meta_path) as fh:
+        meta = json.load(fh)
+for name, P in SIMS.items():
+    if ONLY and name != ONLY:
+        continue
+    t = time.time()
+    count = run(name, P)
+    for p in P["passes"]:
+        anim = f"{name}_{p}"
+        meta["animations"][anim] = {"frames": f"{anim}_*", "fps": P["fps"], "loop": P["loop"]}
+    print(f"{name}: {count} frames in {time.time() - t:.0f} s", flush=True)
+with open(meta_path, "w") as fh:
+    json.dump(meta, fh, indent=2)

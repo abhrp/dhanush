@@ -17,6 +17,7 @@
     "smoke": "node tools/smoke/smoke.mjs out",
     "art:test-chariot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/test-chariot.ts",
     "art:env": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/env.ts",
+    "art:flipbooks": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/flipbooks.ts",
     "art": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/art.ts",
     "art:banners": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/art/banners.ts",
     "sfx": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/audio/sfx.ts",
