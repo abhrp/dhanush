@@ -1,9 +1,10 @@
 /**
- * Sanjaya's narration, spoken: `npm run voice [-- --voice bm_george --only arjuna-1]`.
+ * Sanjaya's narration, spoken: `npm run voice [-- --voice hm_omega --only arjuna-1]`.
  *
  * Each duel's introduction is spoken by Kokoro-82M (kokoro-onnx, in
  * .venv-tts with its model in .art/tts) a sentence at a time, encoded to a
- * small mono MP3 in public/voice/<hero>-<slot>.mp3, and each sentence's
+ * small mono MP3 in public/voice/<hero>-<slot>.mp3 (in Kokoro's Indian
+ * English male voice, hm_omega; hm_psi is the other), and each sentence's
  * start and end go to src/game/data/voice.json for the captions. Names
  * are spoken from tools/audio/lexicon.json (IPA), since English
  * letter-to-sound rules garble most of them.
@@ -17,7 +18,7 @@ import { JOURNEYS, sentences } from "../../src/game/data/duels.ts";
 
 const { values: opts } = parseArgs({
   options: {
-    voice: { type: "string", default: "bm_george" },
+    voice: { type: "string", default: "hm_omega" },
     speed: { type: "string", default: "0.92" },
     only: { type: "string" },
   },
