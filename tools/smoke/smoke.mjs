@@ -158,9 +158,9 @@ try {
   await until("the duel's introduction", () => browser.evaluate(clickBegin), 30_000);
   const t0 = Date.now();
   const state = await until("the duel to start", () =>
-    browser.evaluate(`(()=>{const t=document.body.innerText;
-      if (t.includes('Play without waiting')) return 'stalled';
-      if (!t.includes('Preparing the field') && document.querySelector('[aria-label$=" hits"]')) return 'started';
+    browser.evaluate(`(()=>{
+      if ([...document.querySelectorAll('button')].some((b) => b.textContent === 'Retry')) return 'stalled';
+      if (!document.querySelector('[role=status]') && document.querySelector('[aria-label$=" hits"]')) return 'started';
       return false})()`),
   );
   const ms = Date.now() - t0;
@@ -169,7 +169,7 @@ try {
   const bad = all.filter((r) => r.status >= 400);
   const pages = all.filter((r) => /\/atlases\/.+\.ktx2(\?|$)/.test(r.url) && r.status === 200);
   const bytes = all.reduce((a, r) => a + r.bytes, 0);
-  if (state === "stalled") failures.push("the loading screen stalled (Retry / Play without waiting)");
+  if (state === "stalled") failures.push("the loading screen stalled or failed (it offers Retry)");
   for (const r of bad) failures.push(`HTTP ${r.status} ${r.url.replace(origin, "")}`);
   if (pages.length === 0) failures.push("no atlas pages loaded: the duel started without its rendered art (no WebGL?)");
   console.log(`smoke: Begin → duel ${ms} ms; ${all.length} requests, ${(bytes / 1048576).toFixed(1)} MB; ${pages.length} atlas pages`);

@@ -675,8 +675,18 @@
 
 .loadingLabel {
   margin: 0;
+  max-width: 28em;
   color: var(--muted);
   letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.loadingDetail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85em;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Reduced motion: a pulsing dot instead of a turning ring. */

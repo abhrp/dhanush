@@ -10,6 +10,7 @@ import { Narrator } from "@/game/engine/narrator";
 import { atlasUrl, sceneAtlases, sceneOf } from "@/game/data/art";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { asset } from "@/game/engine/assets";
+import { rate, remaining } from "@/game/engine/eta";
 import { atlasLoadItems } from "@/game/assets/pages";
 import { FallbackRenderer } from "@/game/duel/render/fallback";
 import type { Quality } from "@/game/duel/render/quality";
@@ -38,7 +39,9 @@ const LEVELS = 10;
 const SPINNER_DELAY_MS = 300;
 /** Once shown, the spinner stays at least this long. */
 const SPINNER_MIN_MS = 400;
-/** After this long without finishing, offer Retry and carrying on. */
+/** After this long, offer starting with the simple art (the rendered art swaps in when it arrives). */
+const OFFER_SKIP_MS = 3000;
+/** After this long without finishing, offer Retry too. */
 const STALL_MS = 15000;
 
 /** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123, ?art=0 for the drawn look in art duels. */
@@ -120,7 +123,16 @@ export default function DuelScreen() {
   const hoofbeatsRef = useRef<Hoofbeats | null>(null);
   const loaderRef = useRef<AssetLoader | null>(null);
   /** The pending duel start while its assets load (null when none). */
-  const [loading, setLoading] = useState<{ shown: boolean; progress: number | null; stalled: boolean } | null>(null);
+  const [loading, setLoading] = useState<{
+    shown: boolean;
+    progress: number | null;
+    /** What is left and about how long ("1.2 MB left · about 4 s"). */
+    detail: string;
+    offerSkip: boolean;
+    stalled: boolean;
+    failed: boolean;
+    art: boolean;
+  } | null>(null);
   const loadTicket = useRef(0);
 
   useEffect(() => {
@@ -266,7 +278,6 @@ export default function DuelScreen() {
       if (!audio) return;
       audio.setMuted(load("muted", false));
       audio.unlock();
-      musicRef.current?.preload("battle");
       setAudioReady(true);
     };
     window.addEventListener("pointerdown", wake, { once: true });
@@ -431,9 +442,8 @@ export default function DuelScreen() {
       const ctx = audioRef.current?.musicOutput?.ctx;
       if (ctx) void samplesRef.current?.load(ctx);
       // The duel waits for its sounds (small), not for the score: the battle
-      // music streams in behind the spinner or during the duel and fades in
-      // once it is decoded (it is several MB, most of the wait otherwise).
-      if (load("music", true)) musicRef.current?.preload("battle");
+      // music (several MB) is fetched after the art and sounds (see the intro's
+      // prefetch), or when the duel starts, and fades in once it is decoded.
       const sounds: LoadItem[] = (samplesRef.current?.paths ?? []).map((path) => ({ path }));
       // Rendered art (WebGL only): the duel's atlas pages.
       const lvl = at ?? levelRef.current;
@@ -443,15 +453,19 @@ export default function DuelScreen() {
       const ticket = ++loadTicket.current;
       const live = () => loadTicket.current === ticket;
       let shownAt = 0;
-      setLoading({ shown: false, progress: null, stalled: false });
+      setLoading({ shown: false, progress: null, detail: "", offerSkip: false, stalled: false, failed: false, art: atlases.length > 0 });
       const showTimer = setTimeout(() => {
         if (!live()) return;
         shownAt = performance.now();
         setLoading((l) => l && { ...l, shown: true });
       }, SPINNER_DELAY_MS);
+      const skipTimer = setTimeout(() => live() && setLoading((l) => l && { ...l, offerSkip: true }), OFFER_SKIP_MS);
       const stallTimer = setTimeout(() => live() && setLoading((l) => l && { ...l, stalled: true }), STALL_MS);
+      // Speed from the first progress report on (files already in hand count as loaded at the start).
+      let first: { loaded: number; at: number } | null = null;
       const finish = (go: boolean) => {
         clearTimeout(showTimer);
+        clearTimeout(skipTimer);
         clearTimeout(stallTimer);
         if (!live() || !go) return;
         const wait = shownAt ? Math.max(0, SPINNER_MIN_MS - (performance.now() - shownAt)) : 0;
@@ -460,7 +474,11 @@ export default function DuelScreen() {
       atlasLoadItems(atlases, loader)
         .then((pages) =>
           loader.loadAll([...sounds, ...pages], (p) => {
-            if (live()) setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null });
+            if (!live()) return;
+            const now = performance.now();
+            first ??= { loaded: p.loaded, at: now };
+            const detail = remaining(p.loaded, p.total, rate(first.loaded, p.loaded, first.at, now));
+            setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null, detail });
           }),
         )
         // With the art in, wait for the renderer too (PixiJS may still be on its
@@ -471,7 +489,9 @@ export default function DuelScreen() {
           () => finish(true),
           () => {
             clearTimeout(showTimer);
-            if (live()) setLoading((l) => l && { ...l, shown: true, stalled: true });
+            clearTimeout(skipTimer);
+            clearTimeout(stallTimer);
+            if (live()) setLoading((l) => l && { ...l, shown: true, failed: true });
           },
         );
     },
@@ -577,21 +597,25 @@ export default function DuelScreen() {
   // While the introduction is read (or heard), fetch what Begin will wait for:
   // the duel's atlas pages, the recorded sounds and the KTX2 transcoder. The
   // loader shares each file, so Begin picks up whatever is in flight or done
-  // and usually starts at once.
+  // and usually starts at once. The battle score comes after them, so on a
+  // slow connection it does not hold up the art.
   useEffect(() => {
-    if (status !== "intro" || !artWanted) return;
+    if (status !== "intro" || rendererPref === null) return;
     const loader = loaderRef.current;
     if (!loader) return;
-    const atlases = sceneAtlases(sceneOf(duel, urlOverrides().art)).map(atlasUrl);
+    const atlases = artWanted ? sceneAtlases(sceneOf(duel, urlOverrides().art)).map(atlasUrl) : [];
     const timer = setTimeout(() => {
       // (after the intro has painted)
-      if (atlases.length) void atlasLoadItems(atlases, loader).then((items) => loader.loadAll(items)).catch(() => {});
-      for (const path of samplesRef.current?.paths ?? []) void loader.fetch(path).catch(() => {});
+      const art = atlases.length ? atlasLoadItems(atlases, loader).then((items) => loader.loadAll(items)) : Promise.resolve();
+      const sounds = (samplesRef.current?.paths ?? []).map((path) => loader.fetch(path));
       // The transcoder is fetched by PixiJS's worker: warm the browser's cache for it.
       if (atlases.length) for (const f of ["libktx.js", "libktx.wasm"]) void fetch(asset(`/transcoders/ktx/${f}`)).catch(() => {});
+      void Promise.allSettled([art, ...sounds]).then(() => {
+        if (load("music", true)) musicRef.current?.preload("battle");
+      });
     }, 300);
     return () => clearTimeout(timer);
-  }, [status, duel, artWanted]);
+  }, [status, duel, artWanted, rendererPref]);
 
   // Behind the duel's introduction, the two chariots that are about to meet.
   useEffect(() => {
@@ -695,7 +719,11 @@ export default function DuelScreen() {
         <LoadingSpinner
           label="Preparing the field…"
           progress={loading.progress}
+          detail={loading.detail}
+          offerSkip={loading.offerSkip}
           stalled={loading.stalled}
+          failed={loading.failed}
+          art={loading.art}
           onRetry={() => start()}
           onSkip={() => begin()}
         />
