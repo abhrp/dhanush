@@ -22,6 +22,16 @@ Rendered sprites are made in Blender from the sources below.
 | "Rigged Horse" (the horse from Lyndon Daniels' Realtime Rancher pack, rigged) | [OpenGameArt](https://opengameart.org/content/rigged-horse) | Lyndon Daniels (model), rig by its OpenGameArt uploader | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | The chariot horses (`horse-white`, `horse-bay`): materials rebuilt, recoloured, made a little leggier, gallop, trot and idle keyed |
 | Gravelly Sand texture | [Poly Haven](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Ground of the field (`env-dusk`) |
 
+## Sounds
+
+Recorded sounds are cut into `public/sfx` by `npm run sfx` (`tools/audio/sfx.ts`): one take each, mono, faded and normalised. Sounds not listed are synthesized in the game.
+
+| Asset | Source | Author | Licence | Used for |
+| --- | --- | --- | --- | --- |
+| "Medieval Sound Effects - Weapon Textures": Scythian Recurve Draw, Shoot, Arrow Passby | [OpenGameArt](https://opengameart.org/content/medieval-sound-effects-weapon-textures) | Still North Media (Ben Jaszczak & Brian Nelson), posted by MedicineStorm | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Bow draw, release and the arrow's flight (`bow-draw`, `bow-shoot`, `arrow-pass`) |
+| "Horse gallop on different surfaces": ground, from "Single Horse Galopp" | [OpenGameArt](https://opengameart.org/node/167525) (congusbongus), from [Freesound](https://freesound.org/people/D4XX/sounds/564628/) | D4XX | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Galloping hoofbeats (`hooves-gallop`) |
+| "Horse gallop on different surfaces": muffled, from "SFX - Horse - Trot" | [OpenGameArt](https://opengameart.org/node/167525) (congusbongus), from [Freesound](https://freesound.org/people/MrFizzywig/sounds/581834/) | MrFizzywig | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Trotting hoofbeats (`hooves-trot`) |
+
 ## Tools whose output ships
 
 | Tool | Licence | Output |
@@ -29,4 +39,5 @@ Rendered sprites are made in Blender from the sources below.
 | [Blender](https://www.blender.org) | GPL-3.0 (output is the user's) | All rendered sprites |
 | [MPFB](https://extensions.blender.org/add-ons/mpfb/) with the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | GPL-3.0 code; CC0 assets and output | Human figures |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Apache-2.0 model, MIT runtime | Narration voice-over |
+| [FFmpeg](https://ffmpeg.org) | LGPL-2.1+ (output is the user's) | Cut and encoded sounds and music |
 | [KTX-Software](https://github.com/KhronosGroup/KTX-Software) | Apache-2.0 | Compressed textures; its transcoder ships in `public/transcoders` |

@@ -14,6 +14,8 @@ import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
+import { Hoofbeats, playRecorded, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
+import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN } from "@/game/duel/sim";
 import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
@@ -91,6 +93,8 @@ export default function DuelScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const audioRef = useRef<AudioEngine | null>(null);
   const musicRef = useRef<Music<TrackName> | null>(null);
+  const samplesRef = useRef<SampleBank<SampleName> | null>(null);
+  const hoofbeatsRef = useRef<Hoofbeats | null>(null);
   const loaderRef = useRef<AssetLoader | null>(null);
   /** The pending duel start while its assets load (null when none). */
   const [loading, setLoading] = useState<{ shown: boolean; progress: number | null; stalled: boolean } | null>(null);
@@ -120,10 +124,20 @@ export default function DuelScreen() {
     music.setEnabled(load("music", true));
     setMusicOn(music.isEnabled);
     musicRef.current = music;
+    // Recorded sounds where there are any (else the synth), and each chariot's hoofbeats.
+    const samples = new SampleBank<SampleName>(SAMPLE_FILES, loader);
+    samplesRef.current = samples;
+    const hoofbeats = new Hoofbeats(samples);
+    hoofbeatsRef.current = hoofbeats;
     const sound: SoundSink = {
       play(name, pan) {
         const o = audio.output;
-        if (o && !audio.isMuted) playSound(name, o.ctx, o.out, pan);
+        if (!o || audio.isMuted) return;
+        if (!playRecorded(samples, name, o.ctx, o.out, pan)) playSound(name, o.ctx, o.out, pan);
+      },
+      hooves(side, speed, pan) {
+        const ctx = audio.musicOutput?.ctx;
+        if (ctx) hoofbeats.update(side, audio.isMuted ? 0 : speed, pan, ctx, audio.output?.out ?? null);
       },
     };
     const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound, blood: savedBlood });
@@ -166,6 +180,8 @@ export default function DuelScreen() {
       gameRef.current = null;
       audioRef.current = null;
       musicRef.current = null;
+      hoofbeatsRef.current?.stop();
+      hoofbeatsRef.current = null;
     };
   }, []);
 
@@ -328,7 +344,12 @@ export default function DuelScreen() {
       setAudioReady(true);
 
       const loader = loaderRef.current;
-      const music: LoadItem[] = load("music", true) ? [{ path: TRACKS.battle.file }] : [];
+      const ctx = audioRef.current?.musicOutput?.ctx;
+      if (ctx) void samplesRef.current?.load(ctx);
+      const music: LoadItem[] = [
+        ...(load("music", true) ? [{ path: TRACKS.battle.file }] : []),
+        ...(samplesRef.current?.paths ?? []).map((path) => ({ path })),
+      ];
       // Rendered art (WebGL only): the duel's atlas pages.
       const lvl = at ?? levelRef.current;
       const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art);

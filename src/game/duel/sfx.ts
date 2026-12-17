@@ -31,6 +31,8 @@ export type SoundName =
 /** What the game needs from audio: fire-and-forget, with stereo position. */
 export interface SoundSink {
   play(name: SoundName, pan?: number): void;
+  /** A chariot's horses at this speed (px/s), every step (optional: recorded hoofbeats). */
+  hooves?(side: "player" | "enemy", speed: number, pan: number): void;
 }
 
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();

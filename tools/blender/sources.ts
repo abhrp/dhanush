@@ -1,5 +1,5 @@
 /**
- * Third-party source files for the art (all CC0, see CREDITS.md), fetched
+ * Third-party source files for the art and sounds (free licences, see CREDITS.md), fetched
  * into .art/sources on first use and checked against their MD5 (Poly
  * Haven's published sums; the others as first downloaded and reviewed).
  */
@@ -41,6 +41,16 @@ export const SOURCES = {
     // "Rigged Horse" (Lyndon Daniels' Realtime Rancher horse, rigged), OpenGameArt, CC0.
     url: "https://opengameart.org/sites/default/files/riggedHorse.blend",
     md5: "35b028f5b4dabd9b6a953c7200b8698b",
+  },
+  "medieval_sfx_textures_1_of_2.7z": {
+    // "Medieval Sound Effects - Weapon Textures" (Still North Media), OpenGameArt, CC0. 90 MB: bows, arrows.
+    url: "https://opengameart.org/sites/default/files/medieval_sfx_textures_1_of_2.7z",
+    md5: "830ec4107ba6f9bf89700a306d07dd98",
+  },
+  "horse_gallop_surfaces.zip": {
+    // "Horse gallop on different surfaces" (congusbongus), OpenGameArt; per-file licences in its credits.txt.
+    url: "https://opengameart.org/sites/default/files/archive_2.zip",
+    md5: "2eb84116988a26fcaf86d4304e47d6ad",
   },
 } as const;
 
