@@ -2,7 +2,9 @@ import type { ArcherId } from "./archers";
 import type { DuelDef } from "./duels";
 
 /** Lighting presets for the field (plan §5.4). They follow the war day and the narration. */
-export type TimeOfDay = "dawn" | "noon" | "dusk" | "night";
+export const TIMES_OF_DAY = ["dawn", "noon", "dusk", "night"] as const;
+export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
+export const isTimeOfDay = (s: string | null): s is TimeOfDay => (TIMES_OF_DAY as readonly (string | null)[]).includes(s);
 
 /**
  * The parts of a chariot that can have pre-rendered art, back to front as
@@ -49,11 +51,14 @@ export interface DuelScene {
   env: string | null;
 }
 
-/** Rendered art shows where both archers have an art set (`realArt` false, from ?art=0, keeps the drawn look). */
-export function sceneOf(duel: DuelDef, realArt: boolean): DuelScene {
+/**
+ * Rendered art shows where both archers have an art set (`realArt` false, from ?art=0, keeps the drawn look).
+ * `light` overrides the time of day (?light=, to preview the presets).
+ */
+export function sceneOf(duel: DuelDef, realArt: boolean, lightOverride?: TimeOfDay): DuelScene {
   const player = ART_SETS[duel.player];
   const enemy = ART_SETS[duel.opponent];
-  const light = LIGHT[`${duel.player}:${duel.slot}`] ?? "noon";
+  const light = lightOverride ?? LIGHT[`${duel.player}:${duel.slot}`] ?? "noon";
   const art = realArt && player && enemy ? { player, enemy } : null;
   return { light, art, env: art ? (ENVIRONMENTS[light] ?? null) : null };
 }

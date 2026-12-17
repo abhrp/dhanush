@@ -1,0 +1,182 @@
+import {
+  Container,
+  defaultFilterVert,
+  Filter,
+  GlProgram,
+  Matrix,
+  RenderTexture,
+  Sprite,
+  UniformGroup,
+  type Renderer,
+} from "pixi.js";
+import type { LightRig } from "../lights";
+import { twin } from "./atlas";
+
+/**
+ * Deferred 2D lighting for the actor layer (chariots, horses, archers,
+ * charioteers).
+ *
+ * Each frame the layer is drawn a second time into a screen-sized normal
+ * buffer, with every atlas sprite's texture swapped for its normal-map twin.
+ * Anything without a twin (live strings and reins, drawn parts) is drawn
+ * black there, which the filter reads as "leave unlit". The filter on the
+ * layer then multiplies each colour pixel by the rig's light for the normal
+ * beneath it (render/lights.ts gives the same sum in TypeScript, tested).
+ *
+ * The enemy chariot is drawn mirrored, so its normals' x is flipped: the
+ * filter flips x on the side of the field (left or right of `split`) whose
+ * chariot faces left.
+ */
+
+const FRAGMENT = /* glsl */ `
+in vec2 vTextureCoord;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform sampler2D uNormals;
+uniform highp vec4 uInputSize;
+uniform highp vec4 uOutputFrame;
+
+uniform highp vec2 uScreen;
+uniform highp float uSplit;
+uniform vec2 uFlip;
+uniform vec3 uSky;
+uniform vec3 uGround;
+uniform vec3 uKeyDir;
+uniform vec3 uKeyColour;
+uniform vec3 uRim;
+uniform float uStrength;
+uniform float uDebug;
+
+void main() {
+  vec4 c = texture(uTexture, vTextureCoord);
+  vec2 g = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
+  vec4 nm = texture(uNormals, g / uScreen);
+  if (uDebug > 0.5) { finalColor = vec4(nm.rgb, 1.0) * c.a; return; }
+  // No normal here (nothing drawn, or a part without a normal map, drawn black): leave as is.
+  if (c.a <= 0.0 || nm.a < 0.5 || nm.b < 0.25) { finalColor = c; return; }
+  vec3 n = normalize(nm.rgb / nm.a * 2.0 - 1.0);
+  if ((g.x < uSplit ? uFlip.x : uFlip.y) > 0.5) n.x = -n.x;
+  vec3 light = mix(uGround, uSky, n.y * 0.5 + 0.5)
+    + uKeyColour * max(dot(n, uKeyDir), 0.0)
+    + uRim * pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
+  finalColor = vec4(c.rgb * mix(vec3(1.0), light, uStrength), c.a);
+}
+`;
+
+/** Seconds for the lighting to fade in once the normal maps arrive. */
+const FADE_S = 1;
+
+export class ActorLighting {
+  readonly filter: Filter;
+  private readonly uniforms: UniformGroup;
+  private buffer: RenderTexture | null = null;
+  /** The buffer's size and resolution (recreated when they change). */
+  private bufferKey = "";
+  private strength = 0;
+  private readonly transform = new Matrix();
+  private readonly swapped: [Sprite, Sprite["texture"]][] = [];
+  private readonly blacked: [Container, number][] = [];
+  /** Show the normal buffer instead of the lit colour (?lightdebug). */
+  debug = false;
+
+  constructor(private readonly renderer: Renderer) {
+    this.uniforms = new UniformGroup({
+      uScreen: { value: new Float32Array([1, 1]), type: "vec2<f32>" },
+      uSplit: { value: 0, type: "f32" },
+      uFlip: { value: new Float32Array([0, 1]), type: "vec2<f32>" },
+      uSky: { value: new Float32Array([1, 1, 1]), type: "vec3<f32>" },
+      uGround: { value: new Float32Array([1, 1, 1]), type: "vec3<f32>" },
+      uKeyDir: { value: new Float32Array([0, 0, 1]), type: "vec3<f32>" },
+      uKeyColour: { value: new Float32Array([0, 0, 0]), type: "vec3<f32>" },
+      uRim: { value: new Float32Array([0, 0, 0]), type: "vec3<f32>" },
+      uStrength: { value: 0, type: "f32" },
+      uDebug: { value: 0, type: "f32" },
+    });
+    this.filter = new Filter({
+      glProgram: GlProgram.from({ vertex: defaultFilterVert, fragment: FRAGMENT, name: "actor-lighting" }),
+      resources: { lightUniforms: this.uniforms, uNormals: RenderTexture.EMPTY.source },
+    });
+    this.filter.enabled = false;
+  }
+
+  /** Light for the scene's time of day. */
+  setRig(rig: LightRig): void {
+    const u = this.uniforms.uniforms;
+    (u.uSky as Float32Array).set(rig.sky);
+    (u.uGround as Float32Array).set(rig.ground);
+    (u.uKeyDir as Float32Array).set(rig.key.dir);
+    (u.uKeyColour as Float32Array).set(rig.key.colour);
+    (u.uRim as Float32Array).set(rig.rim);
+  }
+
+  /**
+   * Before the frame is drawn: fade toward lit (when `on` and some sprite has
+   * its normal map) or unlit, and draw the layer's normals into the buffer.
+   * `layerToScreen` maps the layer's coordinates to the screen (the camera),
+   * `split` is the screen x between the chariots, and `flip` says which side
+   * (left, right) is drawn mirrored.
+   */
+  update(layer: Container, layerToScreen: Matrix, split: number, flip: readonly [boolean, boolean], dt: number, on: boolean): void {
+    // Swap in the normal maps (and black out what has none) for the buffer pass.
+    let lit = 0;
+    if (on) {
+      const visit = (c: Container) => {
+        if (!c.visible) return;
+        if (c instanceof Sprite) {
+          const n = twin(c.texture, "normal");
+          if (n) {
+            this.swapped.push([c, c.texture]);
+            c.texture = n;
+            lit++;
+          } else {
+            this.blacked.push([c, c.tint]);
+            c.tint = 0x000000;
+          }
+        } else if (c.children.length === 0) {
+          this.blacked.push([c, c.tint]);
+          c.tint = 0x000000;
+        }
+        for (const child of c.children) visit(child);
+      };
+      visit(layer);
+    }
+
+    // Fade in once there is something to light; off at once otherwise (the buffer would be stale).
+    this.strength = lit > 0 ? Math.min(1, this.strength + dt / FADE_S) : 0;
+    if (this.strength > 0) {
+      const { width, height } = this.renderer.screen;
+      const res = this.renderer.resolution;
+      const key = `${width}x${height}@${res}`;
+      if (!this.buffer || this.bufferKey !== key) {
+        // The old one may still be bound to the filter: free it a little later.
+        const old = this.buffer;
+        if (old) setTimeout(() => old.destroy(true), 500);
+        this.buffer = RenderTexture.create({ width, height, resolution: res, antialias: false });
+        this.bufferKey = key;
+      }
+      this.filter.enabled = false; // not in its own buffer pass
+      this.transform.copyFrom(layerToScreen);
+      this.renderer.render({ container: layer, target: this.buffer, clear: true, clearColor: [0, 0, 0, 0], transform: this.transform });
+      if (this.filter.resources.uNormals !== this.buffer.source) this.filter.resources.uNormals = this.buffer.source;
+      const u = this.uniforms.uniforms;
+      (u.uScreen as Float32Array).set([width, height]);
+      u.uSplit = split;
+      (u.uFlip as Float32Array).set([flip[0] ? 1 : 0, flip[1] ? 1 : 0]);
+      u.uDebug = this.debug ? 1 : 0;
+      u.uStrength = this.strength;
+    }
+    this.filter.enabled = this.strength > 0;
+
+    for (const [s, t] of this.swapped) s.texture = t;
+    for (const [c, tint] of this.blacked) c.tint = tint;
+    this.swapped.length = 0;
+    this.blacked.length = 0;
+  }
+
+  destroy(): void {
+    this.buffer?.destroy(true);
+    this.buffer = null;
+    this.filter.destroy();
+  }
+}

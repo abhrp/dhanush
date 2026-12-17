@@ -12,13 +12,15 @@ export interface QualitySpec {
   grade: boolean;
   /** Vignette and film grain. */
   film: boolean;
+  /** Light the rendered actors from their normal maps (render/lights.ts). */
+  lighting: boolean;
 }
 
 export const QUALITY: Record<Tier, QualitySpec> = {
-  low: { maxRes: 1, bloom: false, bloomQuality: 0, grade: false, film: false },
-  medium: { maxRes: 1.5, bloom: true, bloomQuality: 3, grade: true, film: false },
-  high: { maxRes: 2, bloom: true, bloomQuality: 4, grade: true, film: true },
-  ultra: { maxRes: 3, bloom: true, bloomQuality: 8, grade: true, film: true },
+  low: { maxRes: 1, bloom: false, bloomQuality: 0, grade: false, film: false, lighting: false },
+  medium: { maxRes: 1.5, bloom: true, bloomQuality: 3, grade: true, film: false, lighting: true },
+  high: { maxRes: 2, bloom: true, bloomQuality: 4, grade: true, film: true, lighting: true },
+  ultra: { maxRes: 3, bloom: true, bloomQuality: 8, grade: true, film: true, lighting: true },
 };
 
 const TIERS: Tier[] = ["low", "medium", "high", "ultra"];

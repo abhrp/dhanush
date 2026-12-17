@@ -7,7 +7,7 @@ import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS, sentences } from "@/game/data/duels";
 import { cueAt, voiceLine } from "@/game/data/voice";
 import { Narrator } from "@/game/engine/narrator";
-import { atlasUrl, sceneAtlases, sceneOf } from "@/game/data/art";
+import { atlasUrl, isTimeOfDay, sceneAtlases, sceneOf, type TimeOfDay } from "@/game/data/art";
 import { MUSIC_CREDIT, TRACKS, type TrackName } from "@/game/data/music";
 import { asset } from "@/game/engine/assets";
 import { rate, remaining } from "@/game/engine/eta";
@@ -47,11 +47,11 @@ const STALL_MS = 15000;
 /** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123, ?art=0 for the drawn look in art duels. */
 type RendererPref = "webgl" | "canvas";
 
-function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string; art: boolean } {
+function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string; art: boolean; light?: TimeOfDay } {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
   const hero = q.get("hero") ?? "";
-  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined, art: q.get("art") !== "0" };
+  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined, art: q.get("art") !== "0", light: isTimeOfDay(q.get("light")) ? (q.get("light") as TimeOfDay) : undefined };
 }
 
 /** Highest duel unlocked in a hero's journey (Arjuna inherits the old single save). */
@@ -206,7 +206,7 @@ export default function DuelScreen() {
     });
     gameRef.current = game;
     engineRef.current = engine;
-    game.configure({ showHitboxes: new URLSearchParams(window.location.search).has("hitboxes"), realArt: url.art });
+    game.configure({ showHitboxes: new URLSearchParams(window.location.search).has("hitboxes"), realArt: url.art, light: url.light });
 
     setRendererPref(url.renderer === "canvas" || url.renderer === "webgl" ? url.renderer : load<RendererPref>("renderer", "webgl"));
     return () => {
@@ -447,7 +447,7 @@ export default function DuelScreen() {
       const sounds: LoadItem[] = (samplesRef.current?.paths ?? []).map((path) => ({ path }));
       // Rendered art (WebGL only): the duel's atlas pages.
       const lvl = at ?? levelRef.current;
-      const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art);
+      const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art, urlOverrides().light);
       const atlases = artWantedRef.current ? sceneAtlases(scene).map(atlasUrl) : [];
       if (!loader || (sounds.length === 0 && atlases.length === 0)) return begin(at);
       const ticket = ++loadTicket.current;
@@ -603,7 +603,7 @@ export default function DuelScreen() {
     if (status !== "intro" || rendererPref === null) return;
     const loader = loaderRef.current;
     if (!loader) return;
-    const atlases = artWanted ? sceneAtlases(sceneOf(duel, urlOverrides().art)).map(atlasUrl) : [];
+    const atlases = artWanted ? sceneAtlases(sceneOf(duel, urlOverrides().art, urlOverrides().light)).map(atlasUrl) : [];
     const timer = setTimeout(() => {
       // (after the intro has painted)
       const art = atlases.length ? atlasLoadItems(atlases, loader).then((items) => loader.loadAll(items)) : Promise.resolve();

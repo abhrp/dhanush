@@ -1,8 +1,9 @@
 import { AdjustmentFilter, AdvancedBloomFilter, ColorMapFilter, OldFilmFilter } from "pixi-filters";
-import { Container, Graphics, Rectangle, Sprite, Texture, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
+import { Container, Graphics, Matrix, Rectangle, Sprite, Texture, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
 import type { Pass } from "@/game/assets/manifest";
 import { FX_ATLAS, sceneAtlases, type DuelScene } from "@/game/data/art";
 import { GRADES, lutStrip } from "../grade";
+import { LIGHTS } from "../lights";
 import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
@@ -15,6 +16,7 @@ import { EnvLayer } from "./env";
 import { ArrowLayer } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
+import { ActorLighting } from "./lighting";
 import { ParticleLayer, StainLayer } from "./particles";
 
 /** The background changes slowly (drifting dust): redraw it at 30 Hz. */
@@ -82,6 +84,14 @@ export class WebglRenderer implements WorldRenderer {
   /** Rendered-art chariots (duels where both archers have art), in place of the canvas fighters. */
   private readonly actorLayer = new Container();
   private actors: Record<Side, ChariotActor> | null = null;
+  /** Lights the actors from their normal maps (loaded after the duel's colour pages). */
+  private readonly lighting: ActorLighting;
+  private readonly layerToScreen = new Matrix();
+  private lastLit = 0;
+  /** ?nolight: the actors as rendered, for comparison. */
+  private readonly noLight: boolean;
+  /** The scene whose normal maps have been asked for. */
+  private normalsFor = "";
   private artKey = "";
   private readonly atlases = new Map<string, Atlas>();
   private atlasLoader: ((name: string) => Promise<Atlas>) | null = null;
@@ -118,6 +128,11 @@ export class WebglRenderer implements WorldRenderer {
     this.quality = new AdaptiveQuality(quality);
     this.res = resolutionFor(measure, this.quality);
     this.stage.filterArea = new Rectangle(0, 0, STAGE_W, STAGE_H);
+    this.lighting = new ActorLighting(renderer);
+    const q = new URLSearchParams(location.search);
+    this.lighting.debug = q.has("lightdebug");
+    this.noLight = q.has("nolight");
+    this.actorLayer.filters = [this.lighting.filter];
     this.applyFilters();
     this.world.addChild(
       this.background.sprite,
@@ -202,6 +217,7 @@ export class WebglRenderer implements WorldRenderer {
       this.actors = null;
     }
     this.useGrade(scene);
+    this.lighting.setRig(LIGHTS[scene.light]);
     const wanted = new Set(sceneAtlases(scene));
     if (!wanted.has(FX_ATLAS)) {
       this.particles.useAtlas(null);
@@ -342,6 +358,7 @@ export class WebglRenderer implements WorldRenderer {
     this.world.pivot.set(c.fx, c.fy);
     this.world.position.set(c.fx + c.dx, c.fy + c.dy);
     this.world.scale.set(c.zoom);
+    this.light(view);
     if (this.film.enabled) this.film.seed = Math.random();
     this.drawCalls = 0;
     this.renderer.render(this.stage);
@@ -377,6 +394,8 @@ export class WebglRenderer implements WorldRenderer {
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     // The GPU side first, so no texture is destroyed while still bound.
     this.stage.filters = null;
+    this.actorLayer.filters = null;
+    this.lighting.destroy();
     this.renderer.destroy();
     this.background.destroy();
     this.fighters.enemy.destroy();
@@ -424,6 +443,33 @@ export class WebglRenderer implements WorldRenderer {
     this.film.enabled = spec.film;
     if (spec.film) filters.push(this.film);
     this.stage.filters = filters;
+  }
+
+  /**
+   * Normal-map lighting of the actors: ask for the normal maps once the
+   * scene's colour pages are in (they are large, so the duel never waits for
+   * them), then draw the normal buffer for this frame.
+   */
+  private light(view: DuelView): void {
+    const now = performance.now();
+    const dt = this.lastLit ? Math.min(0.1, (now - this.lastLit) / 1000) : 0;
+    this.lastLit = now;
+    const on = !!this.actors && this.quality.spec.lighting && !this.noLight;
+    const scene = view.scene;
+    if (on && scene && this.normalsFor !== this.artKey) {
+      this.normalsFor = this.artKey;
+      const names = sceneAtlases(scene);
+      void Promise.all(names.map((n) => this.ensureAtlas(n))).then(async () => {
+        // One at a time, so each set lights up as it arrives rather than all at the end.
+        for (const n of names.filter((n) => n !== scene.env)) await this.atlases.get(n)?.loadPass("normal");
+      });
+    }
+    this.world.updateLocalTransform();
+    this.layerToScreen.copyFrom(this.world.localTransform);
+    const { player, enemy } = view.sim.fighters;
+    const [left, right] = player.x <= enemy.x ? [player, enemy] : [enemy, player];
+    const split = this.layerToScreen.apply({ x: (left.x + right.x) / 2, y: 0 }).x;
+    this.lighting.update(this.actorLayer, this.layerToScreen, split, [left.facing < 0, right.facing < 0], dt, on);
   }
 
   /** Follow the canvas's on-screen size (window resize, rotation) and the quality's resolution. */
