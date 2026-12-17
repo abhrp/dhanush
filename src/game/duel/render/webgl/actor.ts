@@ -6,6 +6,7 @@ import { CHARIOT_MAX_SPEED, type Fighter, type StuckArrow } from "../../sim";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath } from "./arrows";
 import type { Atlas } from "./atlas";
+import { aimFrame, aimGeometry, type AimAnchors } from "../aim";
 import { gaitFor, type Gait } from "../gait";
 import { CanvasLayer } from "./bridge";
 import { Pennant } from "./pennant";
@@ -115,6 +116,8 @@ export class ChariotActor {
   /** Rendered ratha parts, once its atlas has loaded. */
   private ratha: { wheel: Sprite; blur: Sprite } | null = null;
   private pennant: Pennant | null = null;
+  /** The rendered archer: arms, head and bow by aim (frames, with their anchors), and the live string. */
+  private archer: { aim: Sprite; frames: Texture[]; anchors: AimAnchors[]; string: Graphics } | null = null;
   /** Arrows stuck in the chariot (local space) and in the body (leaning with it). */
   private readonly chariotArrows = new Graphics();
   private readonly bodyArrows = new Graphics();
@@ -198,8 +201,14 @@ export class ChariotActor {
       parts.wheel.paint(res, (g) => fighterParts.wheel(g, f));
       parts.chariot.paint(res, (g) => fighterParts.chariot(g, look), true);
     }
-    parts.archer.paint(res, (g) => fighterParts.archer(g, look), true);
-    parts.arms.paint(res, (g) => fighterParts.arms(g, f, look, pose));
+    if (this.buildArcher()) {
+      this.aim(f, pose, look);
+      parts.archer.hideCanvas();
+      parts.arms.hideCanvas();
+    } else {
+      parts.archer.paint(res, (g) => fighterParts.archer(g, look), true);
+      parts.arms.paint(res, (g) => fighterParts.arms(g, f, look, pose));
+    }
 
     this.drawStuck(f, shooter, stuck, simTime, wounds);
   }
@@ -225,6 +234,58 @@ export class ChariotActor {
     parts.banner.art.addChild(frameSprite(atlas, "staff"));
     this.ratha = { wheel, blur };
     return this.ratha;
+  }
+
+  /**
+   * The archer, once his atlas is in: the body (still; it leans with the
+   * lean container) and the aim sprite, whose frames follow the aim angle
+   * and draw, with the string and the nocked arrow drawn live behind it.
+   */
+  private buildArcher(): boolean {
+    if (this.archer) return true;
+    const atlas = this.atlasFor("archer");
+    if (!atlas) return false;
+    this.parts.archer.art.addChild(frameSprite(atlas, "body"));
+    const { manifest } = atlas;
+    const names = manifest.animations.aim.frames;
+    const anchors = names.map((n) => {
+      const fr = manifest.frames[n];
+      const at = (k: string) => {
+        const a = fr.anchors?.[k] ?? fr.pivot;
+        return { x: (a[0] - fr.pivot[0]) / manifest.scale, y: (a[1] - fr.pivot[1]) / manifest.scale };
+      };
+      return { tipA: at("tipA"), tipB: at("tipB"), nock0: at("nock0"), nock1: at("nock1") };
+    });
+    const frames = atlas.animation("aim");
+    const aim = new Sprite(frames[0]);
+    aim.scale.set(1 / manifest.scale);
+    const string = new Graphics();
+    this.parts.arms.art.addChild(string, aim);
+    this.archer = { aim, frames, anchors, string };
+    return true;
+  }
+
+  /** Pose the aim sprite and draw the string (and the nocked arrow) for this frame. */
+  private aim(f: Fighter, pose: FighterPose, look: ArcherDef): void {
+    const a = this.archer!;
+    const { index, rotation } = aimFrame(pose.angle, pose.power);
+    const t = a.frames[index];
+    if (a.aim.texture !== t) {
+      a.aim.texture = t;
+      a.aim.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
+    }
+    const g = aimGeometry(a.anchors[index], rotation, pose.power);
+    a.aim.position.set(g.pivot.x, g.pivot.y);
+    a.aim.rotation = rotation;
+    const nocked = f.nock <= 0 && f.fallenAt === null;
+    const s = a.string.clear();
+    s.moveTo(g.tipA.x, g.tipA.y);
+    if (f.draw || nocked) s.lineTo(g.nock.x, g.nock.y);
+    s.lineTo(g.tipB.x, g.tipB.y).stroke({ width: 1, color: 0xf0e6d2, alpha: 0.9 });
+    if (nocked) {
+      const len = 46;
+      arrowPath(s, g.nock.x + Math.cos(pose.angle) * len, g.nock.y + Math.sin(pose.angle) * len, pose.angle, look.banner, len, 0);
+    }
   }
 
   /** The team of four, once the horses' atlas is in. */

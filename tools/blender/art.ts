@@ -16,6 +16,8 @@ const SETS: Record<string, { script: string; sources?: SourceName[]; args?: stri
   ratha: { script: "tools/blender/ratha.py" },
   "horse-white": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "white"] },
   "horse-bay": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "bay"] },
+  "archer-arjuna": { script: "tools/blender/archer.py", args: ["--who", "arjuna"] },
+  "archer-susharma": { script: "tools/blender/archer.py", args: ["--who", "susharma"] },
 };
 
 const [name = "", ...rest] = process.argv.slice(2);

@@ -1,0 +1,347 @@
+"""
+An archer on his chariot, for tools/blender/render_parts.py.
+
+  blender -b --factory-startup -P tools/blender/archer.py -- <out.blend> --who arjuna|susharma
+
+A rigged MPFB human (CC0 MakeHuman assets), dressed here: kavacha (armour),
+kamarbandh (sash) and dhoti, necklace, armlets, bracelets and kundala,
+crown, quiver; and his bow. Turned three-quarters toward the camera, head
+in profile along his aim, as Indian painting shows an archer.
+
+Two parts, in the game's local space (origin on the ground under the
+chariot centre, facing +X):
+
+  body  the torso, legs (cut below the chariot floor), armour and dress:
+        still; the game leans it about the hips when he is hit or falls.
+  aim   arms, head and bow, one frame per aim angle × draw stage
+        (src/game/duel/render/aim-grid.json), pivoting on the aim pivot.
+        The torso is a holdout, so the far arm passes behind it. Anchors
+        per frame: the bow tips and the nock at rest and at full draw; the
+        game draws the string (and the nocked arrow) live between them.
+"""
+import json
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+sys.path.append(os.path.dirname(__file__))
+import human  # noqa: E402
+import kit  # noqa: E402
+
+argv = sys.argv[sys.argv.index("--") + 1 :]
+OUT = argv[0]
+WHO = argv[argv.index("--who") + 1] if "--who" in argv else "arjuna"
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+with open(os.path.join(ROOT, "src/game/duel/render/aim-grid.json")) as fh:
+    GRID = json.load(fh)
+
+
+def srgb(hexstr):
+    """'#rrggbb' → linear RGB."""
+    c = [int(hexstr[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+LOOKS = {
+    # Colours from src/game/data/archers.ts (robe, trim), so each reads as himself in either art.
+    "arjuna": {
+        "phenotype": {"gender": 1.0, "age": 0.42, "muscle": 0.82, "weight": 0.45, "proportions": 0.9, "height": 0.75,
+                      "cupsize": 0.5, "firmness": 0.5, "race": {"asian": 0.5, "caucasian": 0.3, "african": 0.2}},
+        "skin": "young_asian_male", "hair": "long01", "tone": (0.49, 1.1, 0.78),
+        "robe": "#2f5fa8", "trim": "#e3b53c", "armour": "gold", "crown": "kirita", "bow": "gandiva",
+    },
+    "susharma": {
+        "phenotype": {"gender": 1.0, "age": 0.72, "muscle": 0.6, "weight": 0.62, "proportions": 0.7, "height": 0.6,
+                      "cupsize": 0.5, "firmness": 0.5, "race": {"asian": 0.5, "caucasian": 0.3, "african": 0.2}},
+        "skin": "middleage_asian_male", "hair": "short02", "tone": (0.49, 1.05, 0.75),
+        "robe": "#7b241c", "trim": "#dfb24a", "armour": "bronze", "crown": "mukut", "bow": "horn",
+    },
+}
+LOOK = LOOKS[WHO]
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+kit.dusk_rig(scene)
+dress = bpy.data.collections.new("dress")
+scene.collection.children.link(dress)
+
+# ── The man ─────────────────────────────────────────────────────────────────
+body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"])
+human.tint_images(body, hsv=LOOK["tone"])
+rest = human.rest_positions(body)
+bones = human.dominant_bones(body, arm)
+HEIGHT = max(p.z for p in rest)
+
+ARMS = {"upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"}
+
+
+def bone_kind(name):
+    return name.rsplit("_", 1)[0] if name.endswith(("_l", "_r")) else name
+
+
+aim_core = {i for i, b in enumerate(bones) if b and (bone_kind(b).split("_")[0] in ARMS or b in {"neck_01", "head"})}
+aim_verts = human.grow(body, aim_core, rings=2)  # overlap the torso a little: no seam between the layers
+FLOOR_Z = 0.40 * HEIGHT / 1.98  # below the chariot floor: cut
+TORSO = {"pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"}
+torso_verts = {i for i, b in enumerate(bones) if i not in aim_core and rest[i].z >= FLOOR_Z}
+human.vertex_group(body, "layer.aim", aim_verts)
+human.vertex_group(body, "layer.torso", torso_verts)
+
+
+def band(z0, z1, kinds):
+    return {i for i, b in enumerate(bones) if b and bone_kind(b) in kinds and z0 <= rest[i].z / HEIGHT * 1.98 <= z1}
+
+
+human.vertex_group(body, "dress.armour", band(1.08, 1.56, TORSO))
+human.vertex_group(body, "dress.sash", band(1.0, 1.1, TORSO | {"thigh"}))
+human.vertex_group(body, "dress.dhoti", band(0.42, 1.02, {"pelvis", "thigh", "calf"}))
+
+torso = human.layer(body, "torso", "layer.torso")
+upper = human.layer(body, "upper", "layer.aim")
+
+# ── Dress ───────────────────────────────────────────────────────────────────
+metal = kit.gold("armour_gold") if LOOK["armour"] == "gold" else kit.bronze("armour_bronze")
+trim = kit.gold("trim_gold")
+robe = kit.cloth("robe", srgb(LOOK["robe"]))
+sash_mat = kit.cloth("sash", srgb(LOOK["trim"]), roughness=0.6)
+armour = human.shell(body, "armour", "dress.armour", 0.012, 0.008, metal)
+sash = human.shell(body, "sash", "dress.sash", 0.022, 0.01, sash_mat)
+dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.03, 0.008, robe)
+
+# Plates on the armour: horizontal bands in the bump.
+nt = metal.node_tree
+wave = nt.nodes.new("ShaderNodeTexWave")
+wave.wave_type, wave.bands_direction = "BANDS", "Z"
+wave.inputs["Scale"].default_value = 9.0
+wave.inputs["Distortion"].default_value = 1.5
+bump = nt.nodes.new("ShaderNodeBump")
+bump.inputs["Strength"].default_value = 0.35
+nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
+nt.links.new(bump.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])
+
+head_pts = [rest[i] for i, b in enumerate(bones) if b == "head"]
+hair = extras.get(LOOK["hair"])
+hair_pts = human.rest_positions(hair) if hair else []
+top = max(p.z for p in head_pts + hair_pts)
+ring_z = top - 0.075 * HEIGHT / 1.98
+
+
+def girth(points, z, dz=0.02):
+    near = [p for p in points if abs(p.z - z) < dz]
+    xs, ys = [p.x for p in near], [p.y for p in near]
+    return Vector(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, z)), (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
+
+
+centre, sx, sy = girth(head_pts + hair_pts, ring_z)
+if LOOK["crown"] == "kirita":
+    # Arjuna's kirita: a tall tiered crown with a finial.
+    profile = [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.94, 0.055), (1.0, 0.08), (0.84, 0.095), (0.9, 0.125),
+               (0.66, 0.14), (0.72, 0.17), (0.44, 0.185), (0.3, 0.21), (0.18, 0.225), (0.24, 0.245), (0.12, 0.27), (0.02, 0.29)]
+else:
+    # A king's mukut: lower, domed.
+    profile = [(1.02, -0.01), (1.06, 0.03), (1.0, 0.07), (0.86, 0.12), (0.62, 0.16), (0.34, 0.19), (0.12, 0.21), (0.04, 0.24)]
+crown = human.lathe("crown", profile, centre, sx, sy, trim, dress)
+human.skin_to_bone(crown, arm, "head")
+front = Vector((centre.x, centre.y - sy * 1.04, ring_z + 0.035))
+jewel = human.torus("crown_jewel", front, 0.012, 0.009, (0, -1, 0), kit.plain("ruby", (0.5, 0.02, 0.04), roughness=0.15), dress)
+human.skin_to_bone(jewel, arm, "head")
+
+neck = human.bone_point(arm, "neck_01")
+necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
+human.skin_to_bone(necklace, arm, "spine_03")
+for side, sgn in (("l", 1), ("r", -1)):
+    a0, a1 = human.bone_point(arm, f"upperarm_{side}", 0), human.bone_point(arm, f"upperarm_{side}", 1)
+    band_ = human.torus(f"armlet_{side}", a0.lerp(a1, 0.38), 0.05, 0.008, a1 - a0, trim, dress)
+    human.skin_to_bone(band_, arm, f"upperarm_{side}")
+    f0, f1 = human.bone_point(arm, f"lowerarm_{side}", 0), human.bone_point(arm, f"lowerarm_{side}", 1)
+    cuff = human.torus(f"bracelet_{side}", f0.lerp(f1, 0.86), 0.034, 0.007, f1 - f0, trim, dress)
+    human.skin_to_bone(cuff, arm, f"lowerarm_{side}")
+    ear = human.bone_point(arm, "head") + Vector((0.074 * sgn, 0.0, 0.0))
+    ring_ = human.torus(f"kundala_{side}", ear, 0.016, 0.004, (1, 0, 0), trim, dress)
+    human.skin_to_bone(ring_, arm, "head")
+
+# Quiver on the back, over the right shoulder, with fletchings.
+leather = kit.plain("leather", (0.16, 0.07, 0.03), roughness=0.55)
+q0, q1 = Vector((0.07, 0.15, 1.16)), Vector((-0.13, 0.17, 1.70))
+quiver = kit.rod("quiver", q0, q1, 0.045, leather, dress)
+human.skin_to_bone(quiver, arm, "spine_03")
+feather = kit.cloth("fletch", srgb("#e8e0d0"), roughness=0.7)
+axis = (q1 - q0).normalized()
+for k in range(6):
+    off = Vector((math.cos(k) * 0.025, math.sin(k * 1.7) * 0.02, 0))
+    f = kit.rod(f"fletch_{k}", q1 + off - axis * 0.02, q1 + off + axis * 0.07, 0.008, feather, dress, segments=6, taper=0.4)
+    human.skin_to_bone(f, arm, "spine_03")
+
+# ── Into the game: three-quarters to the camera, hips on the chariot ────────
+S = 1.25 / HEIGHT  # 125 px tall
+human.place(arm, 90 - 40, S, "pelvis", (-0.08, 0.0, 0.78))
+
+# ── The aim: arms by IK to the bow and string, head along the aim ──────────
+PIVOT = Vector((GRID["pivot"][0] / 100, 0.0, -GRID["pivot"][1] / 100))
+BRACE, DRAW = GRID["brace"] / 100, GRID["draw"] / 100
+HALF = 0.36  # half the bow's length, braced
+mw = arm.matrix_world
+shoulder_l = mw @ arm.data.bones["upperarm_l"].head_local
+reach = (arm.data.bones["upperarm_l"].length + arm.data.bones["lowerarm_l"].length) * S * 0.94
+head_y = (mw @ arm.data.bones["head"].head_local).y
+bow_y = shoulder_l.y + 0.01
+WRIST = 0.03  # grip centre beyond the wrist
+
+
+def grip_for(a):
+    """Where the bow hand holds the bow at aim angle a (radians, local, negative up): on the aim line, at arm's reach."""
+    d = Vector((math.cos(a), 0, -math.sin(a)))
+    rel = PIVOT - shoulder_l
+    rel.y = 0
+    r2 = reach**2 - (bow_y - shoulder_l.y) ** 2
+    # |rel + d (L - WRIST)|² = r2
+    b = rel.dot(d)
+    t = -b + math.sqrt(max(0.0, b * b - (rel.length_squared - r2)))
+    return PIVOT + d * (t + WRIST), d
+
+
+def empty(name):
+    e = bpy.data.objects.new(name, None)
+    dress.objects.link(e)
+    return e
+
+
+wrist_l, wrist_r = empty("ik.wrist_l"), empty("ik.wrist_r")
+pole_l, pole_r = empty("ik.pole_l"), empty("ik.pole_r")
+shoulder_r = mw @ arm.data.bones["upperarm_r"].head_local
+pole_l.location = shoulder_l + Vector((0.05, 0.3, -0.35))
+pole_r.location = shoulder_r + Vector((-0.35, -0.25, 0.1))
+human.ik(arm, "lowerarm_l", wrist_l, pole_l, math.radians(-90))
+human.ik(arm, "lowerarm_r", wrist_r, pole_r, math.radians(-90))
+human.curl(arm, "l", 75, thumb=30)
+human.curl(arm, "r", 55, thumb=20)
+
+
+def make_bow(stage, p):
+    """The bow at draw stage p, in its own frame: x along the aim from the grip, z along the bow."""
+    tip_u = -(BRACE + 0.07 * p)
+    flick = 0.035
+    amp = -tip_u + flick
+    h = HALF - 0.03 * p
+    cu = bpy.data.curves.new(f"bow_{stage}", "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 0.013
+    cu.bevel_resolution = 3
+    cu.use_fill_caps = True
+    sp = cu.splines.new("POLY")
+    n = 33
+    sp.points.add(n - 1)
+    for i in range(n):
+        v = -h + 2 * h * i / (n - 1)
+        s = abs(v) / h
+        sm = max(0.0, min(1.0, (s - 0.72) / 0.28))
+        u = -amp * s**1.7 + flick * sm * sm * (3 - 2 * sm)
+        sp.points[i].co = (u, 0, v, 1)
+        sp.points[i].radius = 1.25 - 0.75 * s
+    wood = kit.wood(f"bow_wood_{stage}", colour=(0.42, 0.2, 0.07) if LOOK["bow"] == "gandiva" else (0.3, 0.17, 0.08))  # light horn and wood, to read against the ground
+    cu.materials.append(wood)
+    bow = bpy.data.objects.new(f"bow_{stage}", cu)
+    dress.objects.link(bow)
+    grip = kit.rod(f"bow_grip_{stage}", Vector((0, 0, -0.045)), Vector((0, 0, 0.045)), 0.016,
+                   kit.cloth("grip", srgb("#9a1c1c") if LOOK["bow"] == "gandiva" else (0.12, 0.06, 0.03)), dress)
+    grip.parent = bow
+    for sgn in (1, -1):
+        cap = kit.rod(f"bow_tip_{stage}_{sgn}", Vector((tip_u, 0, sgn * (h - 0.02))), Vector((tip_u + 0.004, 0, sgn * (h + 0.006))),
+                      0.008, trim, dress, taper=0.5)
+        cap.parent = bow
+        if LOOK["bow"] == "gandiva":  # gold bands along the limbs
+            for t in (0.3, 0.6):
+                vv = sgn * h * t
+                uu = -amp * t**1.7
+                gb = kit.rod(f"bow_band_{stage}_{sgn}_{t}", Vector((uu - 0.004, 0, vv - 0.006)), Vector((uu + 0.004, 0, vv + 0.006)), 0.014, trim, dress)
+                gb.parent = bow
+    return bow, tip_u, h
+
+
+bows = [make_bow(i, p) for i, p in enumerate(GRID["powers"])]
+anchor = {k: empty(f"anchor.aim.{k}") for k in ("tipA", "tipB", "nock0", "nock1")}
+pivot_aim = empty("pivot.aim")
+pivot_aim.location = PIVOT
+pivot_body = empty("pivot.body")
+
+IDLE = None
+frame = 1
+for ai, deg in enumerate(GRID["angles"]):
+    a = math.radians(deg)
+    grip, d = grip_for(a)
+    n = Vector((math.sin(a), 0, math.cos(a)))
+    gy = Vector((grip.x, bow_y, grip.z))
+    for si, p in enumerate(GRID["powers"]):
+        nock = grip - d * (BRACE + (DRAW - BRACE) * p)
+        wrist_l.location = gy - d * WRIST
+        wrist_r.location = Vector((nock.x, head_y - 0.05, nock.z)) - d * 0.04 + n * -0.012
+        for e in (wrist_l, wrist_r):
+            e.keyframe_insert("location", frame=frame)
+        for bi, (bow, tip_u, h) in enumerate(bows):
+            bow.location = gy
+            bow.rotation_euler = (0, a, 0)
+            bow.hide_render = bi != si
+            bow.keyframe_insert("location", frame=frame)
+            bow.keyframe_insert("rotation_euler", frame=frame)
+            bow.keyframe_insert("hide_render", frame=frame)
+            for c in bow.children:
+                c.hide_render = bi != si
+                c.keyframe_insert("hide_render", frame=frame)
+        bow, tip_u, h = bows[si]
+        anchor["tipA"].location = grip + d * tip_u + n * h
+        anchor["tipB"].location = grip + d * tip_u - n * h
+        anchor["nock0"].location = grip - d * BRACE
+        anchor["nock1"].location = grip - d * DRAW
+        for e in anchor.values():
+            e.keyframe_insert("location", frame=frame)
+        # Head and neck: turned from the three-quarter body to profile, pitched with the aim.
+        human.rotate_world(arm, "neck_01", human.world_rot((0, 0, 1), 16) @ human.world_rot((0, 1, 0), deg * 0.22))
+        human.rotate_world(arm, "head", human.world_rot((0, 0, 1), 24) @ human.world_rot((0, 1, 0), deg * 0.3))
+        human.key_pose(arm, frame, {"neck_01", "head"})
+        if deg == GRID["angles"][5] and p == 0:
+            IDLE = frame
+        frame += 1
+human.key_pose(arm, 1, {b.name for b in arm.pose.bones if b.name.split("_")[0] in {"index", "middle", "ring", "pinky", "thumb"}})
+for o in (wrist_l, wrist_r, *anchor.values(), *[b for b, _, _ in bows]):
+    ad = o.animation_data
+    if ad and ad.action:
+        for fc in getattr(ad.action, "fcurves", []):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+
+# ── Parts ───────────────────────────────────────────────────────────────────
+c_body = kit.part("body", scene)
+for o in (torso, armour, sash, dhoti, quiver, necklace, *[o for o in dress.objects if o.name.startswith("fletch")]):
+    c_body.objects.link(o)
+c_body.objects.link(pivot_body)
+
+c_aim = kit.part("aim", scene)
+aim_objs = [upper, crown, jewel, *extras.values(), *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "kundala", "bow"))]]
+for o in aim_objs:
+    c_aim.objects.link(o)
+for o in (torso, armour, sash, quiver):
+    if o.name not in c_aim.objects:
+        c_aim.objects.link(o)
+c_aim["holdout"] = ",".join(o.name for o in (torso, armour, sash, quiver))
+c_aim["frames"] = [1, frame - 1]
+c_aim["fps"] = 1
+c_aim["loop"] = False
+for o in (*anchor.values(), pivot_aim):
+    c_aim.objects.link(o)
+for c in (c_body, c_aim):  # the rig and its IK targets must be in the view layer to pose the parts
+    for o in (arm, wrist_l, wrist_r, pole_l, pole_r):
+        c.objects.link(o)
+for lc in bpy.context.view_layer.layer_collection.children:
+    lc.exclude = not lc.name.startswith("part.")
+for o in list(scene.collection.objects):
+    if o.type != "LIGHT":  # MPFB's objects: each part shows only its own
+        scene.collection.objects.unlink(o)
+scene.frame_current = IDLE
+scene.frame_set(IDLE)
+bpy.ops.wm.save_as_mainfile(filepath=OUT)
+print("saved", OUT, WHO, "frames", frame - 1, "idle", IDLE)

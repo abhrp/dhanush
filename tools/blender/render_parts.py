@@ -15,6 +15,11 @@ properties on the collection:
   blur_deg, blur_axis ("x"|"y"|"z"): also render <name>_blur with
           rotational motion blur of the part's root object about its origin
   pad     extra px around the part's bounds (default 4)
+  holdout comma-separated names of objects in the part that only hide
+          what is behind them (e.g. the torso, behind which the far arm
+          passes): rendered as holes, left out of the bounds
+
+Anchors of an animated part are written for every frame (they may move).
 
 An empty "pivot.<name>" in the collection sets the pivot (else the scene
 origin); empties "anchor.<name>.<anchor>" become anchors. Lights and the
@@ -99,8 +104,13 @@ def show_only(target):
             child.exclude = child.name != target.name
 
 
+def holdouts(c):
+    return set(filter(None, c.get("holdout", "").split(",")))
+
+
 def objects_of(c):
-    return [o for o in c.all_objects if o.type in {"MESH", "CURVE"}]
+    held = holdouts(c)
+    return [o for o in c.all_objects if o.type in {"MESH", "CURVE"} and o.name not in held]
 
 
 def bounds(c, frames):
@@ -158,20 +168,29 @@ for c in parts:
     def to_px(v, x0=x0, z1=z1):
         return [round((v.x - x0) * PX_PER_BU, 1), round((z1 - v.z) * PX_PER_BU, 1)]
 
+    def anchors_now(c=c, name=name, to_px=to_px):
+        return {
+            o.name.split(".", 2)[2]: to_px(o.matrix_world.translation)
+            for o in c.all_objects
+            if o.name.startswith(f"anchor.{name}.")
+        }
+
+    held = [o for o in c.all_objects if o.name in holdouts(c)]
+    for o in held:
+        o.is_holdout = True
+    scene.frame_set(frames[0])
     pivot_obj = c.all_objects.get(f"pivot.{name}")
-    pivot = pivot_obj.matrix_world.translation if pivot_obj else Vector((0, 0, 0))
-    anchors = {
-        o.name.split(".", 2)[2]: to_px(o.matrix_world.translation)
-        for o in c.all_objects
-        if o.name.startswith(f"anchor.{name}.")
-    }
+    pivot = pivot_obj.matrix_world.translation.copy() if pivot_obj else Vector((0, 0, 0))
     pattern = f"{name}_*" if span else name
     meta["pivots"][pattern] = to_px(pivot)
-    if anchors:
+    anchors = anchors_now()
+    if anchors and not span:
         meta["anchors"][pattern] = anchors
     if span:
         for i, f in enumerate(frames):
             scene.frame_set(f)
+            if anchors:
+                meta["anchors"][f"{name}_{i + 1:04d}"] = anchors_now()
             render(os.path.join(OUT, f"{name}_{i + 1:04d}"))
         meta["animations"][name] = {"frames": f"{name}_*", "fps": c.get("fps", 24), "loop": bool(c.get("loop", True))}
     else:
@@ -198,6 +217,8 @@ for c in parts:
         root.animation_data_clear()
         root.rotation_euler = base
         meta["pivots"][f"{name}_blur"] = to_px(pivot)
+    for o in held:
+        o.is_holdout = False
     print(f"{name}: {len(frames)} frame(s), {w}×{h} px")
 
 with open(os.path.join(OUT, "pack.json"), "w") as fh:
