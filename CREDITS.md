@@ -38,6 +38,6 @@ Recorded sounds are cut into `public/sfx` by `npm run sfx` (`tools/audio/sfx.ts`
 | --- | --- | --- |
 | [Blender](https://www.blender.org) | GPL-3.0 (output is the user's) | All rendered sprites |
 | [MPFB](https://extensions.blender.org/add-ons/mpfb/) with the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | GPL-3.0 code; CC0 assets and output | Human figures |
-| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Apache-2.0 model, MIT runtime | Narration voice-over |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Apache-2.0 model and voices, MIT runtime | Narration voice-over (`public/voice`, voice `bm_george`) |
 | [FFmpeg](https://ffmpeg.org) | LGPL-2.1+ (output is the user's) | Cut and encoded sounds and music |
 | [KTX-Software](https://github.com/KhronosGroup/KTX-Software) | Apache-2.0 | Compressed textures; its transcoder ships in `public/transcoders` |

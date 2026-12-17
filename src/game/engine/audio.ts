@@ -10,6 +10,7 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private bus: GainNode | null = null;
   private music: GainNode | null = null;
+  private voice: GainNode | null = null;
   private muted = false;
 
   constructor(private readonly volume = 0.7) {}
@@ -27,9 +28,13 @@ export class AudioEngine {
       // Music has its own bus so ending a round doesn't stop the score.
       const music = ctx.createGain();
       music.connect(master);
+      // Narration has its own too, above the music, which it ducks.
+      const voice = ctx.createGain();
+      voice.connect(master);
       this.ctx = ctx;
       this.master = master;
       this.music = music;
+      this.voice = voice;
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
@@ -42,6 +47,16 @@ export class AudioEngine {
   /** The context and the music bus (lives across rounds), or null before unlock(). */
   get musicOutput(): { ctx: AudioContext; out: AudioNode } | null {
     return this.ctx && this.music ? { ctx: this.ctx, out: this.music } : null;
+  }
+
+  /** The context and the narration bus, or null before unlock(). */
+  get voiceOutput(): { ctx: AudioContext; out: AudioNode } | null {
+    return this.ctx && this.voice ? { ctx: this.ctx, out: this.voice } : null;
+  }
+
+  /** Lower the music under narration (1 = full level). */
+  duckMusic(level: number): void {
+    if (this.ctx && this.music) this.music.gain.setTargetAtTime(level, this.ctx.currentTime, 0.25);
   }
 
   /** Fade out whatever is playing and open a fresh bus for a new round. */
@@ -90,5 +105,6 @@ export class AudioEngine {
     this.master = null;
     this.bus = null;
     this.music = null;
+    this.voice = null;
   }
 }

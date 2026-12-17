@@ -18,7 +18,8 @@
     "art:env": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/env.ts",
     "art": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/art.ts",
     "art:banners": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/art/banners.ts",
-    "sfx": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/audio/sfx.ts"
+    "sfx": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/audio/sfx.ts",
+    "voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/audio/voice.ts"
   },
   "dependencies": {
     "next": "16.5.2",

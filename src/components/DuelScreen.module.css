@@ -171,6 +171,37 @@
   content: "— ";
 }
 
+.narration span {
+  transition: color 0.3s, text-shadow 0.3s;
+}
+
+/* While Sanjaya speaks, the sentence he is on stands out. */
+.speaking span {
+  color: rgba(244, 230, 204, 0.55);
+}
+
+.narration .spoken {
+  color: #fff6e2;
+  text-shadow: 0 0 0.6em rgba(255, 196, 110, 0.45);
+}
+
+.hear {
+  margin-left: 0.8em;
+  padding: 0.1em 0.6em;
+  font: inherit;
+  font-size: 0.9em;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.hear:hover,
+.hear:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .controls {
   list-style: none;
   color: var(--muted);

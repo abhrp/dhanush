@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS, HEROES, isHero, type HeroId } from "@/game/data/archers";
 import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
 import { difficultyFor } from "@/game/data/difficulty";
-import { BATTLEFIELD, JOURNEYS } from "@/game/data/duels";
+import { BATTLEFIELD, JOURNEYS, sentences } from "@/game/data/duels";
+import { cueAt, voiceLine } from "@/game/data/voice";
+import { Narrator } from "@/game/engine/narrator";
 import { atlasUrl, sceneAtlases, sceneOf } from "@/game/data/art";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
 import { atlasLoadItems } from "@/game/assets/pages";
@@ -94,6 +96,11 @@ export default function DuelScreen() {
   const audioRef = useRef<AudioEngine | null>(null);
   const musicRef = useRef<Music<TrackName> | null>(null);
   const samplesRef = useRef<SampleBank<SampleName> | null>(null);
+  const narratorRef = useRef<Narrator | null>(null);
+  const [voiceOn, setVoiceOn] = useState(true);
+  /** The sentence of the narration being spoken (null when silent), and whether it is speaking. */
+  const [spoken, setSpoken] = useState<number | null>(null);
+  const [speaking, setSpeaking] = useState(false);
   const hoofbeatsRef = useRef<Hoofbeats | null>(null);
   const loaderRef = useRef<AssetLoader | null>(null);
   /** The pending duel start while its assets load (null when none). */
@@ -124,6 +131,8 @@ export default function DuelScreen() {
     music.setEnabled(load("music", true));
     setMusicOn(music.isEnabled);
     musicRef.current = music;
+    narratorRef.current = new Narrator(audio, loader);
+    setVoiceOn(load("voice", true));
     // Recorded sounds where there are any (else the synth), and each chariot's hoofbeats.
     const samples = new SampleBank<SampleName>(SAMPLE_FILES, loader);
     samplesRef.current = samples;
@@ -181,6 +190,8 @@ export default function DuelScreen() {
       audioRef.current = null;
       musicRef.current = null;
       hoofbeatsRef.current?.stop();
+      narratorRef.current?.stop();
+      narratorRef.current = null;
       hoofbeatsRef.current = null;
     };
   }, []);
@@ -297,6 +308,61 @@ export default function DuelScreen() {
       return !m;
     });
   }, []);
+
+  const line = voiceLine(heroId, level, duel.narration);
+  const lineFile = line?.file;
+
+  /** Speak the duel's introduction (audio must be unlocked), captioning each sentence as it goes. */
+  const speak = useCallback(() => {
+    const n = narratorRef.current;
+    const l = voiceLine(heroRef.current, levelRef.current, JOURNEYS[heroRef.current][levelRef.current - 1].narration);
+    if (!n || !l) return;
+    setSpeaking(true);
+    void n.play(l.file, (t) => {
+      if (t === null) {
+        setSpeaking(false);
+        setSpoken(null);
+      } else setSpoken(cueAt(l.cues, t));
+    });
+  }, []);
+
+  const hush = useCallback(() => {
+    narratorRef.current?.stop();
+    setSpeaking(false);
+    setSpoken(null);
+  }, []);
+
+  // Sanjaya speaks each introduction as it appears, once the browser allows sound.
+  useEffect(() => {
+    if (status !== "intro" || !voiceOn || !audioReady || muted || !lineFile) return;
+    speak();
+    return hush;
+  }, [status, voiceOn, audioReady, muted, lineFile, speak, hush]);
+
+  /** The intro's play button: unlock audio if need be (a click allows it) and speak, or stop. */
+  const toggleVoice = useCallback(() => {
+    if (narratorRef.current?.speaking) return hush();
+    const a = audioRef.current;
+    if (!a) return;
+    if (!audioReady) {
+      const m = load("muted", false);
+      setMuted(m);
+      a.setMuted(m);
+      a.unlock();
+      setAudioReady(true);
+      if (load("voice", true) && !m) return; // the effect above speaks once audio is ready
+    }
+    speak();
+  }, [audioReady, speak, hush]);
+
+  const chooseVoice = useCallback(
+    (on: boolean) => {
+      setVoiceOn(on);
+      save("voice", on);
+      if (!on) hush();
+    },
+    [hush],
+  );
 
   const toggleMusic = useCallback(() => {
     setMusicOn((on) => {
@@ -590,6 +656,8 @@ export default function DuelScreen() {
           webgl={webgl}
           renderer={rendererPref ?? "webgl"}
           onRenderer={chooseRenderer}
+          voice={voiceOn}
+          onVoice={chooseVoice}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -644,9 +712,24 @@ export default function DuelScreen() {
           <p className={styles.devanagari}>
             {hero.devanagari} · {foe.devanagari}
           </p>
-          <blockquote className={styles.narration}>
-            {duel.narration}
-            <cite>Sanjaya</cite>
+          <blockquote className={`${styles.narration} ${speaking ? styles.speaking : ""}`}>
+            {sentences(duel.narration).map((s, i) => (
+              <span key={i} className={i === spoken ? styles.spoken : undefined}>
+                {s}{" "}
+              </span>
+            ))}
+            <cite>
+              Sanjaya
+              {line && (
+                <button
+                  className={styles.hear}
+                  onClick={toggleVoice}
+                  aria-label={speaking ? "Stop the narration" : "Hear Sanjaya speak"}
+                >
+                  {speaking ? "■ Stop" : "▶ Hear"}
+                </button>
+              )}
+            </cite>
           </blockquote>
           <ul className={styles.controls}>
             <li>

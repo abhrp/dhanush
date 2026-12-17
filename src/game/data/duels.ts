@@ -175,3 +175,8 @@ export const JOURNEYS: Record<HeroId, DuelDef[]> = {
 
 /** The opening duel of Arjuna's journey. */
 export const FIRST_DUEL: DuelDef = JOURNEYS.arjuna[0];
+
+/** A narration's sentences: how it is spoken (tools/audio/voice.ts) and captioned. */
+export function sentences(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/).filter(Boolean);
+}

@@ -5,6 +5,11 @@ import type { BloodLevel } from "@/game/duel/game";
 import type { Quality } from "@/game/duel/render/quality";
 import styles from "./DuelScreen.module.css";
 
+const VOICE_CHOICES: { value: boolean; label: string; hint: string }[] = [
+  { value: true, label: "Spoken", hint: "Sanjaya speaks each duel's introduction" },
+  { value: false, label: "Text only", hint: "Read it yourself; a button still plays it" },
+];
+
 const BLOOD_CHOICES: { value: BloodLevel; label: string; hint: string }[] = [
   { value: "full", label: "Full", hint: "Sprays, wounds and stains on the ground" },
   { value: "low", label: "Low", hint: "A little dark spray, no pools or stains" },
@@ -33,6 +38,8 @@ export function SettingsPanel({
   webgl,
   renderer,
   onRenderer,
+  voice,
+  onVoice,
   onClose,
 }: {
   blood: BloodLevel;
@@ -43,6 +50,8 @@ export function SettingsPanel({
   webgl: boolean;
   renderer: "webgl" | "canvas";
   onRenderer: (r: "webgl" | "canvas") => void;
+  voice: boolean;
+  onVoice: (on: boolean) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -79,6 +88,16 @@ export function SettingsPanel({
                 checked={blood === c.value}
                 onChange={() => onBlood(c.value)}
               />
+              <span className={styles.choiceLabel}>{c.label}</span>
+              <span className={styles.choiceHint}>{c.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.settingsGroup}>
+          <legend>Narration</legend>
+          {VOICE_CHOICES.map((c) => (
+            <label key={c.label} className={`${styles.choice} ${voice === c.value ? styles.choiceOn : ""}`}>
+              <input type="radio" name="voice" checked={voice === c.value} onChange={() => onVoice(c.value)} />
               <span className={styles.choiceLabel}>{c.label}</span>
               <span className={styles.choiceHint}>{c.hint}</span>
             </label>
