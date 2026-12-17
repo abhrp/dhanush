@@ -55,9 +55,14 @@ export class Flipbooks {
     return !!this.atlas;
   }
 
+  /** A single frame (a still such as "naga_head"), or null before the atlas arrives. */
+  frame(name: string): Texture | null {
+    return this.atlas?.manifest.frames[name] ? this.atlas.frame(name) : null;
+  }
+
   /** Whether the atlas has an animation (e.g. "fireball_fire"). */
   has(anim: string): boolean {
-    return !!this.atlas?.manifest.animations[anim];
+    return !!(this.atlas?.manifest.animations[anim] ?? this.atlas?.manifest.frames[anim]);
   }
 
   /** Start an animation at (x, y), its pivot (the sim's foot) there. Null if it can't play yet. */

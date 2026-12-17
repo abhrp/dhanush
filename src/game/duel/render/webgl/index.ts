@@ -150,6 +150,7 @@ export class WebglRenderer implements WorldRenderer {
     this.lighting.debug = q.has("lightdebug");
     this.noLight = q.has("nolight");
     this.flipbookPreview = q.has("flipbooks");
+    if (q.has("astratest")) Object.assign(window, { __astraLayer: this.astraLayer }); // dev: inspect the GPU astras
     this.actorLayer.filters = [this.lighting.filter];
     this.applyFilters();
     this.world.addChild(
@@ -367,7 +368,7 @@ export class WebglRenderer implements WorldRenderer {
     }
 
     this.stains.update(view.fx.stains);
-    this.arrows.update(view, this.astraLayer.drawsArrow);
+    this.arrows.update(view, this.astraLayer.drawsShaft);
     this.particles.update(view.fx.particles);
     if (this.testAtlas) {
       const { atlas, pass, sprites } = this.testAtlas;

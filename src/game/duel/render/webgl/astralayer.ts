@@ -176,6 +176,11 @@ export class AstraLayer {
   private sheets: Sheet[] = [];
   /** Lightning bolts: the path AstraFx chose, forked and redrawn as it flickers. */
   private bolts: { g: Graphics; age: number; life: number; pts: { x: number; y: number }[]; seed: number }[] = [];
+  /** Serpents' bodies, redrawn each frame along their arrows' paths; their heads, by arrow id. */
+  private readonly serpentBodies = new Graphics();
+  private readonly serpentHeads = new Map<number, Sprite>();
+  /** Garudas of fire in flight, by arrow id: the flames that make him. */
+  private readonly garudas = new Map<number, { parts: Play[]; core: Sprite; t: number }>();
   /** The trance's halo over an archer Sammohanastra has struck. */
   private readonly halos: Record<Side, Graphics> = { player: new Graphics(), enemy: new Graphics() };
   private textures: { rain: Texture; wind: Texture; cloud: Texture; column: Texture; glow: Texture; ring: Texture } | null = null;
@@ -188,8 +193,12 @@ export class AstraLayer {
   /** Whether this layer draws the effect (so the overlay must not). */
   handles = (e: Effect): boolean => this.claimed.has(e);
 
-  /** Whether this layer (with the arrow layer's shaft) draws the astra arrow (so the overlay must not). */
-  drawsArrow = (a: Arrow): boolean => this.books.ready && a.astra === "agneya";
+  /** Whether this layer draws the astra arrow (so the overlay must not). */
+  drawsArrow = (a: Arrow): boolean =>
+    this.books.ready && (a.astra === "agneya" || (a.astra === "sauparna") || (a.astra === "naga" && this.books.has("naga_head")));
+
+  /** Astra arrows whose shaft the arrow layer draws under this layer's dressing (Agneyastra's burning head). */
+  drawsShaft = (a: Arrow): boolean => this.books.ready && a.astra === "agneya";
 
   update(view: DuelView, dt: number, air: Atmosphere): void {
     if (view.astraFx !== this.fx) {
@@ -210,11 +219,18 @@ export class AstraLayer {
       for (const q of due) q.run();
     }
     this.followArrows(view.sim.arrows);
+    this.drawSerpents(view);
+    this.flyGarudas(view.sim.arrows, dt);
     for (const f of this.fires) f.age += dt;
     this.fires = this.fires.filter((f) => f.age < f.life);
     this.updateSheets(dt);
     this.updateBolts(dt);
     this.updateHalos(view);
+  }
+
+  /** A still from the flipbook atlas (the serpent's head), once it has arrived. */
+  private atlasFrame(name: string): Texture | null {
+    return this.books.frame(name);
   }
 
   private tex() {
@@ -306,6 +322,11 @@ export class AstraLayer {
     this.sheets = [];
     for (const b of this.bolts) b.g.destroy();
     this.bolts = [];
+    for (const h of this.serpentHeads.values()) h.destroy();
+    this.serpentHeads.clear();
+    this.serpentBodies.clear();
+    for (const g of this.garudas.values()) g.core.destroy();
+    this.garudas.clear();
   }
 
   private later(delay: number, run: () => void): void {
@@ -360,6 +381,30 @@ export class AstraLayer {
     }
     if (e.astra === "prajna" && (e.kind === "ring" || e.kind === "glory")) {
       this.prajna(e);
+      return true;
+    }
+    if (e.astra === "naga" && (e.kind === "venom" || e.kind === "ring")) {
+      // Green mist where the serpent is loosed or strikes, and venom smoke coiling up from the strike.
+      const strike = e.kind === "venom";
+      this.books.play("mist_smoke", e.x, e.y + 24, { scale: strike ? 0.7 : 0.45, tint: 0x7ee0a0, alpha: 0.75 });
+      if (strike) {
+        for (const [i, dx] of [-16, 14].entries()) {
+          this.later(0.1 + i * 0.15, () =>
+            this.books.play("smoke_smoke", e.x + dx, e.y + 40, { scale: 0.35, tint: 0x3d8c5a, alpha: 0.6, fadeIn: 0.2, fadeOut: 0.8, speed: 1.8, flipX: i === 1 }),
+          );
+        }
+      }
+      return true;
+    }
+    if (e.astra === "sauparna" && (e.kind === "ring" || e.kind === "glory")) {
+      // Garuda's talons strike: a flash of gold, his fire bursting, the air thrown back.
+      const t = this.tex();
+      this.bloom(t.glow, e.x, e.y, 200, 200, 0xffe08a, { life: 0.7, fadeIn: 0.02, fadeOut: 0.6, grow: 1.6 });
+      this.bloom(t.ring, e.x, e.y, 50, 50, 0xffcc4d, { life: 0.8, fadeIn: 0.02, fadeOut: 0.6, grow: 6 });
+      if (e.phase === "counter") {
+        this.books.play("fireball_fire", e.x, e.y + 10, { scale: 0.55, blend: "add", tint: 0xffd890, speed: 1.4 });
+        this.shock.add(e.x, e.y, 220, 0.6, 9);
+      }
       return true;
     }
     if (e.astra === "aindra" && e.kind === "bolt" && e.pts) {
@@ -561,11 +606,154 @@ export class AstraLayer {
     this.fires.push({ x, y: GROUND_Y - 10, age: 0, life: 3.2, radius: 260, intensity: 1.3, seed: x * 0.37 });
   }
 
+  /**
+   * Nagastra's serpent: a body tapering back along the path the arrow has
+   * flown, rippling, deep green edged in gold, and the rendered hooded head
+   * at the front facing the way it flies.
+   */
+  private drawSerpents(view: DuelView): void {
+    const g = this.serpentBodies.clear();
+    if (!g.parent) this.view.addChildAt(g, 0);
+    const alive = new Set<number>();
+    for (const a of view.sim.arrows) {
+      if (a.astra !== "naga" || !this.drawsArrow(a)) continue;
+      alive.add(a.id);
+      const trail = view.astraFx.trailOf(a.id) ?? [];
+      const pts = [...trail, { x: a.x, y: a.y }];
+      const angle = Math.atan2(a.vy, a.vx);
+      // The neck joins the head's pivot a little behind the arrow's point.
+      const neck = { x: a.x - Math.cos(angle) * 14, y: a.y - Math.sin(angle) * 14 };
+      pts[pts.length - 1] = neck;
+      if (pts.length > 2) {
+        const n = pts.length;
+        const at = (i: number) => {
+          const p = pts[i];
+          const q = pts[Math.max(0, i - 1)];
+          const nx = -(p.y - q.y);
+          const ny = p.x - q.x;
+          const l = Math.hypot(nx, ny) || 1;
+          const k = i / (n - 1);
+          const wob = Math.sin(this.clock * 16 - i * 0.8) * 5 * (1 - k * 0.6);
+          return { x: p.x + (nx / l) * wob, y: p.y + (ny / l) * wob, k };
+        };
+        const body = pts.map((_, i) => at(i));
+        for (const [width, colour, alpha] of [
+          [12, 0x0a2a14, 1],
+          [9, 0x1e7a40, 1],
+          [3, 0xd8b048, 0.7],
+        ] as const) {
+          for (let i = 1; i < n; i++) {
+            const k = body[i].k;
+            g.moveTo(body[i - 1].x, body[i - 1].y)
+              .lineTo(body[i].x, body[i].y)
+              .stroke({ width: Math.max(1, width * (0.25 + 0.75 * k)), color: colour, alpha, cap: "round" });
+          }
+        }
+      }
+      let head = this.serpentHeads.get(a.id);
+      if (!head) {
+        const t = this.atlasFrame("naga_head");
+        if (!t) continue;
+        head = new Sprite(t);
+        head.anchor.copyFrom(t.defaultAnchor ?? { x: 0.5, y: 0.5 });
+        head.scale.set(0.42);
+        this.view.addChild(head);
+        this.serpentHeads.set(a.id, head);
+      }
+      head.position.set(neck.x, neck.y);
+      // Rendered facing +x; mirrored (not upside down) when it flies leftward.
+      const left = Math.cos(angle) < 0;
+      head.scale.x = left ? -0.42 : 0.42;
+      head.rotation = left ? angle - Math.PI : angle;
+    }
+    for (const [id, h] of this.serpentHeads) {
+      if (alive.has(id)) continue;
+      h.destroy();
+      this.serpentHeads.delete(id);
+    }
+  }
+
+  /**
+   * Sauparnastra: Garuda as a form of divine fire, never a creature of
+   * flesh (§3.1): a blazing core, two wings of flame beating, a tail of
+   * fire streaming behind and a bright crown of light ahead.
+   */
+  private flyGarudas(arrows: readonly Arrow[], dt: number): void {
+    const alive = new Set<number>();
+    for (const a of arrows) {
+      if (a.astra !== "sauparna" || !this.drawsArrow(a)) continue;
+      alive.add(a.id);
+      let gd = this.garudas.get(a.id);
+      if (!gd) {
+        const parts: Play[] = [];
+        const flame = (scale: number, squash = 1) =>
+          this.books.play("flame_fire", a.x, a.y, { scale, squash, blend: "add", life: 60, fadeOut: 0.2, tint: 0xffd890 });
+        // Tail, body, then three flames per wing (root to tip).
+        // Tail, body, then the near wing and the far wing, three feathers of flame each (root to tip).
+        for (const [sc, sq] of [
+          [0.62, 1.5],
+          [0.42, 1],
+          [0.46, 0.7],
+          [0.42, 0.65],
+          [0.36, 0.6],
+          [0.4, 0.7],
+          [0.36, 0.65],
+          [0.3, 0.6],
+        ] as const) {
+          const p = flame(sc, sq);
+          if (p) parts.push(p);
+        }
+        if (parts.length < 8) continue;
+        const core = new Sprite(this.tex().glow);
+        core.anchor.set(0.5);
+        core.blendMode = "add";
+        core.tint = 0xfff0c0;
+        core.width = core.height = 70;
+        this.view.addChild(core);
+        gd = { parts, core, t: 0 };
+        this.garudas.set(a.id, gd);
+      }
+      gd.t += dt;
+      const angle = Math.atan2(a.vy, a.vx);
+      const fwd = { x: Math.cos(angle), y: Math.sin(angle) };
+      const up = { x: fwd.y, y: -fwd.x }; // left of the flight: up, flying right
+      const side = fwd.x >= 0 ? 1 : -1;
+      const place = (p: Play, along: number, across: number, rot: number) => {
+        p.sprite.position.set(a.x + fwd.x * along + up.x * across * side, a.y + fwd.y * along + up.y * across * side);
+        p.sprite.rotation = rot;
+      };
+      const back = angle - Math.PI / 2; // a flame's rise pointing back along the flight
+      const [tail, body, ...wings] = gd.parts;
+      place(tail, -26, 0, back);
+      place(body, -6, 0, back);
+      // Seen from the side, both wings beat on the same side of him: raised high, then swept low.
+      const beat = 0.5 + 0.5 * Math.sin(gd.t * 10);
+      wings.forEach((p, i) => {
+        const far = i >= 3;
+        const k = (i % 3) + 1; // root to tip
+        const lift = (far ? 0.25 : 0.1) + 1.15 * beat; // the wing's angle above the line of flight, back from the shoulder
+        const reach = k * (far ? 12 : 15);
+        const along = (far ? -8 : -3) - Math.cos(lift) * reach;
+        const across = 4 + Math.sin(lift) * reach;
+        place(p, along, across, back + side * (lift + 0.35));
+        p.sprite.alpha = far ? 0.6 : 1;
+      });
+      gd.core.position.set(a.x + fwd.x * 6, a.y + fwd.y * 6);
+      gd.core.alpha = 0.85 + 0.15 * Math.sin(gd.t * 22);
+    }
+    for (const [id, gd] of this.garudas) {
+      if (alive.has(id)) continue;
+      for (const p of gd.parts) this.books.stop(p);
+      gd.core.destroy();
+      this.garudas.delete(id);
+    }
+  }
+
   /** Keep each burning arrowhead on its arrow, its flames streaming back from the tip. */
   private followArrows(arrows: readonly Arrow[]): void {
     const alive = new Set<number>();
     for (const a of arrows) {
-      if (!this.drawsArrow(a)) continue;
+      if (!this.drawsShaft(a)) continue;
       alive.add(a.id);
       let p = this.heads.get(a.id);
       if (!p) {

@@ -19,6 +19,13 @@ Each sim is rendered in up to two passes per frame:
   dust       a sheet of dust thrown sideways (smoke, white: tinted)
   mist       spray and mist, thin and quick (smoke, white: tinted)
 
+And one still, modelled rather than simulated:
+
+  naga_head  Nagastra's serpent: a hooded cobra's head, mighty and divine
+             (deep green scales edged in gold, gold eyes), facing +X and
+             rolled toward the camera so the hood shows; the pivot is
+             where the neck meets the body the game draws
+
 Cells are square, CELL px, the emitter's foot at the pivot (centre of
 the cell's width, PIVOT_Y down). pack.json names each animation.
 """
@@ -160,6 +167,120 @@ def additive(path):
     bpy.data.images.remove(img)
 
 
+def naga_head():
+    """The divine cobra's hooded head (a still), its neck at the cell's centre."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = SAMPLES * 2
+    sc.cycles.device = "GPU"
+    sc.render.resolution_x = sc.render.resolution_y = CELL
+    sc.render.film_transparent = True
+    sc.view_settings.view_transform = "Standard"
+    sc.render.image_settings.color_mode = "RGBA"
+
+    mat = bpy.data.materials.new("scales")
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    coords = nt.nodes.new("ShaderNodeTexCoord")
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 38
+    nt.links.new(coords.outputs["Object"], vor.inputs["Vector"])
+    edge = nt.nodes.new("ShaderNodeValToRGB")  # scale edges gold, faces deep green
+    edge.color_ramp.elements[0].position, edge.color_ramp.elements[0].color = 0.0, (0.004, 0.035, 0.015, 1)
+    edge.color_ramp.elements[1].position, edge.color_ramp.elements[1].color = 0.62, (0.012, 0.11, 0.045, 1)
+    rim = edge.color_ramp.elements.new(0.9)
+    rim.color = (0.55, 0.38, 0.06, 1)
+    nt.links.new(vor.outputs["Distance"], edge.inputs[0])
+    nt.links.new(edge.outputs[0], bsdf.inputs["Base Color"])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.35
+    nt.links.new(vor.outputs["Distance"], bump.inputs["Height"])
+    nt.links.new(bump.outputs[0], bsdf.inputs["Normal"])
+    bsdf.inputs["Roughness"].default_value = 0.35
+    bsdf.inputs["Metallic"].default_value = 0.25
+    # A divine sheen: gold light at the grazing edges.
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.2
+    sheen = nt.nodes.new("ShaderNodeMath")
+    sheen.operation = "POWER"
+    sheen.inputs[1].default_value = 3.0
+    nt.links.new(lw.outputs["Facing"], sheen.inputs[0])
+    nt.links.new(sheen.outputs[0], bsdf.inputs["Emission Strength"])
+    bsdf.inputs["Emission Color"].default_value = (1.0, 0.75, 0.25, 1)
+
+    eye_mat = bpy.data.materials.new("eye")
+    eb = eye_mat.node_tree.nodes["Principled BSDF"]
+    eb.inputs["Base Color"].default_value = (1.0, 0.72, 0.1, 1)
+    eb.inputs["Emission Color"].default_value = (1.0, 0.7, 0.15, 1)
+    eb.inputs["Emission Strength"].default_value = 3.0
+    eb.inputs["Roughness"].default_value = 0.1
+
+    parts = []
+
+    def blob(loc, scale, m=mat, segments=48, shape=None):
+        """An ellipsoid; `shape(x, y, z)` (unit-sphere coords) reshapes each vertex before scaling."""
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=segments // 2, location=loc)
+        o = bpy.context.object
+        if shape:
+            for v in o.data.vertices:
+                v.co = shape(*v.co)
+        o.scale = scale
+        bpy.ops.object.shade_smooth()
+        o.data.materials.append(m)
+        parts.append(o)
+        return o
+
+    # Spine along +X; dorsal +Z; the hood spread laterally (Y), flat dorsoventrally.
+    def hood(x, y, z):
+        # A spade: widest just behind the head (x ≈ 0.35), narrowing to the neck, rounded at the front.
+        w = 0.45 + 0.55 * math.exp(-((x - 0.35) ** 2) / 0.35)
+        return (x, y * w, z * (0.6 + 0.4 * w))
+
+    def head(x, y, z):
+        # Flat-topped, broad at the jaw, tapering to a blunt snout.
+        taper = 1.0 - 0.35 * max(0.0, x)
+        return (x, y * taper, (z * 0.65 if z > 0 else z) * taper)
+
+    blob((-0.03, 0, -0.005), (0.17, 0.17, 0.03), shape=hood)
+    blob((0.17, 0, 0.012), (0.12, 0.06, 0.042), shape=head)
+    for y in (-0.034, 0.034):
+        blob((0.19, y, 0.03), (0.014, 0.012, 0.012), eye_mat, 16)
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.04, depth=0.22, location=(-0.12, 0, 0), rotation=(0, math.pi / 2, 0))
+    neck = bpy.context.object
+    neck.data.materials.append(mat)
+    bpy.ops.object.shade_smooth()
+    parts.append(neck)
+    # Roll so the hood's face turns toward the camera (at -Y), and raise the head a little.
+    root = bpy.data.objects.new("root", None)
+    sc.collection.objects.link(root)
+    for o in parts:
+        o.parent = root
+    root.rotation_euler = (math.radians(62), math.radians(-12), 0)
+    # The neck's end (where the game's body joins) at the origin, the cell's centre.
+    root.location = (0.23 * math.cos(math.radians(12)), 0, -0.23 * math.sin(math.radians(12)))
+
+    cam = bpy.data.cameras.new("cam")
+    cam.type = "ORTHO"
+    cam.ortho_scale = 1.1
+    co = bpy.data.objects.new("cam", cam)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    co.location = (0, -3, 0)
+    co.rotation_euler = (math.pi / 2, 0, 0)
+    sun = bpy.data.lights.new("sun", "SUN")
+    sun.energy = 3.5
+    so = bpy.data.objects.new("sun", sun)
+    sc.collection.objects.link(so)
+    so.rotation_euler = (0.7, -0.3, 0.4)
+    world = bpy.data.worlds.new("w")
+    sc.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.25
+    sc.render.filepath = os.path.join(OUT, "naga_head.png")
+    bpy.ops.render.render(write_still=True)
+
+
 def run(name, P):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -286,6 +407,10 @@ meta_path = os.path.join(OUT, "pack.json")
 if ONLY and os.path.exists(meta_path):
     with open(meta_path) as fh:
         meta = json.load(fh)
+if not ONLY or ONLY == "naga_head":
+    naga_head()
+    meta["pivots"]["naga_head"] = [CELL / 2, CELL / 2]
+    print("naga_head: rendered", flush=True)
 for name, P in SIMS.items():
     if ONLY and name != ONLY:
         continue

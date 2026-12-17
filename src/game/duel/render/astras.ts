@@ -309,6 +309,11 @@ export class AstraFx {
     }
   }
 
+  /** The path a serpent arrow has flown (oldest first), for renderers drawing its body. */
+  trailOf(id: number): readonly { x: number; y: number }[] | undefined {
+    return this.trails.get(id);
+  }
+
   /** Forget trails of arrows that are gone. */
   prune(alive: readonly Arrow[]): void {
     if (!this.trails.size) return;
