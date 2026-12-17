@@ -1,0 +1,121 @@
+{
+ "version": 1,
+ "name": "ratha",
+ "scale": 2,
+ "passes": [
+  "beauty",
+  "normal"
+ ],
+ "pages": [
+  {
+   "w": 256,
+   "h": 400,
+   "files": {
+    "beauty": {
+     "png": "ratha-0.png",
+     "bytes": {
+      "png": 102957,
+      "webp": 26752,
+      "ktx2": 27655
+     },
+     "webp": "ratha-0.webp",
+     "ktx2": "ratha-0.ktx2"
+    },
+    "normal": {
+     "png": "ratha-0.normal.png",
+     "bytes": {
+      "png": 99986,
+      "webp": 71982,
+      "ktx2": 55112
+     },
+     "webp": "ratha-0.normal.webp",
+     "ktx2": "ratha-0.normal.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "body": {
+   "page": 0,
+   "x": 22,
+   "y": 2,
+   "w": 177,
+   "h": 101,
+   "ox": 7,
+   "oy": 7,
+   "sw": 192,
+   "sh": 115,
+   "pivot": [
+    96,
+    163
+   ]
+  },
+  "pole": {
+   "page": 0,
+   "x": 2,
+   "y": 334,
+   "w": 232,
+   "h": 61,
+   "ox": 7,
+   "oy": 7,
+   "sw": 247,
+   "sh": 75,
+   "pivot": [
+    -51.7,
+    146.2
+   ]
+  },
+  "staff": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 16,
+   "h": 328,
+   "ox": 7,
+   "oy": 7,
+   "sw": 30,
+   "sh": 342,
+   "pivot": [
+    94.8,
+    474
+   ],
+   "anchors": {
+    "pennant": [
+     14.8,
+     38
+    ]
+   }
+  },
+  "wheel": {
+   "page": 0,
+   "x": 22,
+   "y": 107,
+   "w": 114,
+   "h": 114,
+   "ox": 7,
+   "oy": 8,
+   "sw": 129,
+   "sh": 129,
+   "pivot": [
+    64,
+    65
+   ]
+  },
+  "wheel_blur": {
+   "page": 0,
+   "x": 140,
+   "y": 107,
+   "w": 114,
+   "h": 114,
+   "ox": 7,
+   "oy": 8,
+   "sw": 129,
+   "sh": 129,
+   "pivot": [
+    64,
+    65
+   ]
+  }
+ },
+ "animations": {}
+}

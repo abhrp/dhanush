@@ -14,7 +14,9 @@ export type ArtPart = (typeof ART_PARTS)[number];
 /**
  * Pre-rendered art for one archer's chariot: for each part, the name of an
  * atlas in public/atlases/<name>/<name>.json. A part with no atlas is drawn
- * with the canvas art (the charioteer, who has none, is left out).
+ * with the canvas art (the charioteer, who has none, is left out). The
+ * chariot atlas also carries the draught pole and the banner staff; the
+ * banner atlas holds each archer's cloth by archer id.
  */
 export type ArtSet = Partial<Record<ArtPart, string>>;
 
@@ -23,8 +25,8 @@ export type ArtSet = Partial<Record<ArtPart, string>>;
  * duel have a set, so a duel never mixes the two looks.
  */
 export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = {
-  arjuna: {},
-  susharma: {},
+  arjuna: { chariot: "ratha", wheel: "ratha", banner: "banners" },
+  susharma: { chariot: "ratha", wheel: "ratha", banner: "banners" },
 };
 
 /** The rendered backdrop (sky, hills, armies, ground) for each time of day that has one. */

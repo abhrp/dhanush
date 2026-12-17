@@ -31,6 +31,12 @@ export const SOURCES = {
     url: `${PH}/Textures/jpg/4k/gravelly_sand/gravelly_sand_rough_4k.jpg`,
     md5: "10b2170aaf14b307be317cc802aafeb6",
   },
+  "hanuman_kalighat_960.jpg": {
+    // Kalighat painting, c. 1880, Cleveland Museum of Art 1980.217 (CC0), via Wikimedia Commons.
+    url:
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Kalighat_painting%2C_19th_century_-_Hanuman_-_1980.217_-_Cleveland_Museum_of_Art.tif/lossy-page1-960px-Kalighat_painting%2C_19th_century_-_Hanuman_-_1980.217_-_Cleveland_Museum_of_Art.tif.jpg",
+    md5: "2d1308c5a7db8cbdd895f063ae465ca8",
+  },
 } as const;
 
 export type SourceName = keyof typeof SOURCES;
@@ -54,7 +60,8 @@ export async function ensureSources(names: readonly SourceName[]): Promise<strin
     const { url, md5: want } = SOURCES[name];
     if (existsSync(path) && (await md5(path)) === want) continue;
     console.log(`  fetching ${name}…`);
-    const res = await fetch(url);
+    // Wikimedia asks automated clients for a descriptive User-Agent.
+    const res = await fetch(url, { headers: { "User-Agent": "dhanush-art-pipeline/1.0" } });
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
     await writeFile(`${path}.part`, Buffer.from(await res.arrayBuffer()));
     const got = await md5(`${path}.part`);

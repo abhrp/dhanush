@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "name": "banners",
+ "scale": 4,
+ "passes": [
+  "beauty"
+ ],
+ "pages": [
+  {
+   "w": 456,
+   "h": 124,
+   "files": {
+    "beauty": {
+     "png": "banners-0.png",
+     "bytes": {
+      "png": 55816,
+      "webp": 6542,
+      "ktx2": 12149
+     },
+     "webp": "banners-0.webp",
+     "ktx2": "banners-0.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "arjuna": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 224,
+   "h": 120,
+   "ox": 0,
+   "oy": 0,
+   "sw": 224,
+   "sh": 120,
+   "pivot": [
+    0,
+    0
+   ]
+  },
+  "susharma": {
+   "page": 0,
+   "x": 230,
+   "y": 2,
+   "w": 224,
+   "h": 120,
+   "ox": 0,
+   "oy": 0,
+   "sw": 224,
+   "sh": 120,
+   "pivot": [
+    0,
+    0
+   ]
+  }
+ },
+ "animations": {}
+}

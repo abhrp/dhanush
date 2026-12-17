@@ -1,0 +1,41 @@
+/**
+ * Build, render and pack one set of sprite parts, in one command:
+ * the builder script → .blend → tools/blender/render_parts.py (every
+ * "part.*" collection, beauty + normal) → pack (KTX2 when KTX-Software is
+ * installed) → public/atlases/<name>/.
+ *
+ *   npm run art -- ratha [--samples 96] [--only wheel]
+ */
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { pack } from "../pack/pack.ts";
+import { blender, hasKtx } from "./blender.ts";
+import { ensureSources, type SourceName } from "./sources.ts";
+
+const SETS: Record<string, { script: string; sources?: SourceName[] }> = {
+  ratha: { script: "tools/blender/ratha.py" },
+};
+
+const [name = "", ...rest] = process.argv.slice(2);
+const set = SETS[name];
+if (!set) throw new Error(`No art set "${name}" (have: ${Object.keys(SETS).join(", ")})`);
+const work = join(".art", name);
+const out = join("public", "atlases", name);
+
+const t0 = Date.now();
+const src = set.sources ? await ensureSources(set.sources) : "";
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work, { recursive: true });
+const blend = join(work, `${name}.blend`);
+console.log("1/3 building…");
+blender(["-b", "--factory-startup", "-P", set.script, "--", blend, ...(src ? [src] : [])]);
+console.log("2/3 rendering parts…");
+blender(["-b", blend, "-P", "tools/blender/render_parts.py", "--", join(work, "renders"), ...rest]);
+const ktx = hasKtx();
+console.log(`3/3 packing${ktx ? " (with KTX2)" : ""}…`);
+rmSync(out, { recursive: true, force: true });
+const m = await pack({ input: join(work, "renders"), out, name, ktx2: ktx });
+console.log(
+  `done in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${Object.keys(m.frames).length} frames, ` +
+    `${m.pages.map((p) => `${p.w}×${p.h}`).join(", ")} → ${out}/${name}.json`,
+);

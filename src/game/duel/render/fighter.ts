@@ -73,9 +73,12 @@ export function fighterPose(f: Fighter, wind: number): FighterPose {
  * them one by one, so each can be swapped for rendered art on its own.
  */
 export const fighterParts = {
-  banner: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose) =>
-    drawBanner(g, look, time, p.stream, p.strength),
-  horses: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose) => drawHorses(g, look, time, p.pace),
+  /** `staff`: also draw the staff (false when it is rendered art). */
+  banner: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose, staff = true) =>
+    drawBanner(g, look, time, p.stream, p.strength, staff),
+  /** `pole`: also draw the draught pole (false when it is rendered art). */
+  horses: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose, pole = true) =>
+    drawHorses(g, look, time, p.pace, pole),
   wheel: (g: CanvasRenderingContext2D, f: Fighter) => drawWheel(g, f.wheel * f.facing),
   archer: (g: CanvasRenderingContext2D, look: ArcherDef) => drawArcher(g, look),
   chariot: (g: CanvasRenderingContext2D, look: ArcherDef) => drawChariotBody(g, look),
@@ -167,8 +170,48 @@ export function drawBodyArrows(
   g.restore();
 }
 
-function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number, dir: number, strength: number): void {
+/** The pennant's shape this frame (local px, facing +x): top and bottom edge at u (0 at the staff, 1 at the tip). */
+export function pennantEdges(time: number, dir: number, strength: number, u: number): { top: [number, number]; bottom: [number, number] } {
   const px = -40;
+  // Flutters faster and flies straighter in a stronger wind.
+  const speed = 4 + strength * 6;
+  const amp = 3 + strength * 3;
+  const droop = 10 * (1 - strength);
+  const wave = Math.sin(time * speed + u * 4) * amp * u + droop * u;
+  return {
+    top: [px + dir * (4 + u * 52), -218 + wave],
+    bottom: [px + dir * (4 + u * 52 - u * 8), -188 + wave - u * 10],
+  };
+}
+
+function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number, dir: number, strength: number, staff = true): void {
+  const px = -40;
+  if (staff) drawStaff(g, px);
+
+  // Pennant
+  g.fillStyle = look.banner;
+  g.beginPath();
+  g.moveTo(px, -218);
+  for (let i = 0; i <= 8; i++) {
+    const [x, y] = pennantEdges(time, dir, strength, i / 8).top;
+    g.lineTo(x, y);
+  }
+  for (let i = 8; i >= 0; i--) {
+    const [x, y] = pennantEdges(time, dir, strength, i / 8).bottom;
+    g.lineTo(x, y);
+  }
+  g.closePath();
+  g.fill();
+  // Emblem
+  const speed = 4 + strength * 6;
+  const droop = 10 * (1 - strength);
+  g.fillStyle = "rgba(255,255,255,0.75)";
+  g.beginPath();
+  g.arc(px + dir * 22, -204 + Math.sin(time * speed + 1.6) * 1.2 + droop * 0.4, 5, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawStaff(g: CanvasRenderingContext2D, px: number): void {
   g.strokeStyle = "#3b2412";
   g.lineWidth = 3;
   g.beginPath();
@@ -178,29 +221,6 @@ function drawBanner(g: CanvasRenderingContext2D, look: ArcherDef, time: number, 
   g.fillStyle = "#e3b53c";
   g.beginPath();
   g.arc(px, -224, 3.5, 0, Math.PI * 2);
-  g.fill();
-
-  // Pennant: flutters faster and flies straighter in a stronger wind.
-  const speed = 4 + strength * 6;
-  const amp = 3 + strength * 3;
-  const droop = 10 * (1 - strength);
-  g.fillStyle = look.banner;
-  g.beginPath();
-  g.moveTo(px, -218);
-  for (let i = 0; i <= 8; i++) {
-    const u = i / 8;
-    g.lineTo(px + dir * (4 + u * 52), -218 + Math.sin(time * speed + u * 4) * amp * u + droop * u);
-  }
-  for (let i = 8; i >= 0; i--) {
-    const u = i / 8;
-    g.lineTo(px + dir * (4 + u * 52 - u * 8), -188 + Math.sin(time * speed + u * 4) * amp * u - u * 10 + droop * u);
-  }
-  g.closePath();
-  g.fill();
-  // Emblem
-  g.fillStyle = "rgba(255,255,255,0.75)";
-  g.beginPath();
-  g.arc(px + dir * 22, -204 + Math.sin(time * speed + 1.6) * 1.2 + droop * 0.4, 5, 0, Math.PI * 2);
   g.fill();
 }
 
@@ -257,14 +277,15 @@ function drawHorse(
   g.restore();
 }
 
-function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, pace: number): void {
-  // Yoke pole
-  g.strokeStyle = "#4a2c14";
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(30, -42);
-  g.lineTo(140, -66);
-  g.stroke();
+function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, pace: number, pole = true): void {
+  if (pole) {
+    g.strokeStyle = "#4a2c14";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(30, -42);
+    g.lineTo(140, -66);
+    g.stroke();
+  }
   drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3, pace); // far horse
   drawHorse(g, 104, -58, look.horse, time, 0, pace);
 }

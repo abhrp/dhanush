@@ -46,3 +46,4 @@ public/transcoders
 .art
 public/atlases/test-*
 .venv-tts
+__pycache__

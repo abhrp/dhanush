@@ -1,12 +1,13 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { ArcherDef } from "@/game/data/archers";
 import type { ArtPart, ArtSet } from "@/game/data/art";
 import { GROUND_Y, type Side } from "../../layout";
-import type { Fighter, StuckArrow } from "../../sim";
+import { CHARIOT_MAX_SPEED, type Fighter, type StuckArrow } from "../../sim";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
+import { Pennant } from "./pennant";
 
 /** Region of a part in local space (origin at the chariot centre on the ground, facing +x). */
 interface Box {
@@ -29,14 +30,32 @@ const BOX: Record<Exclude<ArtPart, "charioteer">, Box> = {
   arms: { x: -70, y: -182, w: 128, h: 128 },
 };
 
+/** A sprite of an atlas frame at its pivot, in local px. */
+function frameSprite(atlas: Atlas, name: string): Sprite {
+  const t: Texture = atlas.frame(name);
+  const s = new Sprite(t);
+  s.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
+  s.scale.set(1 / atlas.manifest.scale);
+  return s;
+}
+
 /** One part: its rendered art when the set has it, else the canvas art. */
 class Part {
   readonly view = new Container();
+  /** Rendered art, drawn under the canvas art (which is hidden once the part is all art). */
+  readonly art = new Container();
   private canvas: CanvasLayer | null = null;
   /** For parts that only change with resolution (archer, chariot): skip redraws. */
   private drawnAt = 0;
 
-  constructor(private readonly box: Box) {}
+  constructor(private readonly box: Box) {
+    this.view.addChild(this.art);
+  }
+
+  /** Hide the canvas art (the part is drawn entirely from rendered art). */
+  hideCanvas(): void {
+    if (this.canvas) this.canvas.sprite.visible = false;
+  }
 
   /** Draw with the canvas art. `still` parts are redrawn only when the resolution changes. */
   paint(res: number, paint: (g: CanvasRenderingContext2D) => void, still = false): void {
@@ -44,6 +63,7 @@ class Part {
       this.canvas = new CanvasLayer();
       this.view.addChild(this.canvas.sprite);
     }
+    this.canvas.sprite.visible = true;
     if (still && this.drawnAt === res) return;
     this.drawnAt = res;
     const b = this.box;
@@ -74,6 +94,9 @@ export class ChariotActor {
     chariot: new Part(BOX.chariot),
     arms: new Part(BOX.arms),
   };
+  /** Rendered ratha parts, once its atlas has loaded. */
+  private ratha: { wheel: Sprite; blur: Sprite } | null = null;
+  private pennant: Pennant | null = null;
   /** Arrows stuck in the chariot (local space) and in the body (leaning with it). */
   private readonly chariotArrows = new Graphics();
   private readonly bodyArrows = new Graphics();
@@ -127,14 +150,65 @@ export class ChariotActor {
     for (const c of Object.values(this.lean)) c.rotation = lean;
 
     const { parts } = this;
-    parts.banner.paint(res, (g) => fighterParts.banner(g, look, time, pose));
-    parts.horses.paint(res, (g) => fighterParts.horses(g, look, time, pose));
-    parts.wheel.paint(res, (g) => fighterParts.wheel(g, f));
+    const ratha = this.buildRatha();
+    const pennant = this.buildPennant(look);
+    if (pennant) {
+      pennant.update(time, pose.stream, pose.strength);
+      parts.banner.hideCanvas();
+    } else {
+      parts.banner.paint(res, (g) => fighterParts.banner(g, look, time, pose, !ratha));
+    }
+    parts.horses.paint(res, (g) => fighterParts.horses(g, look, time, pose, !ratha));
+    if (ratha) {
+      // The wheel turns with the distance driven; at speed its spokes blur.
+      const spin = f.wheel * f.facing;
+      const blur = Math.min(1, Math.max(0, (Math.abs(f.vx) / CHARIOT_MAX_SPEED - 0.25) / 0.5));
+      ratha.wheel.rotation = ratha.blur.rotation = spin;
+      ratha.blur.alpha = blur;
+      ratha.wheel.alpha = 1 - blur * 0.85;
+      parts.wheel.hideCanvas();
+      parts.chariot.hideCanvas();
+    } else {
+      parts.wheel.paint(res, (g) => fighterParts.wheel(g, f));
+      parts.chariot.paint(res, (g) => fighterParts.chariot(g, look), true);
+    }
     parts.archer.paint(res, (g) => fighterParts.archer(g, look), true);
-    parts.chariot.paint(res, (g) => fighterParts.chariot(g, look), true);
     parts.arms.paint(res, (g) => fighterParts.arms(g, f, look, pose));
 
     this.drawStuck(f, shooter, stuck, simTime, wounds);
+  }
+
+  /**
+   * The ratha's rendered parts, built once its atlas is in: the body, the
+   * wheel (in front of the body, as on a real chariot) with its blurred
+   * twin, the draught pole under the horses, and the banner staff.
+   */
+  private buildRatha(): { wheel: Sprite; blur: Sprite } | null {
+    if (this.ratha) return this.ratha;
+    const atlas = this.atlasFor("chariot");
+    if (!atlas) return null;
+    const { parts } = this;
+    parts.chariot.art.addChild(frameSprite(atlas, "body"));
+    const wheel = frameSprite(atlas, "wheel");
+    const blur = frameSprite(atlas, "wheel_blur");
+    for (const w of [wheel, blur]) w.position.set(-8, -28);
+    parts.wheel.art.addChild(wheel, blur);
+    // On the real chariot the wheel is outside the body: draw it over the side.
+    this.root.setChildIndex(parts.wheel.view, this.root.getChildIndex(parts.chariot.view));
+    parts.horses.art.addChild(frameSprite(atlas, "pole"));
+    parts.banner.art.addChild(frameSprite(atlas, "staff"));
+    this.ratha = { wheel, blur };
+    return this.ratha;
+  }
+
+  /** The banner cloth as a live mesh, when the archer's banner is in the banners atlas. */
+  private buildPennant(look: ArcherDef): Pennant | null {
+    if (this.pennant) return this.pennant;
+    const atlas = this.atlasFor("banner");
+    if (!atlas || !atlas.manifest.frames[look.id]) return null;
+    this.pennant = new Pennant(atlas.frame(look.id));
+    this.parts.banner.art.addChild(this.pennant.mesh);
+    return this.pennant;
   }
 
   /** Arrows in the chariot and the body, with wounds that drip (as in drawBodyArrows). */
@@ -160,6 +234,7 @@ export class ChariotActor {
   }
 
   destroy(): void {
+    this.pennant?.destroy();
     for (const p of Object.values(this.parts)) p.destroy();
     this.root.destroy({ children: true });
   }
