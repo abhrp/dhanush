@@ -1,4 +1,5 @@
-import { GROUND_Y } from "../../layout";
+import { Container, Sprite, Texture, TilingSprite } from "pixi.js";
+import { GROUND_Y, STAGE_W } from "../../layout";
 import type { Arrow } from "../../sim";
 import type { DuelView } from "../../view";
 import type { Atmosphere } from "../atmosphere";
@@ -9,6 +10,103 @@ import type { Shockwaves } from "./shockwave";
 
 /** px per metre of sim in a flipbook cell at scale 1 (256 px cells frame 2.8 m). */
 const CELL_PX_PER_M = 256 / 2.8;
+
+/** A sheet of rain, wind or cloud: faded in and out over its life, its texture scrolling. */
+interface Sheet {
+  sprite: Sprite | TilingSprite;
+  age: number;
+  life: number;
+  fadeIn: number;
+  fadeOut: number;
+  alpha: number;
+  /** Scroll, px/s (tiling sheets). */
+  vx: number;
+  vy: number;
+}
+
+function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext("2d")!];
+}
+
+/** Seamless streaks (white): slanted rain, or level wind. */
+function streakTexture(kind: "rain" | "wind"): Texture {
+  const [c, g] = canvas(256, 256);
+  let seed = kind === "rain" ? 5 : 9;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.lineCap = "round";
+  for (let i = 0; i < (kind === "rain" ? 90 : 26); i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const len = kind === "rain" ? 14 + rnd() * 18 : 40 + rnd() * 90;
+    g.strokeStyle = `rgba(255,255,255,${0.25 + rnd() * 0.55})`;
+    g.lineWidth = kind === "rain" ? 1 + rnd() * 0.8 : 1 + rnd() * 1.5;
+    for (const dx of [-256, 0, 256])
+      for (const dy of [-256, 0, 256]) {
+        g.beginPath();
+        g.moveTo(x + dx, y + dy);
+        if (kind === "rain") g.lineTo(x + dx - len * 0.18, y + dy + len);
+        else g.lineTo(x + dx + len, y + dy - len * 0.03);
+        g.stroke();
+      }
+  }
+  return Texture.from(c);
+}
+
+/** A column of pouring water (white): dense streaks over a sheen, fading out at both sides; tiles vertically. */
+function columnTexture(): Texture {
+  const W = 220;
+  const [c, g] = canvas(W, 256);
+  let seed = 21;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = "rgba(255,255,255,0.16)";
+  g.fillRect(0, 0, W, 256);
+  g.lineCap = "round";
+  for (let i = 0; i < 140; i++) {
+    const x = rnd() * W;
+    const y = rnd() * 256;
+    const len = 20 + rnd() * 30;
+    g.strokeStyle = `rgba(255,255,255,${0.3 + rnd() * 0.6})`;
+    g.lineWidth = 1 + rnd() * 1.2;
+    for (const dy of [-256, 0, 256]) {
+      g.beginPath();
+      g.moveTo(x, y + dy);
+      g.lineTo(x - len * 0.06, y + dy + len);
+      g.stroke();
+    }
+  }
+  // Soft sides.
+  g.globalCompositeOperation = "destination-in";
+  const fade = g.createLinearGradient(0, 0, W, 0);
+  fade.addColorStop(0, "rgba(0,0,0,0)");
+  fade.addColorStop(0.25, "rgba(0,0,0,1)");
+  fade.addColorStop(0.75, "rgba(0,0,0,1)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, W, 256);
+  return Texture.from(c);
+}
+
+/** A bank of storm cloud (white, tinted): soft puffs along a band, fading at its ends. */
+function cloudTexture(): Texture {
+  const [c, g] = canvas(512, 160);
+  let seed = 13;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 40; i++) {
+    const x = 40 + rnd() * 432;
+    const y = 50 + rnd() * 60;
+    const r = 30 + rnd() * 45;
+    const edge = Math.min(1, x / 120, (512 - x) / 120);
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(255,255,255,${0.35 * edge})`);
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  return Texture.from(c);
+}
 
 interface Fire {
   x: number;
@@ -39,6 +137,10 @@ export class AstraLayer {
   private readonly heads = new Map<number, Play>();
   /** Fires burning on the ground (lit). */
   private fires: Fire[] = [];
+  /** Rain, wind and cloud, over the field. */
+  readonly view = new Container();
+  private sheets: Sheet[] = [];
+  private textures: { rain: Texture; wind: Texture; cloud: Texture; column: Texture } | null = null;
 
   constructor(
     private readonly books: Flipbooks,
@@ -72,6 +174,49 @@ export class AstraLayer {
     this.followArrows(view.sim.arrows);
     for (const f of this.fires) f.age += dt;
     this.fires = this.fires.filter((f) => f.age < f.life);
+    this.updateSheets(dt);
+  }
+
+  private tex() {
+    return (this.textures ??= { rain: streakTexture("rain"), wind: streakTexture("wind"), cloud: cloudTexture(), column: columnTexture() });
+  }
+
+  /** A tiling sheet over (x, y, w, h), scrolling at (vx, vy), tinted, for `life` s. */
+  private sheet(texture: Texture, x: number, y: number, w: number, h: number, o: Partial<Omit<Sheet, "sprite" | "age">> & { tint?: number; tiling?: boolean; fitX?: boolean; blend?: "add" | "normal" }): void {
+    const sprite = o.tiling === false ? new Sprite(texture) : new TilingSprite({ texture, width: w, height: h });
+    if (o.fitX && sprite instanceof TilingSprite) sprite.tileScale.x = w / texture.width; // one tile across
+    sprite.position.set(x, y);
+    if (o.tiling === false) {
+      sprite.width = w;
+      sprite.height = h;
+    }
+    sprite.tint = o.tint ?? 0xffffff;
+    sprite.blendMode = o.blend ?? "normal";
+    sprite.alpha = 0;
+    this.view.addChild(sprite);
+    this.sheets.push({ sprite, age: 0, life: o.life ?? 1, fadeIn: o.fadeIn ?? 0.2, fadeOut: o.fadeOut ?? 0.4, alpha: o.alpha ?? 1, vx: o.vx ?? 0, vy: o.vy ?? 0 });
+  }
+
+  private updateSheets(dt: number): void {
+    for (const s of this.sheets) {
+      s.age += dt;
+      const k = Math.max(0, Math.min(1, s.age / s.fadeIn, (s.life - s.age) / s.fadeOut));
+      s.sprite.alpha = s.alpha * k;
+      if (s.sprite instanceof TilingSprite) {
+        s.sprite.tilePosition.x += s.vx * dt;
+        s.sprite.tilePosition.y += s.vy * dt;
+      }
+    }
+    const done = this.sheets.filter((s) => s.age >= s.life);
+    if (!done.length) return;
+    for (const s of done) s.sprite.destroy();
+    this.sheets = this.sheets.filter((s) => s.age < s.life);
+  }
+
+  destroy(): void {
+    this.clear();
+    this.view.destroy({ children: true });
+    if (this.textures) for (const t of Object.values(this.textures)) t.destroy(true);
   }
 
   /** Light from what this layer draws: fires on the ground. */
@@ -89,6 +234,8 @@ export class AstraLayer {
     this.heads.clear();
     this.books.clear();
     this.shock.clear();
+    for (const s of this.sheets) s.sprite.destroy();
+    this.sheets = [];
   }
 
   private later(delay: number, run: () => void): void {
@@ -107,7 +254,82 @@ export class AstraLayer {
       this.fires.push({ x: e.x, y: e.y, age: 0, life: 0.7, radius: 200, intensity: 1.2, seed: e.x });
       return true;
     }
+    if (e.astra === "varuna" && e.kind === "rain") {
+      this.varunaRain(e.dur);
+      return true;
+    }
+    if (e.astra === "varuna" && e.kind === "deluge") {
+      this.varunaDeluge(e.x, e.dur);
+      return true;
+    }
+    if (e.astra === "varuna" && e.kind === "ring") {
+      // At the bow and on landing: a burst of spray instead of a ring.
+      this.books.play("mist_smoke", e.x, e.y + 20, { scale: 0.45, tint: 0xd8ecff, alpha: 0.8, speed: 1.4 });
+      return true;
+    }
+    if (e.astra === "vayavya" && (e.kind === "gust" || e.kind === "gale")) {
+      this.vayavya(e, air);
+      return true;
+    }
+    if (e.astra === "vayavya" && e.kind === "ring") {
+      this.shock.add(e.x, e.y, 130, 0.5, 7); // the air itself buckles
+      return true;
+    }
     return false;
+  }
+
+  /** Varunastra leaves the bow: storm cloud rolls over, and rain sweeps the whole field. */
+  private varunaRain(life: number): void {
+    const t = this.tex();
+    const W = STAGE_W + 200;
+    this.sheet(t.cloud, -100, -70, W, 230, { tiling: false, tint: 0x1c2438, alpha: 0.9, life, fadeIn: 0.35, fadeOut: 0.6 });
+    // Wet, darkened ground, and two depths of rain.
+    this.sheet(Texture.WHITE, -100, GROUND_Y - 6, W, 160, { tiling: false, tint: 0x102038, alpha: 0.22, life, fadeIn: 0.6, fadeOut: 0.8 });
+    this.sheet(t.rain, -100, -60, W, GROUND_Y + 120, { tint: 0xb4d4f4, alpha: 0.4, life, vx: -120, vy: 900, fadeIn: 0.3, fadeOut: 0.5 });
+    this.sheet(t.rain, -100, -60, W, GROUND_Y + 120, { tint: 0xd8ecff, alpha: 0.55, life, vx: -220, vy: 1500, fadeIn: 0.3, fadeOut: 0.5 });
+  }
+
+  /** Varunastra lands: a black cloud over him and a deluge pouring down, mist boiling up where it strikes. */
+  private varunaDeluge(x: number, life: number): void {
+    const t = this.tex();
+    // Two passes of cloud, the column pouring from under them.
+    this.sheet(t.cloud, x - 280, -40, 560, 230, { tiling: false, tint: 0x101828, alpha: 1, life, fadeIn: 0.3, fadeOut: 0.7 });
+    this.sheet(t.cloud, x - 200, 0, 400, 170, { tiling: false, tint: 0x0c1220, alpha: 1, life, fadeIn: 0.3, fadeOut: 0.7 });
+    this.sheet(t.column, x - 110, 80, 220, GROUND_Y - 70, { fitX: true, tint: 0xb8d8ff, alpha: 0.85, life, vy: 1300, fadeIn: 0.25, fadeOut: 0.7 });
+    this.sheet(t.column, x - 80, 80, 220 * 0.72, GROUND_Y - 70, { fitX: true, tint: 0xffffff, alpha: 0.55, life, vy: 1900, fadeIn: 0.25, fadeOut: 0.7 });
+    for (let k = 0; k * 0.35 < life - 0.8; k++) {
+      this.later(0.2 + k * 0.35, () =>
+        this.books.play("mist_smoke", x + ((k * 37) % 120) - 60, GROUND_Y + 10, { scale: 0.55, tint: 0xd0e4f4, alpha: 0.55, flipX: k % 2 === 1 }),
+      );
+    }
+  }
+
+  /** Vayavyastra: at the bow a gust, on landing a gale, sweeping dust across the field away from the archer who loosed it. */
+  private vayavya(e: Effect, air: Atmosphere): void {
+    const gale = e.kind === "gale";
+    // The gale blows away from the shooter; the gust out from his bow.
+    const dir = gale ? (Math.sign(e.x - STAGE_W / 2) || 1) : Math.sign(STAGE_W / 2 - e.x) || 1;
+    const t = this.tex();
+    const life = e.dur;
+    const n = gale ? 4 : 2;
+    for (let i = 0; i < n; i++) {
+      this.later(i * 0.12, () =>
+        this.books.play("dust_smoke", e.x - dir * 60 + dir * i * 70, GROUND_Y + 12, {
+          scale: gale ? 1.35 : 0.95,
+          flipX: dir < 0,
+          tint: air.dust.colour,
+          alpha: 1,
+          speed: 1.3,
+        }),
+      );
+    }
+    if (gale) {
+      this.sheet(t.wind, -100, 60, STAGE_W + 200, GROUND_Y - 40, { tint: 0xf0f4ee, alpha: 0.45, life, vx: dir * 1500, fadeIn: 0.15, fadeOut: 0.6 });
+      this.shock.add(e.x, e.y - 20, 140, 0.8, 9);
+      this.later(0.3, () => this.shock.add(e.x, e.y - 20, 160, 0.8, 8));
+    } else {
+      this.sheet(t.wind, e.x - 40, e.y - 80, 520, 140, { tint: 0xf0f4ee, alpha: 0.5, life, vx: dir * 1200, fadeIn: 0.1, fadeOut: 0.5 });
+    }
   }
 
   /** Agneyastra lands: a fireball rolling up into smoke, a shockwave, a column of smoke, and the ground burning for 3 s. */

@@ -164,6 +164,7 @@ export class WebglRenderer implements WorldRenderer {
       this.glow.flames,
       this.dim,
       this.flipbooks.view,
+      this.astraLayer.view,
       this.arrows.flying,
       this.particles.view,
     );
@@ -429,6 +430,7 @@ export class WebglRenderer implements WorldRenderer {
     this.lighting.destroy();
     this.shadows.destroy();
     this.glow.destroy();
+    this.astraLayer.destroy();
     this.flipbooks.destroy();
     this.renderer.destroy();
     this.background.destroy();
