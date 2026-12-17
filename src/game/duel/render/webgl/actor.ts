@@ -1,10 +1,10 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { ArcherDef } from "@/game/data/archers";
-import type { ArtPart, ArtSet } from "@/game/data/art";
+import { FX_ATLAS, type ArtPart, type ArtSet } from "@/game/data/art";
 import { GROUND_Y, type Side } from "../../layout";
 import { CHARIOT_MAX_SPEED, type Fighter, type StuckArrow } from "../../sim";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
-import { arrowPath } from "./arrows";
+import { arrowPath, ArrowSprites } from "./arrows";
 import type { Atlas } from "./atlas";
 import { aimFrame, aimGeometry, type AimAnchors } from "../aim";
 import { gaitFor, type Gait } from "../gait";
@@ -130,6 +130,9 @@ export class ChariotActor {
   /** Arrows stuck in the chariot (local space) and in the body (leaning with it). */
   private readonly chariotArrows = new Graphics();
   private readonly bodyArrows = new Graphics();
+  private readonly chariotStuck = new Container();
+  /** The same, as rendered arrows once the fx atlas is in. */
+  private stuckSprites: { chariot: ArrowSprites; body: ArrowSprites } | null = null;
 
   constructor(
     readonly side: Side,
@@ -141,6 +144,7 @@ export class ChariotActor {
     lean.archer.addChild(parts.archer.view);
     lean.arms.addChild(parts.arms.view);
     lean.wounds.addChild(this.bodyArrows);
+    this.chariotStuck.addChild(this.chariotArrows);
     for (const c of Object.values(lean)) {
       c.pivot.set(LEAN_PIVOT.x, LEAN_PIVOT.y);
       c.position.set(LEAN_PIVOT.x, LEAN_PIVOT.y);
@@ -151,7 +155,7 @@ export class ChariotActor {
       parts.wheel.view,
       lean.archer,
       parts.chariot.view,
-      this.chariotArrows,
+      this.chariotStuck,
       this.charioteer,
       lean.arms,
       lean.wounds,
@@ -379,13 +383,23 @@ export class ChariotActor {
   private drawStuck(f: Fighter, shooter: ArcherDef, stuck: readonly StuckArrow[], simTime: number, wounds: boolean): void {
     const c = this.chariotArrows.clear();
     const b = this.bodyArrows.clear();
+    const fx = this.atlases.get(FX_ATLAS);
+    if (fx && !this.stuckSprites) {
+      this.stuckSprites = { chariot: new ArrowSprites(fx), body: new ArrowSprites(fx) };
+      this.chariotStuck.addChild(this.stuckSprites.chariot.view);
+      this.lean.wounds.addChild(this.stuckSprites.body.view);
+    }
+    const sp = this.stuckSprites;
+    sp?.chariot.begin();
+    sp?.body.begin();
     for (const s of stuck) {
       if (s.on !== this.side) continue;
       const lx = s.dx * f.facing;
       const ly = s.y - GROUND_Y;
       const angle = Math.atan2(Math.sin(s.angle), f.facing * Math.cos(s.angle));
       if (s.zone === "chariot") {
-        arrowPath(c, lx, ly, angle, shooter.banner, 38, 7);
+        if (sp) sp.chariot.add(lx, ly, angle, shooter.banner, true);
+        else arrowPath(c, lx, ly, angle, shooter.banner, 38, 7);
         continue;
       }
       if (wounds) {
@@ -393,8 +407,11 @@ export class ChariotActor {
         b.circle(lx, ly, 3.2).fill({ color: 0x6e080c, alpha: 0.9 });
         b.moveTo(lx, ly).lineTo(lx + 0.6, ly + drip).stroke({ width: 2, color: 0x6e080c, alpha: 0.8, cap: "round" });
       }
-      arrowPath(b, lx, ly, angle, shooter.banner, 38, 7);
+      if (sp) sp.body.add(lx, ly, angle, shooter.banner, true);
+      else arrowPath(b, lx, ly, angle, shooter.banner, 38, 7);
     }
+    sp?.chariot.end();
+    sp?.body.end();
   }
 
   destroy(): void {

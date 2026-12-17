@@ -1,7 +1,7 @@
 import { AdjustmentFilter, AdvancedBloomFilter, OldFilmFilter } from "pixi-filters";
 import { Container, Graphics, Rectangle, Sprite, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
 import type { Pass } from "@/game/assets/manifest";
-import { sceneAtlases, type DuelScene } from "@/game/data/art";
+import { FX_ATLAS, sceneAtlases, type DuelScene } from "@/game/data/art";
 import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
@@ -199,6 +199,11 @@ export class WebglRenderer implements WorldRenderer {
       this.actors = null;
     }
     const wanted = new Set(sceneAtlases(scene));
+    if (!wanted.has(FX_ATLAS)) {
+      this.particles.useAtlas(null);
+      this.stains.useAtlas(null);
+      this.arrows.useAtlas(null);
+    }
     for (const [name, atlas] of this.atlases) {
       if (!wanted.has(name)) {
         atlas.destroy();
@@ -222,6 +227,11 @@ export class WebglRenderer implements WorldRenderer {
             atlas.destroy();
           } else {
             this.atlases.set(name, atlas);
+            if (name === FX_ATLAS) {
+              this.particles.useAtlas(atlas);
+              this.stains.useAtlas(atlas);
+              this.arrows.useAtlas(atlas);
+            }
             if (name === scene.env) {
               this.env = new EnvLayer(atlas);
               this.world.addChildAt(this.env.view, this.world.getChildIndex(this.background.sprite) + 1);

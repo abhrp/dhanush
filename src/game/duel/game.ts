@@ -367,8 +367,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         fx.burst(e.x, e.y, 16, ["#ffd36b", "#ff9a2a", "#fff3b0"], { speed: 160, life: 0.4, size: 3, gravity: -60, glow: true });
       } else if (e.type === "clash") {
         play("clash", e.x);
-        fx.burst(e.x, e.y, 26, ["#fff6d8", "#ffd36b", "#ffffff"], { speed: 260, life: 0.35, size: 2.2, gravity: 150 });
-        fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600 });
+        fx.burst(e.x, e.y, 26, ["#fff6d8", "#ffd36b", "#ffffff"], { speed: 260, life: 0.35, size: 2.2, gravity: 150, kind: "spark" });
+        fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600, kind: "chip" });
         shake = Math.max(shake, 3);
       }
       if (e.type === "won") {
@@ -395,14 +395,14 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
           const stainBand: [number, number] = [GROUND_Y - 2, GROUND_Y + 45];
           spill(e.x, e.y, 24, { dir: e.angle, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
           spill(e.x, e.y, 10, { dir: back, spread: 1.4, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
-          fx.burst(e.x, e.y, 6, ["#fff1c1"], { dir: back, spread: 1.8, speed: 200, life: 0.15, size: 2 });
+          fx.burst(e.x, e.y, 6, ["#fff1c1"], { dir: back, spread: 1.8, speed: 200, life: 0.15, size: 2, kind: "spark" });
           shake = Math.max(shake, 6);
         } else if (e.zone === "chariot") {
-          fx.burst(e.x, e.y, 10, ["#8a5a32", "#c08a58", "#e3b53c"], { dir: back, spread: 1.4, speed: 150 });
+          fx.burst(e.x, e.y, 10, ["#8a5a32", "#c08a58", "#e3b53c"], { dir: back, spread: 1.4, speed: 150, kind: "chip" });
           shake = Math.max(shake, 2);
         } else {
           fx.burst(e.x, e.y, 12, ["rgba(200,160,110,0.8)", "rgba(160,120,80,0.7)"], {
-            dir: -Math.PI / 2, spread: 1.6, speed: 90, gravity: 200, size: 4,
+            dir: -Math.PI / 2, spread: 1.6, speed: 90, gravity: 200, size: 4, kind: "dust",
           });
         }
       }
@@ -420,11 +420,11 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
    */
   function spill(x: number, y: number, count: number, opts: BurstOptions): void {
     const level = bloodLevel();
-    if (level === "full") fx.burst(x, y, count, BLOOD, opts);
+    if (level === "full") fx.burst(x, y, count, BLOOD, { ...opts, kind: "drop" });
     else if (level === "low") {
-      fx.burst(x, y, Math.ceil(count * 0.35), BLOOD_LOW, { ...opts, size: (opts.size ?? 3) * 0.8, stainBand: undefined, life: 1.2 });
+      fx.burst(x, y, Math.ceil(count * 0.35), BLOOD_LOW, { ...opts, size: (opts.size ?? 3) * 0.8, stainBand: undefined, life: 1.2, kind: "drop" });
     } else {
-      fx.burst(x, y, Math.ceil(count * 0.4), NO_BLOOD, { ...opts, gravity: 300, stainBand: undefined, life: 0.5, size: 2.5 });
+      fx.burst(x, y, Math.ceil(count * 0.4), NO_BLOOD, { ...opts, gravity: 300, stainBand: undefined, life: 0.5, size: 2.5, kind: "spark" });
     }
   }
 
@@ -439,7 +439,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       const f = sim.fighters[s.on];
       const p = bodyPointToWorld(f, s.dx, s.y + 6, sim.time);
       fx.burst(p.x, p.y, 1, BLOOD, {
-        dir: Math.PI / 2, spread: 0.3, speed: 30, gravity: 900, life: 3, size: 2.2,
+        dir: Math.PI / 2, spread: 0.3, speed: 30, gravity: 900, life: 3, size: 2.2, kind: "drop",
         stainBand: [GROUND_Y + 2, GROUND_Y + 20],
       });
     }
@@ -454,7 +454,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       if (Math.abs(f.vx) < 40) continue;
       const wheelX = f.x + f.facing * LOCAL.wheel.x;
       fx.burst(wheelX - Math.sign(f.vx) * 20, GROUND_Y - 4, 2, ["rgba(196,150,100,0.55)", "rgba(170,125,80,0.45)"], {
-        dir: Math.sign(f.vx) > 0 ? Math.PI + 0.4 : -0.4, spread: 0.8, speed: 70, gravity: -20, life: 0.7, size: 6,
+        dir: Math.sign(f.vx) > 0 ? Math.PI + 0.4 : -0.4, spread: 0.8, speed: 70, gravity: -20, life: 0.7, size: 6, kind: "dust",
       });
     }
   }

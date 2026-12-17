@@ -25,7 +25,7 @@ describe("sceneOf", () => {
 describe("sceneAtlases", () => {
   it("lists every atlas once", () => {
     const scene = { light: "dusk" as const, env: "env", art: { player: { horses: "horse", archer: "a" }, enemy: { horses: "horse" } } };
-    expect(sceneAtlases(scene).sort()).toEqual(["a", "env", "horse"]);
+    expect(sceneAtlases(scene).sort()).toEqual(["a", "env", "fx", "horse"]);
     expect(sceneAtlases({ light: "noon", art: null, env: null })).toEqual([]);
     expect(atlasUrl("horse")).toBe("/atlases/horse/horse.json");
   });

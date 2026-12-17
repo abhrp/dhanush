@@ -59,9 +59,12 @@ export function sceneOf(duel: DuelDef, realArt: boolean): DuelScene {
 }
 
 /** Every atlas a scene needs, each once. */
+/** Arrows, drops, splinters, dust and splashes for rendered-art duels (tools/blender/fx.py). */
+export const FX_ATLAS = "fx";
+
 export function sceneAtlases(scene: DuelScene): string[] {
   if (!scene.art) return [];
-  const names = [scene.env, ...Object.values(scene.art.player), ...Object.values(scene.art.enemy)];
+  const names = [scene.env, FX_ATLAS, ...Object.values(scene.art.player), ...Object.values(scene.art.enemy)];
   return [...new Set(names.filter((n): n is string => !!n))];
 }
 

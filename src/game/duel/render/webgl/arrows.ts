@@ -1,5 +1,6 @@
-import { Graphics } from "pixi.js";
+import { Color, Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { DuelView } from "../../view";
+import type { Atlas } from "./atlas";
 
 const SHAFT = 0xd9c7a3;
 const HEAD = 0xdfe6f2;
@@ -10,18 +11,116 @@ const HEAD = 0xdfe6f2;
  * effects. Rebuilt every frame: there are only ever a few dozen.
  */
 export class ArrowLayer {
-  readonly ground = new Graphics();
-  readonly flying = new Graphics();
+  readonly ground = new Container();
+  readonly flying = new Container();
+  private readonly groundShapes = new Graphics();
+  private readonly flyingShapes = new Graphics();
+  private sprites: { ground: ArrowSprites; flying: ArrowSprites } | null = null;
+
+  constructor() {
+    this.ground.addChild(this.groundShapes);
+    this.flying.addChild(this.flyingShapes);
+  }
+
+  /** Draw arrows with the rendered fx sprites (null: back to vector shapes). */
+  useAtlas(atlas: Atlas | null): void {
+    this.sprites?.ground.view.destroy({ children: true });
+    this.sprites?.flying.view.destroy({ children: true });
+    this.sprites = atlas ? { ground: new ArrowSprites(atlas), flying: new ArrowSprites(atlas) } : null;
+    if (this.sprites) {
+      this.ground.addChild(this.sprites.ground.view);
+      this.flying.addChild(this.sprites.flying.view);
+    }
+  }
 
   update(view: DuelView): void {
-    const g0 = this.ground.clear();
+    const g0 = this.groundShapes.clear();
+    const g = this.flyingShapes.clear();
+    const sp = this.sprites;
+    sp?.ground.begin();
+    sp?.flying.begin();
     for (const s of view.sim.stuck) {
-      if (s.on === "ground") arrowPath(g0, s.dx, s.y, s.angle, "#888888", 38, 8);
+      if (s.on !== "ground") continue;
+      if (sp) sp.ground.add(s.dx, s.y, s.angle, "#888888", true);
+      else arrowPath(g0, s.dx, s.y, s.angle, "#888888", 38, 8);
     }
-    const g = this.flying.clear();
     for (const a of view.sim.arrows) {
       if (a.from) continue;
-      arrowPath(g, a.x, a.y, Math.atan2(a.vy, a.vx), view.looks[a.side].banner, 38, 0);
+      const angle = Math.atan2(a.vy, a.vx);
+      const fletch = view.looks[a.side].banner;
+      if (!sp) {
+        arrowPath(g, a.x, a.y, angle, fletch, 38, 0);
+        continue;
+      }
+      // A faint streak behind a fast arrow.
+      const v = Math.hypot(a.vx, a.vy);
+      const trail = Math.min(40, v * 0.035);
+      const tx = a.x - Math.cos(angle) * 38;
+      const ty = a.y - Math.sin(angle) * 38;
+      g.moveTo(tx, ty).lineTo(tx - Math.cos(angle) * trail, ty - Math.sin(angle) * trail).stroke({ width: 1.5, color: 0xf3e6cc, alpha: 0.18 });
+      sp.flying.add(a.x, a.y, angle, fletch, false);
+    }
+    sp?.ground.end();
+    sp?.flying.end();
+  }
+}
+
+/**
+ * Rendered arrows (fx atlas), pooled: the shaft and head, and the fletching
+ * tinted in the shooter's colour. Placed by the tip, as arrowPath; a stuck
+ * arrow's buried tip is where it is placed.
+ */
+export class ArrowSprites {
+  readonly view = new Container();
+  private readonly pool: { body: Sprite; fletch: Sprite }[] = [];
+  private used = 0;
+  private readonly frames: { arrow: Texture; stuck: Texture; fletch: Texture };
+  private readonly tints = new Map<string, number>();
+
+  constructor(atlas: Atlas) {
+    this.frames = { arrow: atlas.frame("arrow"), stuck: atlas.frame("arrow_stuck"), fletch: atlas.frame("fletch") };
+    this.scale = 1 / atlas.manifest.scale;
+  }
+
+  private readonly scale: number;
+
+  begin(): void {
+    this.used = 0;
+  }
+
+  add(x: number, y: number, angle: number, fletch: string, stuck: boolean): void {
+    let a = this.pool[this.used];
+    if (!a) {
+      const make = (t: Texture) => {
+        const s = new Sprite(t);
+        s.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
+        s.scale.set(this.scale);
+        return s;
+      };
+      a = { body: make(this.frames.arrow), fletch: make(this.frames.fletch) };
+      this.view.addChild(a.body, a.fletch);
+      this.pool.push(a);
+    }
+    this.used++;
+    const t = stuck ? this.frames.stuck : this.frames.arrow;
+    if (a.body.texture !== t) {
+      a.body.texture = t;
+      a.body.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
+    }
+    let tint = this.tints.get(fletch);
+    if (tint === undefined) this.tints.set(fletch, (tint = new Color(fletch).toNumber()));
+    for (const s of [a.body, a.fletch]) {
+      s.visible = true;
+      s.position.set(x, y);
+      s.rotation = angle;
+    }
+    a.fletch.tint = tint;
+  }
+
+  end(): void {
+    for (let i = this.used; i < this.pool.length; i++) {
+      this.pool[i].body.visible = false;
+      this.pool[i].fletch.visible = false;
     }
   }
 }

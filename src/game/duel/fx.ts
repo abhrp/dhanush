@@ -1,5 +1,8 @@
 import type { Rng } from "../engine/rng";
 
+/** What a particle is, for renderers that draw each kind with its own sprite. */
+export type ParticleKind = "drop" | "chip" | "dust" | "spark";
+
 export interface Particle {
   x: number;
   y: number;
@@ -16,6 +19,7 @@ export interface Particle {
   glow?: boolean;
   /** Grows (or shrinks) by this factor per second: smoke billows. */
   grow?: number;
+  kind?: ParticleKind;
 }
 
 export interface BurstOptions {
@@ -31,6 +35,7 @@ export interface BurstOptions {
   grow?: number;
   /** Spawn spread around (x, y), px. */
   jitter?: number;
+  kind?: ParticleKind;
 }
 
 export interface Stain {
@@ -64,7 +69,7 @@ export class Fx {
   burst(x: number, y: number, count: number, colors: string[], opts: BurstOptions = {}): void {
     const {
       speed = 180, spread = Math.PI * 2, dir = 0, life = 0.5, size = 2.5, gravity = 400, stainBand, glow, grow,
-      jitter = 0,
+      jitter = 0, kind,
     } = opts;
     for (let i = 0; i < count && this.parts.length < 1200; i++) {
       const a = dir + (this.rng() - 0.5) * spread;
@@ -73,7 +78,7 @@ export class Fx {
       this.parts.push({
         x: x + (this.rng() - 0.5) * 2 * jitter,
         y: y + (this.rng() - 0.5) * 2 * jitter,
-        vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, glow, grow,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, glow, grow, kind,
         size: size * (0.6 + this.rng() * 0.8),
         color: colors[Math.floor(this.rng() * colors.length)],
         gravity,

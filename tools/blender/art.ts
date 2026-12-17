@@ -20,6 +20,7 @@ const SETS: Record<string, { script: string; sources?: SourceName[]; args?: stri
   "archer-susharma": { script: "tools/blender/archer.py", args: ["--who", "susharma"] },
   "sarathi-krishna": { script: "tools/blender/sarathi.py", args: ["--who", "krishna"] },
   sarathi: { script: "tools/blender/sarathi.py", args: ["--who", "sarathi"] },
+  fx: { script: "tools/blender/fx.py" },
 };
 
 const [name = "", ...rest] = process.argv.slice(2);
