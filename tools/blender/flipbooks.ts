@@ -24,6 +24,7 @@ if (!rest.includes("--only")) rmSync(work, { recursive: true, force: true });
 console.log("1/2 simulating and rendering…");
 blender(["-b", "--factory-startup", "-P", "tools/blender/flipbooks.py", "--", renders, ...rest]);
 rmSync(join(renders, "cache"), { recursive: true, force: true });
+rmSync("waveletNoiseTile.bin", { force: true }); // Mantaflow's noise tile, written to the working directory
 const ktx = hasKtx();
 console.log(`2/2 packing${ktx ? " (with KTX2)" : ""}…`);
 rmSync(out, { recursive: true, force: true });

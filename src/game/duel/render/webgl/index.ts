@@ -18,7 +18,9 @@ import { ArrowLayer } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
 import { ActorLighting } from "./lighting";
+import { AstraLayer } from "./astralayer";
 import { Flipbooks } from "./flipbooks";
+import { Shockwaves } from "./shockwave";
 import { GlowLayer } from "./glow";
 import { ShadowLayer } from "./shadows";
 import { ParticleLayer, StainLayer } from "./particles";
@@ -95,6 +97,8 @@ export class WebglRenderer implements WorldRenderer {
   private readonly glow = new GlowLayer();
   /** The astras' fire, smoke, dust and mist (fx-astra, after Begin). */
   private readonly flipbooks = new Flipbooks();
+  private readonly shock = new Shockwaves();
+  private readonly astraLayer = new AstraLayer(this.flipbooks, this.shock);
   /** ?flipbooks: every flipbook playing on the field, for review. */
   private flipbookPreview = false;
   /** The scene whose late atlases were asked for, and the normal maps' arrival. */
@@ -362,7 +366,7 @@ export class WebglRenderer implements WorldRenderer {
     }
 
     this.stains.update(view.fx.stains);
-    this.arrows.update(view);
+    this.arrows.update(view, this.astraLayer.drawsArrow);
     this.particles.update(view.fx.particles);
     if (this.testAtlas) {
       const { atlas, pass, sprites } = this.testAtlas;
@@ -400,11 +404,11 @@ export class WebglRenderer implements WorldRenderer {
     g.save();
     applyCamera(g, c);
     for (const a of sim.arrows) {
-      if (a.from) {
+      if (a.from && !this.astraLayer.drawsArrow(a)) {
         view.astraFx.renderArrow(g, a, time, () => drawArrowShape(g, a.x, a.y, Math.atan2(a.vy, a.vx), looks[a.side].banner));
       }
     }
-    view.astraFx.renderWorld(g, time);
+    view.astraFx.renderWorld(g, time, this.astraLayer.handles);
     g.restore();
   }
 
@@ -511,7 +515,7 @@ export class WebglRenderer implements WorldRenderer {
     const split = this.layerToScreen.apply({ x: (left.x + right.x) / 2, y: 0 }).x;
     // Point lights: the astras' fire and glowing arrows, and torches at night.
     const torches = this.glow.torches(!!this.actors && scene?.light === "night", view.sim.fighters, view.time);
-    const points = strongest([...view.astraFx.lights(view.sim.arrows), ...torches]);
+    const points = strongest([...view.astraFx.lights(view.sim.arrows), ...torches, ...this.astraLayer.lights()]);
     this.glow.update(this.actors ? points : []);
     this.lighting.setPoints(points, this.layerToScreen);
     this.lighting.update(this.actorLayer, this.layerToScreen, split, [left.facing < 0, right.facing < 0], dt, on);
@@ -523,7 +527,14 @@ export class WebglRenderer implements WorldRenderer {
     const dt = this.flipTime === null ? 0 : Math.max(0, Math.min(0.1, view.time - this.flipTime));
     this.flipTime = view.time;
     const books = this.flipbooks;
+    if (view.scene) this.astraLayer.update(view, dt, ATMOSPHERE[view.scene.light]);
     books.update(dt);
+    this.shock.update(dt, this.layerToScreen);
+    const ripple = this.shock.active && this.quality.spec.lighting; // Medium and up
+    if (ripple !== this.rippling) {
+      this.rippling = ripple;
+      this.world.filters = ripple ? [this.shock.filter] : [];
+    }
     if (!this.flipbookPreview || !books.ready || books.count) return;
     const anims = ["fireball_smoke", "fireball_fire", "flame_fire", "smoke_smoke", "dust_smoke", "mist_smoke"];
     anims.forEach((anim, i) => {
@@ -533,6 +544,7 @@ export class WebglRenderer implements WorldRenderer {
     });
   }
   private flipTime: number | null = null;
+  private rippling = false;
 
   /** Follow the canvas's on-screen size (window resize, rotation) and the quality's resolution. */
   private syncSize(): void {

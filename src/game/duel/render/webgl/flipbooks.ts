@@ -19,10 +19,13 @@ export interface PlayOptions {
   fadeIn?: number;
   flipX?: boolean;
   rotation?: number;
+  /** Height relative to width (below 1: lower and wider, e.g. a fire spread on the ground). */
+  squash?: number;
 }
 
-interface Play {
-  sprite: Sprite;
+/** A flipbook playing: move its sprite to follow something; stop() ends it (fading out if asked). */
+export interface Play {
+  readonly sprite: Sprite;
   frames: Texture[];
   fps: number;
   loop: boolean;
@@ -57,16 +60,16 @@ export class Flipbooks {
     return !!this.atlas?.manifest.animations[anim];
   }
 
-  /** Start an animation at (x, y), its pivot (the sim's foot) there. Returns false if it can't play yet. */
-  play(anim: string, x: number, y: number, o: PlayOptions = {}): boolean {
+  /** Start an animation at (x, y), its pivot (the sim's foot) there. Null if it can't play yet. */
+  play(anim: string, x: number, y: number, o: PlayOptions = {}): Play | null {
     const atlas = this.atlas;
     const spec = atlas?.manifest.animations[anim];
-    if (!atlas || !spec) return false;
+    if (!atlas || !spec) return null;
     const frames = atlas.animation(anim);
-    if (!frames.length) return false;
+    if (!frames.length) return null;
     const sprite = this.pool.pop() ?? new Sprite();
     sprite.position.set(x, y);
-    sprite.scale.set((o.flipX ? -1 : 1) * (o.scale ?? 1), o.scale ?? 1);
+    sprite.scale.set((o.flipX ? -1 : 1) * (o.scale ?? 1), (o.scale ?? 1) * (o.squash ?? 1));
     sprite.rotation = o.rotation ?? 0;
     sprite.tint = o.tint ?? 0xffffff;
     sprite.blendMode = o.blend ?? "normal";
@@ -78,7 +81,12 @@ export class Flipbooks {
     const p: Play = { sprite, frames, fps, loop, t: 0, life, o };
     this.plays.push(p);
     this.show(p);
-    return true;
+    return p;
+  }
+
+  /** End a play now, or over its fade-out. */
+  stop(p: Play): void {
+    p.life = Math.min(p.life, p.t + (p.o.fadeOut ?? 0));
   }
 
   update(dt: number): void {

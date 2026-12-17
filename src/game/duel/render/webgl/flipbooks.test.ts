@@ -26,10 +26,10 @@ describe("flipbooks", () => {
   it("plays nothing until the atlas arrives", () => {
     const books = new Flipbooks();
     expect(books.ready).toBe(false);
-    expect(books.play("burst", 0, 0)).toBe(false);
+    expect(books.play("burst", 0, 0)).toBeNull();
     books.useAtlas(fakeAtlas());
-    expect(books.play("missing", 0, 0)).toBe(false);
-    expect(books.play("burst", 0, 0)).toBe(true);
+    expect(books.play("missing", 0, 0)).toBeNull();
+    expect(books.play("burst", 0, 0)).not.toBeNull();
   });
 
   it("plays a burst once through, and loops a flame for its life", () => {

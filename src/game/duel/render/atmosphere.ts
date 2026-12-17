@@ -17,6 +17,8 @@ export interface Atmosphere {
   /** Light shafts from the sun: 0 for none. */
   rays: number;
   raysColour: number;
+  /** Smoke and dust from the astras, as the light colours them. */
+  smoke: number;
 }
 
 export const ATMOSPHERE: Record<TimeOfDay, Atmosphere> = {
@@ -26,6 +28,7 @@ export const ATMOSPHERE: Record<TimeOfDay, Atmosphere> = {
     motes: { count: 14, colour: 0xfff0dc, alpha: 0.35 },
     rays: 0.4,
     raysColour: 0xfff1d6,
+    smoke: 0xc9bfc0,
   },
   noon: {
     fog: { colour: 0xd9dde6, alpha: 0.18, depth: 50 },
@@ -33,6 +36,7 @@ export const ATMOSPHERE: Record<TimeOfDay, Atmosphere> = {
     motes: { count: 10, colour: 0xfff4e0, alpha: 0.25 },
     rays: 0,
     raysColour: 0xffffff,
+    smoke: 0xd4cfc6,
   },
   dusk: {
     fog: { colour: 0xe0a070, alpha: 0.28, depth: 60 },
@@ -40,6 +44,7 @@ export const ATMOSPHERE: Record<TimeOfDay, Atmosphere> = {
     motes: { count: 18, colour: 0xffd2a0, alpha: 0.4 },
     rays: 0.32,
     raysColour: 0xffc08a,
+    smoke: 0xc6a690,
   },
   night: {
     fog: { colour: 0x2a3550, alpha: 0.3, depth: 60 },
@@ -47,6 +52,7 @@ export const ATMOSPHERE: Record<TimeOfDay, Atmosphere> = {
     motes: { count: 6, colour: 0xa8b8e0, alpha: 0.2 },
     rays: 0,
     raysColour: 0xc0d0ff,
+    smoke: 0x4c5670,
   },
   storm: {
     fog: { colour: 0x5a6068, alpha: 0.45, depth: 90 },
@@ -54,5 +60,6 @@ export const ATMOSPHERE: Record<TimeOfDay, Atmosphere> = {
     motes: { count: 24, colour: 0xc8c4bc, alpha: 0.3 },
     rays: 0,
     raysColour: 0xffffff,
+    smoke: 0x7e8288,
   },
 };

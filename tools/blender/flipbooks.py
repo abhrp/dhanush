@@ -52,9 +52,9 @@ SIMS = {
         "frames": (2, 48, 2), "fps": 18, "loop": False, "passes": ("fire", "smoke"), "glow": 7.0,
     },
     "flame": {
-        "flow": "FIRE", "radius": 0.26, "z": 0.2, "fuel": 1.6, "density": 0.0, "temperature": 1.6,
-        "velocity": (0.0, 0.0, 0.7), "normal": 0.4, "stop": None, "shape": "disc",
-        "burn": 0.5, "dissolve": 20, "vorticity": 0.2, "flame_vorticity": 1.0,
+        "flow": "FIRE", "radius": 0.3, "z": 0.2, "fuel": 1.1, "density": 0.0, "temperature": 1.1,
+        "velocity": (0.0, 0.0, 0.35), "normal": 0.3, "stop": None, "shape": "disc", "noise": True,
+        "burn": 0.8, "dissolve": 20, "vorticity": 0.5, "flame_vorticity": 1.6, "fade": (-0.2, 0.12),
         "frames": (40, 70, 2), "fps": 15, "loop": True, "passes": ("fire",), "glow": 6.0,
     },
     "smoke": {
@@ -78,7 +78,8 @@ SIMS = {
 }
 
 
-def fire_material(glow):
+def fire_material(glow, fade=None):
+    """fade: (from, to) heights, as fractions of the domain, over which the flames die away."""
     mat = bpy.data.materials.new("fire")
     nt = mat.node_tree
     nt.nodes.clear()
@@ -95,7 +96,37 @@ def fire_material(glow):
     for p, c in ((0.12, (0.3, 0.03, 0.0, 1)), (0.35, (0.9, 0.25, 0.02, 1)), (0.65, (1.0, 0.62, 0.16, 1))):
         e = r.elements.new(p)
         e.color = c
-    nt.links.new(flame.outputs["Fac"], ramp.inputs[0])
+    if fade:
+        # Die away with height, the height broken up by rising noise into tongues of flame.
+        coords = nt.nodes.new("ShaderNodeTexCoord")
+        xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(coords.outputs["Generated"], xyz.inputs[0])
+        stretch = nt.nodes.new("ShaderNodeVectorMath")
+        stretch.operation = "MULTIPLY"
+        stretch.inputs[1].default_value = (7.0, 7.0, 2.2)
+        nt.links.new(coords.outputs["Generated"], stretch.inputs[0])
+        noise = nt.nodes.new("ShaderNodeTexNoise")
+        noise.name = "tongues"
+        noise.noise_dimensions = "4D"
+        noise.inputs["Scale"].default_value = 1.0
+        noise.inputs["Detail"].default_value = 3.0
+        nt.links.new(stretch.outputs[0], noise.inputs["Vector"])
+        tongue = nt.nodes.new("ShaderNodeMath")
+        tongue.operation = "MULTIPLY_ADD"  # z - 0.5 * noise
+        tongue.inputs[1].default_value = -0.5
+        nt.links.new(noise.outputs["Fac"], tongue.inputs[0])
+        nt.links.new(xyz.outputs["Z"], tongue.inputs[2])
+        falloff = nt.nodes.new("ShaderNodeMapRange")
+        falloff.inputs["From Min"].default_value, falloff.inputs["From Max"].default_value = fade
+        falloff.inputs["To Min"].default_value, falloff.inputs["To Max"].default_value = 1.0, 0.0
+        nt.links.new(tongue.outputs[0], falloff.inputs["Value"])
+        mul = nt.nodes.new("ShaderNodeMath")
+        mul.operation = "MULTIPLY"
+        nt.links.new(flame.outputs["Fac"], mul.inputs[0])
+        nt.links.new(falloff.outputs[0], mul.inputs[1])
+        nt.links.new(mul.outputs[0], ramp.inputs[0])
+    else:
+        nt.links.new(flame.outputs["Fac"], ramp.inputs[0])
     nt.links.new(ramp.outputs[0], pv.inputs["Emission Color"])
     pv.inputs["Emission Strength"].default_value = glow
     return mat
@@ -198,7 +229,7 @@ def run(name, P):
             setattr(f, a, 0.0)
             f.keyframe_insert(a, frame=P["stop"] + 1)
 
-    fire, smoke = fire_material(P.get("glow", 6.0)), smoke_material()
+    fire, smoke = fire_material(P.get("glow", 6.0), P.get("fade")), smoke_material()
     dom.data.materials.append(fire)
 
     cam = bpy.data.cameras.new("cam")
@@ -226,6 +257,9 @@ def run(name, P):
     n = 0
     for fr in range(first, last + 1, step):
         sc.frame_set(fr)
+        tongues = fire.node_tree.nodes.get("tongues")
+        if tongues:
+            tongues.inputs["W"].default_value = fr * 0.09  # the noise rises and churns
         if "fire" in P["passes"]:
             dom.data.materials[0] = fire
             sc.render.film_transparent = False

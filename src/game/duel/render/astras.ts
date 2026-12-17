@@ -25,7 +25,13 @@ export interface Effect {
   /** Lightning path, gale direction, etc. */
   pts?: { x: number; y: number }[];
   dir?: number;
+  /** Which astra it belongs to, and at what moment (set for every effect). */
+  astra?: AstraId;
+  phase?: EffectPhase;
 }
+
+/** When in an astra's life an effect plays: at the bow, on landing, meeting its counter, Aindra's split, a disc landing. */
+export type EffectPhase = "loose" | "burst" | "counter" | "split" | "disc";
 
 interface ScreenFlash {
   color: string;
@@ -63,6 +69,12 @@ export class AstraFx {
 
   /** An astra lands at (x, y), on `target` (whose heart may be far away if it missed). */
   burst(id: AstraId, x: number, y: number, target: Fighter, struck: boolean): void {
+    const n0 = this.effects.length;
+    this.burstEffects(id, x, y, target, struck);
+    this.tag(n0, id, "burst");
+  }
+
+  private burstEffects(id: AstraId, x: number, y: number, target: Fighter, struck: boolean): void {
     const def = ASTRA[id];
     const fx = this.fx;
     const heart = aimPointOf(target.side, target.x);
@@ -125,6 +137,12 @@ export class AstraFx {
 
   /** An astra leaves the bow at (x, y): each announces itself its own way. */
   loose(id: AstraId, x: number, y: number): void {
+    const n0 = this.effects.length;
+    this.looseEffects(id, x, y);
+    this.tag(n0, id, "loose");
+  }
+
+  private looseEffects(id: AstraId, x: number, y: number): void {
     const def = ASTRA[id];
     const fx = this.fx;
     this.add("ring", x, y, 0.6, def.glow);
@@ -162,6 +180,12 @@ export class AstraFx {
 
   /** A counter-astra meets the astra it answers: both perish in a great clash. */
   countered(by: AstraId, astra: AstraId, x: number, y: number): void {
+    const n0 = this.effects.length;
+    this.counteredEffects(by, astra, x, y);
+    this.tag(n0, by, "counter");
+  }
+
+  private counteredEffects(by: AstraId, astra: AstraId, x: number, y: number): void {
     const a = ASTRA[by];
     const b = ASTRA[astra];
     const fx = this.fx;
@@ -177,6 +201,12 @@ export class AstraFx {
 
   /** Aindrastra multiplies with a thunderbolt from the sky. */
   split(x: number, y: number): void {
+    const n0 = this.effects.length;
+    this.splitEffects(x, y);
+    this.tag(n0, "aindra", "split");
+  }
+
+  private splitEffects(x: number, y: number): void {
     const pts = [{ x: x + (this.rng() - 0.5) * 120, y: -10 }];
     const n = 9;
     for (let i = 1; i <= n; i++) {
@@ -195,6 +225,12 @@ export class AstraFx {
 
   /** A Narayanastra disc lands. */
   discLands(x: number, y: number): void {
+    const n0 = this.effects.length;
+    this.discLandsEffects(x, y);
+    this.tag(n0, "narayana", "disc");
+  }
+
+  private discLandsEffects(x: number, y: number): void {
     this.add("fireball", x, y, 0.6, "#ffb21a");
     this.fx.burst(x, y, 18, FIRE, { speed: 200, life: 0.6, size: 3.5, gravity: -60, glow: true });
     if (y >= GROUND_Y - 2) this.fx.stain(x, GROUND_Y + 8 + this.rng() * 20, 5, 0.45, 16, SCORCH_RGB);
@@ -306,8 +342,9 @@ export class AstraFx {
   }
 
   /** Effects in the world (inside the camera). */
-  renderWorld(g: CanvasRenderingContext2D, time: number): void {
+  renderWorld(g: CanvasRenderingContext2D, time: number, skip?: (e: Effect) => boolean): void {
     for (const e of this.effects) {
+      if (skip?.(e)) continue;
       const t = e.age / e.dur;
       g.save();
       switch (e.kind) {
@@ -632,6 +669,11 @@ export class AstraFx {
     this.flashes = [];
     this.trails.clear();
     this.shake = 0;
+  }
+
+  /** Mark the effects added since index `from` as `astra`'s, at `phase`. */
+  private tag(from: number, astra: AstraId, phase: EffectPhase): void {
+    for (let i = from; i < this.effects.length; i++) Object.assign(this.effects[i], { astra, phase });
   }
 
   private add(kind: EffectKind, x: number, y: number, dur: number, color: string): Effect {

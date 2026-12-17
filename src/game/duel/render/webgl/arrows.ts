@@ -1,4 +1,5 @@
 import { Color, Container, Graphics, Sprite, type Texture } from "pixi.js";
+import type { Arrow } from "../../sim";
 import type { DuelView } from "../../view";
 import type { Atlas } from "./atlas";
 
@@ -33,7 +34,8 @@ export class ArrowLayer {
     }
   }
 
-  update(view: DuelView): void {
+  /** `owns`: astra arrows another layer dresses, whose shafts are drawn here too. */
+  update(view: DuelView, owns?: (a: Arrow) => boolean): void {
     const g0 = this.groundShapes.clear();
     const g = this.flyingShapes.clear();
     const sp = this.sprites;
@@ -45,7 +47,7 @@ export class ArrowLayer {
       else arrowPath(g0, s.dx, s.y, s.angle, "#888888", 38, 8);
     }
     for (const a of view.sim.arrows) {
-      if (a.from) continue;
+      if (a.from && !owns?.(a)) continue;
       const angle = Math.atan2(a.vy, a.vx);
       const fletch = view.looks[a.side].banner;
       if (!sp) {
