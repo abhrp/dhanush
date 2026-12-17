@@ -10,9 +10,12 @@
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join, relative } from "node:path";
 
-export const VERSIONED_DIRS = ["atlases", "music", "voice", "sfx", "transcoders"];
+export const VERSIONED_DIRS = ["atlases", "music", "voice", "sfx"];
+/** The KTX2 transcoder is copied from pixi.js into public/ before dev and build (gitignored): hash it at its source. */
+const TRANSCODERS = ["libktx.js", "libktx.wasm"];
 const OUT = "src/game/data/asset-versions.json";
 
 function walk(dir: string): string[] {
@@ -22,14 +25,18 @@ function walk(dir: string): string[] {
   });
 }
 
+const hash = (file: string) => createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 10);
+
 export function versions(root = "public"): Record<string, string> {
   const out: Record<string, string> = {};
   for (const d of VERSIONED_DIRS) {
     for (const file of walk(join(root, d)).sort()) {
       if (/(^|\/)\.|\.txt$/.test(file)) continue;
-      out[`/${relative(root, file).replace(/\\/g, "/")}`] = createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 10);
+      out[`/${relative(root, file).replace(/\\/g, "/")}`] = hash(file);
     }
   }
+  const pixi = dirname(createRequire(import.meta.url).resolve("pixi.js")).replace(/[/\\]lib$/, "");
+  for (const f of TRANSCODERS) out[`/transcoders/ktx/${f}`] = hash(join(pixi, "transcoders", "ktx", f));
   return out;
 }
 
