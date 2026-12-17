@@ -8,8 +8,8 @@ An asset not listed here was made for this project.
 
 | Asset | Author | Licence | Changes |
 | --- | --- | --- | --- |
-| "Dhaka" | Kevin MacLeod ([incompetech.com](https://incompetech.com)) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Transcoded to 48 kbps HE-AAC (`public/music/dhaka.m4a`) |
-| "Clash Defiant" | Kevin MacLeod ([incompetech.com](https://incompetech.com)) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Transcoded to 48 kbps HE-AAC (`public/music/clash-defiant.m4a`) |
+| Intro screen theme (`public/music/narration.m4a`) | Supplied by the project author | Original score for Dhanush | Cut to loop seamlessly; 48 kbps HE-AAC |
+| Gameplay theme (`public/music/battle.m4a`) | Supplied by the project author | Original score for Dhanush | Cut to loop seamlessly; 48 kbps HE-AAC |
 
 ## Art
 

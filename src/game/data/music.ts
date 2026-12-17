@@ -3,19 +3,17 @@ import type { Track } from "../engine/music";
 export type TrackName = "narration" | "battle";
 
 /**
- * Background score. Both pieces are by Kevin MacLeod (incompetech.com),
- * licensed under Creative Commons: By Attribution 4.0
- * (https://creativecommons.org/licenses/by/4.0/), transcoded to 48 kbps HE-AAC.
- * See public/music/CREDITS.txt.
+ * Background score: the original score for Dhanush, supplied by the project
+ * author (see public/music/CREDITS.txt). Each piece is cut to loop without a
+ * seam (its fade-out crossfaded into its opening) and encoded as 48 kbps
+ * HE-AAC.
  */
 export const TRACKS: Record<TrackName, Track> = {
-  /** Sarod, dilruba and drone: Sanjaya's telling, menus and results. */
-  narration: { file: "/music/dhaka.m4a", gain: 1.0 }, // a quiet recording (rms ≈ 0.08)
-  /** Choir, war horn, brass and drums: the duel. */
-  battle: { file: "/music/clash-defiant.m4a", gain: 0.28 }, // rms ≈ 0.31: kept under the sound effects
+  /** Sanjaya's telling, menus and results. */
+  narration: { file: "/music/narration.m4a", gain: 0.45 }, // rms ≈ 0.17: as quiet as the old narration theme
+  /** The duel. */
+  battle: { file: "/music/battle.m4a", gain: 0.5 }, // rms ≈ 0.17: kept under the sound effects
 };
 
-export const MUSIC_CREDITS = [
-  { title: "Dhaka", author: "Kevin MacLeod", url: "https://incompetech.com" },
-  { title: "Clash Defiant", author: "Kevin MacLeod", url: "https://incompetech.com" },
-] as const;
+/** Shown on the results screen. */
+export const MUSIC_CREDIT = "Music: original score for Dhanush.";

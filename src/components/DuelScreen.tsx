@@ -8,7 +8,7 @@ import { BATTLEFIELD, JOURNEYS, sentences } from "@/game/data/duels";
 import { cueAt, voiceLine } from "@/game/data/voice";
 import { Narrator } from "@/game/engine/narrator";
 import { atlasUrl, sceneAtlases, sceneOf } from "@/game/data/art";
-import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
+import { MUSIC_CREDIT, TRACKS, type TrackName } from "@/game/data/music";
 import { asset } from "@/game/engine/assets";
 import { rate, remaining } from "@/game/engine/eta";
 import { atlasLoadItems } from "@/game/assets/pages";
@@ -857,22 +857,7 @@ export default function DuelScreen() {
               Choose another archer
             </button>
           </div>
-          <p className={styles.credits}>
-            Music:{" "}
-            {MUSIC_CREDITS.map((c, i) => (
-              <span key={c.title}>
-                {i > 0 && ", "}“{c.title}”
-              </span>
-            ))}{" "}
-            by Kevin MacLeod (
-            <a href="https://incompetech.com" target="_blank" rel="noreferrer">
-              incompetech.com
-            </a>
-            ),{" "}
-            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-              CC BY 4.0
-            </a>
-          </p>
+          <p className={styles.credits}>{MUSIC_CREDIT}</p>
         </div>
       )}
 

@@ -1,13 +1,8 @@
 Background music
 
-"Dhaka" Kevin MacLeod (incompetech.com)
-Licensed under Creative Commons: By Attribution 4.0 License
-https://creativecommons.org/licenses/by/4.0/
+narration.m4a (intro screen, narration, menus and results) and battle.m4a
+(the duel): original score for Dhanush, supplied by the project author.
 
-"Clash Defiant" Kevin MacLeod (incompetech.com)
-Licensed under Creative Commons: By Attribution 4.0 License
-https://creativecommons.org/licenses/by/4.0/
-
-Changes: transcoded from the original MP3 to 96 kbps AAC, then to 48 kbps
-HE-AAC (dhaka.m4a, clash-defiant.m4a) to halve the download. The music is
-otherwise unmodified.
+Changes: the trailing silence of each piece was cut and its fade-out
+crossfaded into its opening, so it loops without a seam; lowered 1 dB and
+encoded from the supplied MP3 to 48 kbps HE-AAC.

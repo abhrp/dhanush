@@ -196,10 +196,10 @@ In development, `window.__renderSfx("shoot")` renders a sound effect offline and
 
 ## Music
 
-Background score by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/):
+Original score for Dhanush, supplied by the project author:
 
-- "Dhaka" (sarod, dilruba, drone): narration, menus and results
-- "Clash Defiant" (choir, war horn, brass, drums): duels
+- the intro screen theme (`public/music/narration.m4a`): narration, menus and results
+- the gameplay theme (`public/music/battle.m4a`): duels
 
-Both were transcoded from MP3 to AAC and then to 48 kbps HE-AAC (`public/music/`, 3.8 MB for both); the duel never waits for the battle score, which streams in and fades in once decoded; see `public/music/CREDITS.txt`. The ♫ button turns the music off; 🔊 mutes everything.
+Each piece's trailing silence was cut and its fade-out crossfaded into its opening so it loops without a seam, then encoded to 48 kbps HE-AAC (640 KB for both); the player loops from after the encoder's leading silence. The duel never waits for the battle score, which streams in and fades in once decoded; see `public/music/CREDITS.txt`. The ♫ button turns the music off; 🔊 mutes everything.
 
