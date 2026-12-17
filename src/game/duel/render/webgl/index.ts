@@ -1,7 +1,8 @@
-import { AdjustmentFilter, AdvancedBloomFilter, OldFilmFilter } from "pixi-filters";
-import { Container, Graphics, Rectangle, Sprite, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
+import { AdjustmentFilter, AdvancedBloomFilter, ColorMapFilter, OldFilmFilter } from "pixi-filters";
+import { Container, Graphics, Rectangle, Sprite, Texture, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
 import type { Pass } from "@/game/assets/manifest";
 import { FX_ATLAS, sceneAtlases, type DuelScene } from "@/game/data/art";
+import { GRADES, lutStrip } from "../grade";
 import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
@@ -97,6 +98,8 @@ export class WebglRenderer implements WorldRenderer {
   private lastFrame = 0;
   private readonly bloom = new AdvancedBloomFilter({ threshold: 0.95, bloomScale: 0.6, brightness: 1, blur: 5, quality: 4 });
   private readonly grade = new AdjustmentFilter({ contrast: 1.08, saturation: 1.12, gamma: 0.98 });
+  /** Rendered-art duels: the time of day's colour grade as a LUT (render/grade.ts), in place of `grade`. */
+  private lut: ColorMapFilter | null = null;
   private readonly film = new OldFilmFilter({
     sepia: 0, noise: 0.035, noiseSize: 1, scratch: 0, vignetting: 0.3, vignettingAlpha: 0.55, vignettingBlur: 0.4,
   });
@@ -198,6 +201,7 @@ export class WebglRenderer implements WorldRenderer {
       this.actors.player.destroy();
       this.actors = null;
     }
+    this.useGrade(scene);
     const wanted = new Set(sceneAtlases(scene));
     if (!wanted.has(FX_ATLAS)) {
       this.particles.useAtlas(null);
@@ -353,6 +357,27 @@ export class WebglRenderer implements WorldRenderer {
     this.stage.destroy({ children: true });
   }
 
+  /**
+   * Rendered art is graded by the scene's time of day (a LUT), and its bloom
+   * catches the bright sky: the flat canvas art keeps the gentle defaults.
+   */
+  private useGrade(scene: DuelScene): void {
+    this.lut?.colorMap?.destroy(true);
+    this.lut?.destroy();
+    this.lut = null;
+    if (scene.art) {
+      const { data, width, height } = lutStrip(GRADES[scene.light]);
+      const c = document.createElement("canvas");
+      c.width = width;
+      c.height = height;
+      c.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
+      this.lut = new ColorMapFilter({ colorMap: Texture.from(c), nearest: false, mix: 1 });
+    }
+    this.bloom.threshold = scene.art ? 0.9 : 0.95;
+    this.bloom.bloomScale = scene.art ? 0.35 : 0.6;
+    this.applyFilters();
+  }
+
   /** Post-processing for the current tier: bloom, colour grade, vignette and grain. */
   private applyFilters(): void {
     const spec = this.quality.spec;
@@ -361,7 +386,7 @@ export class WebglRenderer implements WorldRenderer {
       this.bloom.quality = spec.bloomQuality;
       filters.push(this.bloom);
     }
-    if (spec.grade) filters.push(this.grade);
+    if (spec.grade) filters.push(this.lut ?? this.grade);
     this.film.enabled = spec.film;
     if (spec.film) filters.push(this.film);
     this.stage.filters = filters;
