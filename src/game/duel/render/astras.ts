@@ -12,10 +12,11 @@ import { rgbOf, type PointLight } from "./lights";
  * the game adds them on sim events and draws them each frame.
  */
 
-type Kind = "fireball" | "deluge" | "gale" | "rays" | "venom" | "bolt" | "glory" | "brahma" | "ring" | "rain" | "gust";
+export type EffectKind = "fireball" | "deluge" | "gale" | "rays" | "venom" | "bolt" | "glory" | "brahma" | "ring" | "rain" | "gust";
 
-interface Effect {
-  kind: Kind;
+/** One astra effect in the world: what, where, and how far through its life (read by renderers). */
+export interface Effect {
+  kind: EffectKind;
   x: number;
   y: number;
   age: number;
@@ -565,6 +566,11 @@ export class AstraFx {
    * discs, lightning, the glory of the divine weapons, and every astra arrow
    * in flight glowing in its colour. Brightest at the start, fading with age.
    */
+  /** The effects playing now, for renderers that draw them their own way (WebGL). */
+  get active(): readonly Effect[] {
+    return this.effects;
+  }
+
   lights(arrows: readonly Arrow[]): PointLight[] {
     const out: PointLight[] = [];
     for (const e of this.effects) {
@@ -628,7 +634,7 @@ export class AstraFx {
     this.shake = 0;
   }
 
-  private add(kind: Kind, x: number, y: number, dur: number, color: string): Effect {
+  private add(kind: EffectKind, x: number, y: number, dur: number, color: string): Effect {
     const e: Effect = { kind, x, y, age: 0, dur, color };
     this.effects.push(e);
     return e;

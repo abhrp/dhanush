@@ -107,7 +107,7 @@ npm run lint
 npm run build      # static site -> ./out
 ```
 
-Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay, `?hitboxes` outlines what arrows can hit, `?atlas=<name>` shows a packed atlas on both chariots, `?art=0` keeps the drawn look where a duel has rendered art. `?light=dawn|noon|dusk|night` previews a time of day, `?nolight` shows the actors unlit, `?lightdebug` shows the normal buffer.
+Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay, `?hitboxes` outlines what arrows can hit, `?atlas=<name>` shows a packed atlas on both chariots, `?art=0` keeps the drawn look where a duel has rendered art. `?light=dawn|noon|dusk|night|storm` previews a time of day, `?nolight` shows the actors unlit, `?lightdebug` shows the normal buffer. `?astratest` adds `window.__astra(id, side)`, which looses any astra from either side straight at the other's heart, and `window.__astraReset()`, which clears both scores so the duel goes on (for filming every astra).
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 

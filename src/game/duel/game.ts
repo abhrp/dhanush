@@ -110,6 +110,8 @@ export interface DuelGame extends Game<DuelEvent> {
     arrows: number;
     draw: { angle: number; power: number } | null;
     pointer: { x: number; y: number; down: boolean };
+    /** The live simulation, for dev-only scripted checks (?astratest). */
+    sim: DuelSim;
   };
 }
 

@@ -16,11 +16,12 @@ import { FallbackRenderer } from "@/game/duel/render/fallback";
 import type { Quality } from "@/game/duel/render/quality";
 import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
-import { STAGE_H, STAGE_W, type Side } from "@/game/duel/layout";
+import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { Hoofbeats, playRecorded, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
-import { HITS_TO_WIN } from "@/game/duel/sim";
+import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
+import { solveAim } from "@/game/duel/ballistics";
 import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
 import { Music } from "@/game/engine/music";
@@ -516,6 +517,28 @@ export default function DuelScreen() {
       arrows: d?.arrows,
       heapMb: mem ? mem.usedJSHeapSize / 1048576 : undefined,
     };
+  }, []);
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("astratest")) return;
+    // Dev only: loose any astra from either side straight at the other's heart, for captures.
+    Object.assign(window, {
+      __astra: (id: AstraId, side: Side = "player") => {
+        const sim = gameRef.current?.debug().sim;
+        if (!sim) return false;
+        const me = sim.fighters[side];
+        const foe = sim.fighters[side === "player" ? "enemy" : "player"];
+        const s = shoulderOf(side, me.x);
+        const h = aimPointOf(foe.side, foe.x);
+        me.nock = 0;
+        return sim.fire(side, solveAim(s.x, s.y, h.x, h.y, MAX_SPEED, sim.air) ?? 0, MAX_SPEED, id);
+      },
+      // Keep the duel going between filmed astras.
+      __astraReset: () => {
+        const sim = gameRef.current?.debug().sim;
+        if (sim && !sim.winner) for (const f of Object.values(sim.fighters)) Object.assign(f, { score: 0, stun: 0, disarm: 0 });
+      },
+    });
   }, []);
 
   useEffect(() => {
