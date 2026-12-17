@@ -7,7 +7,7 @@ import { STAGE_H, STAGE_W } from "./layout";
 import type { SoundName } from "./sfx";
 
 describe("duel sounds", () => {
-  it("nothing plays after the death call, through the slow-motion ending", () => {
+  it("after the death call only the conch and the horses sound, through the slow-motion ending", () => {
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const played: SoundName[] = [];
       const events: DuelEvent[] = [];
@@ -40,10 +40,15 @@ describe("duel sounds", () => {
       expect(events.at(-1)).toMatchObject({ type: "end" });
       const death = played.findIndex((n) => n === "defeat" || n === "victory");
       expect(death).toBeGreaterThan(-1);
-      expect(played.slice(death + 1)).toEqual([]);
+      // Only the winner's conch, then the fallen archer's horses.
+      expect(played.slice(death + 1)).toEqual([played[death] === "victory" ? "conch" : "conchFar", "neigh"]);
       expect(played).toContain("draw");
       expect(played).toContain("shoot");
       expect(played).toContain("hitBody");
+      expect(played).toContain("grunt");
+      // The opening: both armies' conches, then a horse.
+      const opening = played.filter((n) => n === "conch" || n === "conchFar" || n === "neigh").slice(0, 3);
+      expect(opening).toEqual(["conch", "conchFar", "neigh"]);
     }
   });
 

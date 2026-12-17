@@ -15,8 +15,10 @@ import { ensureSources, type SourceName } from "../blender/sources.ts";
 
 interface Cut {
   source: SourceName;
-  /** The file inside the archive. */
-  member: string;
+  /** The file inside the archive (omit when the source is the recording itself). */
+  member?: string;
+  /** Cut the silence before the sound starts. */
+  trim?: boolean;
   /** Seconds into the recording, and how long (omit for all of it). */
   start?: number;
   length?: number;
@@ -63,6 +65,15 @@ export const CUTS: Record<string, Cut> = {
   "astra-boom": { source: SPELLS, member: blast("low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04"), fadeOut: 0.3, peak: -2 },
   // Brahmastra: a deep blast that shakes the field.
   "astra-brahma": { source: SPELLS, member: blast("low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04"), fadeOut: 0.5, peak: -1 },
+  // The shankha: the long first note of David Bolton's conch (CC BY 2.5), sounded at each duel's
+  // start (both armies) and its end.
+  "conch-call": { source: "Conch_shell.ogg", start: 0, length: 2.6, fadeIn: 0.03, fadeOut: 0.6, peak: -3 },
+  // A horse neighing (public domain).
+  "horse-neigh": { source: "Wiehern.ogg", fadeIn: 0.01, fadeOut: 0.3, peak: -4 },
+  // An archer struck: three of HaelDB's grunts (CC0).
+  "grunt-1": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt1.wav", trim: true, fadeOut: 0.15, peak: -4 },
+  "grunt-2": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt4.wav", trim: true, fadeOut: 0.1, peak: -4 },
+  "grunt-3": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt5.wav", trim: true, fadeOut: 0.1, peak: -4 },
 };
 
 const OUT = "public/sfx";
@@ -85,9 +96,11 @@ try {
   for (const [name, c] of Object.entries(CUTS)) {
     const archive = join(dir, c.source);
     const raw = join(work, `${name}.src`);
-    execFileSync("sh", ["-c", `bsdtar -xOf "$0" "$1" > "$2"`, archive, c.member, raw]);
+    if (c.member) execFileSync("sh", ["-c", `bsdtar -xOf "$0" "$1" > "$2"`, archive, c.member, raw]);
+    else execFileSync("cp", [archive, raw]);
     const cut = join(work, `${name}.wav`);
     const filters = ["aformat=channel_layouts=mono", "aresample=44100"];
+    if (c.trim) filters.push("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.02");
     if (c.fadeIn) filters.push(`afade=t=in:d=${c.fadeIn}`);
     if (c.fadeOut && c.length) filters.push(`afade=t=out:st=${c.length - c.fadeOut}:d=${c.fadeOut}`);
     else if (c.fadeOut) filters.push(`areverse,afade=t=in:d=${c.fadeOut},areverse`);

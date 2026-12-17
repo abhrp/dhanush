@@ -131,6 +131,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   /** How far the string has been drawn by time (0–1), for the current draw. */
   let drawn = 0;
   let queued: { angle: number; speed: number } | null = null;
+  /** Sounds due later in this duel (seconds since it began), at a side's chariot. */
+  let cues: { at: number; name: SoundName; side: Side }[] = [];
+  let clock = 0;
   let prevPointerDown = false;
   let touchMove = 0;
   let sway: SwayState = createSway();
@@ -206,9 +209,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     kitDirty = true;
   }
 
-  /** Stereo position for a world x: left speaker for Arjuna's side. */
-  function play(name: SoundName, x: number = STAGE_W / 2): void {
-    if (silenced) return;
+  /** Stereo position for a world x: left speaker for Arjuna's side. `cue`: a scheduled call, heard even after the duel is won. */
+  function play(name: SoundName, x: number = STAGE_W / 2, cue = false): void {
+    if (silenced && !cue) return;
     options.sound?.play(name, ((x / STAGE_W) * 2 - 1) * 0.7);
   }
 
@@ -379,6 +382,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "won") {
         play(e.winner === "player" ? "victory" : "defeat");
+        // The winner's shankha, and the fallen archer's horses crying out.
+        play(e.winner === "player" ? "conch" : "conchFar", sim.fighters[e.winner].x);
+        cues = [...cues, { at: clock + 0.8, name: "neigh" as const, side: opponentOf(e.winner) }].sort((a, b) => a.at - b.at);
         silenceAfter = true; // stray arrows landing in slow motion stay quiet (this step's astra still sounds)
         // The fallen archer: a heavier spray, and a pool spreading under the chariot.
         const loser = sim.fighters[opponentOf(e.winner)];
@@ -397,6 +403,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         if (e.from === "narayana") astraFx.discLands(e.x, e.y);
         if (e.from === "narayana" && e.zone !== "body") play("burn", e.x);
         else play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : e.zone === "guard" ? "clash" : "hitGround", e.x);
+        if (e.zone === "body") play("grunt", e.x);
         if (e.zone === "body") {
           // Blood: most carries on along the arrow's path, some splashes up. All of it
           // goes behind the archer: none ever falls on the charioteer before him.
@@ -631,10 +638,23 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       silenced = false;
       wasDrawing.player = false;
       wasDrawing.enemy = false;
+      // As in the Gita's first chapter, each army blows its conches before the fighting; his horses answer.
+      clock = 0;
+      cues = [
+        { at: 0.2, name: "conch", side: "player" },
+        { at: 1.6, name: "conchFar", side: "enemy" },
+        { at: 3.0, name: "neigh", side: "enemy" },
+      ];
     },
 
     update(dt, ctx) {
       time += dt;
+      clock += dt;
+      if (cues.length && cues[0].at <= clock) {
+        const due = cues.filter((c) => c.at <= clock);
+        cues = cues.filter((c) => c.at > clock);
+        for (const c of due) play(c.name, sim.fighters[c.side].x, true);
+      }
       const scaled = sim.winner ? dt * SLOW_MO : dt;
       if (!sim.winner) updatePlayer(dt, ctx);
       else {

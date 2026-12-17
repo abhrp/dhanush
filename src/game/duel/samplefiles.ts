@@ -18,7 +18,12 @@ export type SampleName =
   | "astra-radiance"
   | "astra-thunder"
   | "astra-boom"
-  | "astra-brahma";
+  | "astra-brahma"
+  | "conch-call"
+  | "horse-neigh"
+  | "grunt-1"
+  | "grunt-2"
+  | "grunt-3";
 
 export const SAMPLE_FILES: Record<SampleName, string> = {
   "bow-draw": "/sfx/bow-draw.mp3",
@@ -37,6 +42,11 @@ export const SAMPLE_FILES: Record<SampleName, string> = {
   "astra-thunder": "/sfx/astra-thunder.mp3",
   "astra-boom": "/sfx/astra-boom.mp3",
   "astra-brahma": "/sfx/astra-brahma.mp3",
+  "conch-call": "/sfx/conch-call.mp3",
+  "horse-neigh": "/sfx/horse-neigh.mp3",
+  "grunt-1": "/sfx/grunt-1.mp3",
+  "grunt-2": "/sfx/grunt-2.mp3",
+  "grunt-3": "/sfx/grunt-3.mp3",
 };
 
 /**

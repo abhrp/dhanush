@@ -12,7 +12,22 @@ export { LATE_SAMPLES, SAMPLE_FILES, type SampleName } from "./samplefiles";
  * recording hasn't loaded, stay synthesized (sfx.ts).
  */
 /** Layers of recordings for a game sound: sample, level, and delay (s). */
-export const RECORDED: Partial<Record<SoundName, { sample: SampleName; gain: number; delay?: number }[]>> = {
+/**
+ * One recorded layer of a sound: a sample (or, with `variants`, one of
+ * them at random, so repeated grunts are not the same take), its gain,
+ * delay and playback rate (lower: deeper and slower).
+ */
+export interface Layer {
+  sample: SampleName;
+  gain: number;
+  delay?: number;
+  rate?: number;
+  variants?: readonly SampleName[];
+  /** Random playback-rate spread (±), so each voice differs a little. */
+  spread?: number;
+}
+
+export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
   draw: [{ sample: "bow-draw", gain: 0.7 }],
   shoot: [
     { sample: "bow-shoot", gain: 0.9 },
@@ -37,6 +52,11 @@ export const RECORDED: Partial<Record<SoundName, { sample: SampleName; gain: num
     { sample: "astra-blast", gain: 0.5, delay: 0.05 },
     { sample: "astra-fire", gain: 0.4, delay: 0.25 },
   ],
+  // A real shankha; the far army's is lower and softer.
+  conch: [{ sample: "conch-call", gain: 0.75 }],
+  conchFar: [{ sample: "conch-call", gain: 0.4, rate: 0.89 }],
+  neigh: [{ sample: "horse-neigh", gain: 0.45, spread: 0.06 }],
+  grunt: [{ sample: "grunt-1", variants: ["grunt-2", "grunt-3"], gain: 0.55, spread: 0.08 }],
 };
 
 /**
@@ -52,15 +72,28 @@ export const OVER_SYNTH: ReadonlySet<SoundName> = new Set(["fire", "rain", "delu
  * synth: false if it has none loaded (play the synth instead), or if they
  * are laid over it (play the synth too).
  */
-export function playRecorded(bank: SampleBank<SampleName>, name: SoundName, ctx: BaseAudioContext, out: AudioNode, pan = 0): boolean {
+export function playRecorded(
+  bank: SampleBank<SampleName>,
+  name: SoundName,
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  pan = 0,
+  random: () => number = Math.random,
+): boolean {
   const layers = RECORDED[name];
-  if (!layers || !layers.every((l) => bank.get(l.sample))) return false;
-  for (const l of layers) bank.play(l.sample, ctx, out, { gain: l.gain, pan, when: ctx.currentTime + (l.delay ?? 0) });
+  if (!layers || !layers.every((l) => bank.get(l.sample) && (l.variants ?? []).every((v) => bank.get(v)))) return false;
+  for (const l of layers) {
+    const takes = [l.sample, ...(l.variants ?? [])];
+    const sample = takes[Math.floor(random() * takes.length)];
+    const rate = (l.rate ?? 1) * (1 + (l.spread ?? 0) * (random() * 2 - 1));
+    bank.play(sample, ctx, out, { gain: l.gain, pan, rate, when: ctx.currentTime + (l.delay ?? 0) });
+  }
   return !OVER_SYNTH.has(name);
 }
 
 /** Sounds the music makes room for (ducks under), and how far. */
 export const DUCK_UNDER: Partial<Record<SoundName, number>> = {
+  conch: 0.5,
   astra: 0.6,
   fire: 0.5,
   deluge: 0.5,

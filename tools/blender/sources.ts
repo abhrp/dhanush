@@ -83,6 +83,21 @@ export const SOURCES = {
     url: "https://opengameart.org/sites/default/files/medieval_sfx_textures_1_of_2.7z",
     md5: "830ec4107ba6f9bf89700a306d07dd98",
   },
+  // A conch (shankha) blown, by David Bolton, Wikimedia Commons, CC BY 2.5.
+  "Conch_shell.ogg": {
+    url: "https://upload.wikimedia.org/wikipedia/commons/2/24/Conch_shell.ogg",
+    md5: "11ab38a461b6f198ed8f7d37c0324476",
+  },
+  // A horse neighing, by Hü., Wikimedia Commons, public domain.
+  "Wiehern.ogg": {
+    url: "https://upload.wikimedia.org/wikipedia/commons/d/db/Wiehern.ogg",
+    md5: "7c5986bd12f5473b8efe7da9fc7bfd0c",
+  },
+  // "Male grunt/yelling sounds" by HaelDB, OpenGameArt, CC0 (also OGA-BY 3.0).
+  "yelling_sounds.zip": {
+    url: "https://opengameart.org/sites/default/files/yelling%20sounds.zip",
+    md5: "993af4163a7eb43854c5e992132d1587",
+  },
   "150gameeffectsounds.zip": {
     // "150 Combat Sound Effects" (untamedpixels), OpenGameArt, CC0: a compilation whose LICENSES.txt
     // credits each file's source by the _sNN suffix (lentikula's spell impacts, Kenney's sci-fi sounds, ...).

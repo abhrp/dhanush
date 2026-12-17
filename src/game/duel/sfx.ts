@@ -14,6 +14,11 @@ export type SoundName =
   | "clash"
   | "victory"
   | "defeat"
+  // Voices, conches and horses (each has a recording, src/game/duel/recorded.ts)
+  | "grunt"
+  | "conch"
+  | "conchFar"
+  | "neigh"
   // Astras
   | "invoke"
   | "astra"
@@ -130,6 +135,18 @@ function bandpass(ctx: BaseAudioContext, freq: number, q: number): BiquadFilterN
   return f;
 }
 
+/** The shankha's call: a breathy fundamental and its octave, swelling with vibrato. */
+function shankha(v: Voice, pitch: number, level: number): void {
+  const f = lowpass(v.ctx, 900, 1.2);
+  f.frequency.setValueAtTime(700, v.t + 0.15);
+  f.frequency.linearRampToValueAtTime(1700, v.t + 0.9);
+  f.frequency.linearRampToValueAtTime(1100, v.t + 2);
+  const conch = tone(v, "sawtooth", 233 * pitch, 236 * pitch, 1.6, 0.35, 0.32 * level, 1.6, 0.15, f);
+  withVibrato(v, conch, 5.5, 3, 0.15, 2.2);
+  const overtone = tone(v, "sawtooth", 466 * pitch, 470 * pitch, 1.6, 0.4, 0.1 * level, 1.4, 0.15, lowpass(v.ctx, 1400));
+  withVibrato(v, overtone, 5.5, 5, 0.15, 2.2);
+}
+
 const SOUNDS: Record<SoundName, (v: Voice) => void> = {
   /** Bow limbs creaking as the string comes back. */
   draw(v) {
@@ -146,10 +163,14 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     noise(v, "bandpass", 2600, 500, 1.4, 0.04, 0.28, 0.32, 0.01);
   },
 
-  /** Arrow into flesh: a dull thud, a slap, and a pained grunt. */
+  /** Arrow into flesh: a dull thud and a slap (the archer's grunt is its own sound). */
   hitBody(v) {
     tone(v, "sine", 150, 45, 0.15, 0.003, 0.9, 0.25);
     noise(v, "lowpass", 1800, 400, 0.8, 0.002, 0.5, 0.08);
+  },
+
+  /** A pained grunt, voiced through two formants. */
+  grunt(v) {
     const voice = v.ctx.createGain();
     voice.gain.value = 1;
     const f1 = bandpass(v.ctx, 700, 4);
@@ -195,18 +216,50 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     noise(v, "highpass", 5000, 4000, 0.7, 0.001, 0.3, 0.03);
   },
 
-  /** The opponent falls: a war drum and a long shankha (conch) call. */
+  /** The opponent falls: a war drum (with the shankha, `conch`, sounded beside it). */
   victory(v) {
     tone(v, "sine", 70, 40, 0.5, 0.004, 1, 0.6);
     noise(v, "lowpass", 220, 90, 0.7, 0.003, 0.5, 0.3);
-    const f = lowpass(v.ctx, 900, 1.2);
-    f.frequency.setValueAtTime(700, v.t + 0.15);
-    f.frequency.linearRampToValueAtTime(1700, v.t + 0.9);
-    f.frequency.linearRampToValueAtTime(1100, v.t + 2);
-    const conch = tone(v, "sawtooth", 233, 236, 1.6, 0.35, 0.32, 1.6, 0.15, f);
-    withVibrato(v, conch, 5.5, 3, 0.15, 2.2);
-    const overtone = tone(v, "sawtooth", 466, 470, 1.6, 0.4, 0.1, 1.4, 0.15, lowpass(v.ctx, 1400));
-    withVibrato(v, overtone, 5.5, 5, 0.15, 2.2);
+  },
+
+  /** A long shankha (conch) call. */
+  conch(v) {
+    shankha(v, 1, 1);
+  },
+
+  /** The other army's shankha answering, further off: lower and softer. */
+  conchFar(v) {
+    shankha(v, 0.84, 0.5);
+  },
+
+  /** Horses whinnying: a rising, then falling, trembling call through nasal formants. */
+  neigh(v) {
+    const f = bandpass(v.ctx, 1300, 3);
+    const out = v.ctx.createGain();
+    out.gain.value = 1.4;
+    f.connect(out).connect(v.out);
+    const osc = v.ctx.createOscillator();
+    osc.type = "sawtooth";
+    const t = v.t;
+    osc.frequency.setValueAtTime(480, t);
+    osc.frequency.linearRampToValueAtTime(820, t + 0.25);
+    osc.frequency.linearRampToValueAtTime(700, t + 0.7);
+    osc.frequency.exponentialRampToValueAtTime(380, t + 1.2);
+    const g = v.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.25, t + 0.06);
+    g.gain.setValueAtTime(0.22, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+    const trem = v.ctx.createOscillator();
+    trem.frequency.value = 22;
+    const depth = v.ctx.createGain();
+    depth.gain.value = 0.1;
+    trem.connect(depth).connect(g.gain);
+    osc.connect(g).connect(f);
+    osc.start(t);
+    trem.start(t);
+    osc.stop(t + 1.3);
+    trem.stop(t + 1.3);
   },
 
   /** The mantra completes: a shimmering chord swells, like voices joining. */
@@ -331,6 +384,7 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
 /** Duration (s) of each sound, for offline rendering. */
 export const SOUND_LENGTH: Record<SoundName, number> = {
   draw: 0.6, shoot: 0.5, hitBody: 0.4, hitWood: 0.25, hitGround: 0.3, clash: 0.5, victory: 2.4, defeat: 2.2,
+  grunt: 0.6, conch: 2.6, conchFar: 2.6, neigh: 1.4,
   invoke: 1.6, astra: 1.3, burn: 0.5, rain: 2.4, gust: 1.2, fire: 1.8, deluge: 2.6, gale: 2.4, radiance: 2.4, serpent: 1.0, thunder: 2.4,
   brahma: 4.2,
 };
