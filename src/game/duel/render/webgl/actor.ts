@@ -42,20 +42,23 @@ function frameSprite(atlas: Atlas, name: string): Sprite {
 }
 
 /**
- * Four horses abreast, far to near. Seen a little from above, the far
- * ones show as backs and heads over the near one, in its shadow, each a
- * little out of step. The pole runs
- * between the second and third.
+ * Four horses abreast, far to near, rendered together as one sprite
+ * (tools/blender/horse.py) so they occlude and shade one another: four
+ * copies of one horse sprite read as a ghosted echo of one horse. Each one
+ * further off stands higher and a little smaller, out of step with the
+ * others. Where each horse is (from its offsets in horse.py), for the
+ * reins; the sprite's pivot is the near horse.
  */
 /** Where a horse's bit is, from its sprite's pivot (measured from the renders). */
 const BIT = { x: 74, y: -62 };
 
 const TEAM = [
-  { x: 113, y: -15, shade: 0x6e6461, lag: 0.18 },
-  { x: 110, y: -10, shade: 0x8d8380, lag: 0.06 },
-  { x: 107, y: -5, shade: 0xb4aca8, lag: 0.12 },
-  { x: 104, y: 0, shade: 0xffffff, lag: 0 },
+  { x: 128, y: -33, scale: 0.86 },
+  { x: 94, y: -22, scale: 0.9 },
+  { x: 120, y: -11, scale: 0.95 },
+  { x: 104, y: 0, scale: 1 },
 ];
+const NEAR = TEAM[3];
 
 /** One part: its rendered art when the set has it, else the canvas art. */
 class Part {
@@ -113,8 +116,8 @@ export class ChariotActor {
     arms: new Part(BOX.arms),
   };
   /** Far horses, the pole, near horses (inside the horses part). */
-  private readonly team = { far: new Container(), pole: new Container(), near: new Container() };
-  private horses: { sprites: Sprite[]; frames: Record<Gait, Texture[]>; phase: number[] } | null = null;
+  private readonly team = { pole: new Container(), horses: new Container() };
+  private horses: { sprite: Sprite; frames: Record<Gait, Texture[]>; phase: number } | null = null;
   private lastTime = 0;
   /** Rendered ratha parts, once its atlas has loaded. */
   private ratha: { wheel: Sprite; blur: Sprite } | null = null;
@@ -140,7 +143,7 @@ export class ChariotActor {
     private readonly atlases: ReadonlyMap<string, Atlas>,
   ) {
     const { lean, parts } = this;
-    parts.horses.art.addChild(this.team.far, this.team.pole, this.team.near);
+    parts.horses.art.addChild(this.team.pole, this.team.horses); // the pole runs between them, hidden but for its ends
     lean.archer.addChild(parts.archer.view);
     lean.arms.addChild(parts.arms.view);
     lean.wounds.addChild(this.bodyArrows);
@@ -278,8 +281,8 @@ export class ChariotActor {
     const hy = s.hands.y;
     // Two reins in his hands: one to the near pair's bits, one to the far pair's.
     for (const [i, h] of [TEAM[3], TEAM[1]].entries()) {
-      const bx = h.x + BIT.x;
-      const by = h.y + BIT.y - jolt; // in the charioteer's (jolting) frame
+      const bx = h.x + BIT.x * h.scale;
+      const by = h.y + BIT.y * h.scale - jolt; // in the charioteer's (jolting) frame
       const sag = 4 - i - Math.min(2, speed / 80);
       g.moveTo(hx, hy).quadraticCurveTo((hx + bx) / 2, (hy + by) / 2 + sag, bx, by);
     }
@@ -344,31 +347,25 @@ export class ChariotActor {
     const atlas = this.atlasFor("horses");
     if (!atlas) return false;
     const frames = { idle: atlas.animation("idle"), trot: atlas.animation("trot"), gallop: atlas.animation("gallop") };
-    const sprites = TEAM.map((h, i) => {
-      const s = new Sprite(frames.idle[0]);
-      s.scale.set(1 / atlas.manifest.scale);
-      s.position.set(h.x, h.y);
-      s.tint = h.shade;
-      (i < 2 ? this.team.far : this.team.near).addChild(s);
-      return s;
-    });
-    this.horses = { sprites, frames, phase: TEAM.map((h) => h.lag) };
+    const sprite = new Sprite(frames.idle[0]);
+    sprite.scale.set(1 / atlas.manifest.scale);
+    sprite.position.set(NEAR.x, NEAR.y);
+    this.team.horses.addChild(sprite);
+    this.horses = { sprite, frames, phase: 0 };
     return true;
   }
 
-  /** Advance each horse through its gait at the chariot's speed. */
+  /** Advance the team through its gait at the chariot's speed. */
   private driveHorses(speed: number, dt: number): void {
     const h = this.horses!;
     const { gait, fps } = gaitFor(speed);
     const frames = h.frames[gait];
-    h.sprites.forEach((s, i) => {
-      h.phase[i] = (h.phase[i] + (dt * fps) / frames.length) % 1;
-      const t = frames[Math.floor(h.phase[i] * frames.length) % frames.length];
-      if (s.texture !== t) {
-        s.texture = t;
-        s.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
-      }
-    });
+    h.phase = (h.phase + (dt * fps) / frames.length) % 1;
+    const t = frames[Math.floor(h.phase * frames.length) % frames.length];
+    if (h.sprite.texture !== t) {
+      h.sprite.texture = t;
+      h.sprite.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
+    }
   }
 
   /** The banner cloth as a live mesh, when the archer's banner is in the banners atlas. */

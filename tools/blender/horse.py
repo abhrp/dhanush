@@ -12,6 +12,15 @@ The horse faces -Y in its file; it is turned to face +X, scaled to the
 game (≈ 9.5 px per source unit: about 60 px at the withers) and stood on
 the ground (z = 0) with its body's centre at x = 0, which is its pivot.
 
+The team: four horses abreast, rendered together so they occlude and
+shade one another as one group (four copies of one sprite, tinted and
+offset in the game, read as a ghosted echo of one horse). The camera is
+side-on and orthographic, so each horse further off is set back in depth
+(for occlusion and shadow) and raised and shrunk a little (the game's
+"further is higher"), and keyed out of step with the others. The near
+horse's ground centre is the pivot; the game's TEAM table (actor.ts) has
+the same offsets in px, for the reins.
+
 Animations (one part each, all of the same objects):
   gallop  frames 1–12    transverse gallop, the body rocking
   trot    frames 101–112 diagonal pairs
@@ -101,7 +110,15 @@ def textured(name, colour_img, normal_img=None, ao_img=None, hair=False):
         l.new(colour, mul.inputs[6])
         l.new(ao.outputs["Color"], mul.inputs[7])
         colour = mul.outputs[2]
-    l.new(coat_adjust(n, l, colour, hair), p.inputs["Base Color"])
+    # Each horse's object colour darkens its coat a touch (further ones stand in the others' shade).
+    info = n.new("ShaderNodeObjectInfo")
+    shade = n.new("ShaderNodeMix")
+    shade.data_type = "RGBA"
+    shade.blend_type = "MULTIPLY"
+    shade.inputs["Factor"].default_value = 1.0
+    l.new(coat_adjust(n, l, colour, hair), shade.inputs[6])
+    l.new(info.outputs["Color"], shade.inputs[7])
+    l.new(shade.outputs[2], p.inputs["Base Color"])
     p.inputs["Roughness"].default_value = 0.55 if not hair else 0.7
     p.inputs["Sheen Weight"].default_value = 0.3
     if normal_img:
@@ -166,14 +183,64 @@ HOOF_Z = -4.86
 CENTRE_Y = 0.5  # middle of the body, between the legs
 root.rotation_euler = (0, 0, math.pi / 2)  # -Y (its head) → +X
 LEGGY = 1.08  # a lighter, longer-legged build than the draft horse in the file
-root.scale = (S, S, S * LEGGY)
-root.location = (CENTRE_Y * S, 0, -HOOF_Z * S * LEGGY)
+
+
+def stand(r, dx=0.0, up=0.0, depth=0.0, size=1.0):
+    """Scale a horse's root and stand its hooves at height `up` (BU), its body's centre at x = dx."""
+    r.scale = (S * size, S * size, S * LEGGY * size)
+    r.location = (CENTRE_Y * S * size + dx, depth, -HOOF_Z * S * LEGGY * size + up)
+
+
+stand(root)
+bpy.context.view_layer.update()
+
+# Far to near: (x px, raised px, depth BU, size, step out of phase, coat shade). Matches TEAM in actor.ts.
+TEAM = [
+    (24, 33, 0.9, 0.86, 0.55, 0.74),
+    (-10, 22, 0.6, 0.9, 0.3, 0.82),
+    (16, 11, 0.3, 0.95, 0.8, 0.91),
+]
+
+
+def clone_horse():
+    """Another horse: copies of the objects (sharing their meshes and materials), with its own pose."""
+    m = {}
+    for o in (root, arm, body, mane, tail, *eyes):
+        c = o.copy()
+        c.animation_data_clear()
+        scene.collection.objects.link(c)
+        m[o] = c
+    for o, c in m.items():
+        if o.parent in m:
+            c.parent = m[o.parent]
+        for mod in c.modifiers:
+            if mod.type == "ARMATURE":
+                mod.object = m[arm]
+    return m
+
+
+horses = [{"root": root, "arm": arm, "objs": [arm, body, tail, mane, *eyes], "phase": 0.0}]
+for o in horses[0]["objs"]:
+    o.color = (1, 1, 1, 1)  # the coat shade (some objects in the file carry black)
+for dx, up, depth, size, phase, shade in TEAM:
+    m = clone_horse()
+    stand(m[root], dx / 100, up / 100, depth, size)
+    bpy.context.view_layer.update()
+    # Seat the bits hung off the armature (mane, tail, eyes) where the original's
+    # are, carried by the clone's root: copied parenting alone leaves them adrift.
+    carry = m[root].matrix_world @ root.matrix_world.inverted()
+    for o in (mane, tail, *eyes):
+        c = m[o]
+        c.parent = m[arm]
+        c.matrix_parent_inverse = m[arm].matrix_world.inverted()
+        c.matrix_world = carry @ o.matrix_world
+    for o in m.values():
+        o.color = (shade, shade, shade, 1)
+    horses.insert(-1, {"root": m[root], "arm": m[arm], "objs": [m[o] for o in (arm, body, tail, mane, *eyes)], "phase": phase})
 bpy.context.view_layer.update()
 
 # ── Animation ───────────────────────────────────────────────────────────────
-pb = arm.pose.bones
-for b in pb:
-    b.rotation_mode = "QUATERNION"
+# swing, turn, leg, key_all and gait act on `arm` / `pb` / `REST`, set for each horse in turn below.
 
 
 def swing(bone, degrees):
@@ -225,12 +292,9 @@ def key_all(frame):
     arm.keyframe_insert("location", frame=frame)
 
 
-REST = arm.location.copy()
-
-
-def gait(start, frames, phases, reach, stance, lift, bob, pitch):
+def gait(start, frames, phases, reach, stance, lift, bob, pitch, offset=0.0):
     for i in range(frames):
-        t = i / frames
+        t = (i / frames + offset) % 1.0
         for b in pb:
             b.rotation_quaternion = (1, 0, 0, 0)
         for name, ph in phases.items():
@@ -242,36 +306,45 @@ def gait(start, frames, phases, reach, stance, lift, bob, pitch):
         key_all(start + i)
 
 
-gait(1, 12, {"hind_l": 0.0, "hind_r": 0.1, "fore_l": 0.42, "fore_r": 0.52}, reach=30, stance=0.38, lift=70, bob=0.18, pitch=5)
-gait(101, 12, {"hind_l": 0.0, "fore_r": 0.0, "hind_r": 0.5, "fore_l": 0.5}, reach=17, stance=0.5, lift=55, bob=0.12, pitch=1.5)
+def animate(offset):
+    gait(1, 12, {"hind_l": 0.0, "hind_r": 0.1, "fore_l": 0.42, "fore_r": 0.52}, reach=30, stance=0.38, lift=70, bob=0.18, pitch=5, offset=offset)
+    gait(101, 12, {"hind_l": 0.0, "fore_r": 0.0, "hind_r": 0.5, "fore_l": 0.5}, reach=17, stance=0.5, lift=55, bob=0.12, pitch=1.5, offset=offset)
+    for i in range(24):
+        t = (i / 24 + offset) % 1.0
+        for b in pb:
+            b.rotation_quaternion = (1, 0, 0, 0)
+        swing("Bone.001", 4 * math.sin(2 * math.pi * t))  # head nods
+        swing("Bone.002", 3 * math.sin(2 * math.pi * t + 1))
+        turn("Bone.003", 12 * math.sin(2 * math.pi * t))  # tail swish
+        swing("Bone_R.003", 3 * (0.5 + 0.5 * math.sin(2 * math.pi * t)))  # weight shifts off a hind leg
+        arm.location = REST + Vector((0, 0, 0.04 * math.sin(4 * math.pi * t)))  # breathing
+        key_all(201 + i)
+    for fc in getattr(arm.animation_data.action, "fcurves", []):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
 
-for i in range(24):
-    t = i / 24
+
+for h in horses:
+    arm = h["arm"]
+    pb = arm.pose.bones
     for b in pb:
-        b.rotation_quaternion = (1, 0, 0, 0)
-    swing("Bone.001", 4 * math.sin(2 * math.pi * t))  # head nods
-    swing("Bone.002", 3 * math.sin(2 * math.pi * t + 1))
-    turn("Bone.003", 12 * math.sin(2 * math.pi * t))  # tail swish
-    swing("Bone_R.003", 3 * (0.5 + 0.5 * math.sin(2 * math.pi * t)))  # weight shifts off a hind leg
-    arm.location = REST + Vector((0, 0, 0.04 * math.sin(4 * math.pi * t)))  # breathing
-    key_all(201 + i)
-
-action = arm.animation_data.action
-for fc in getattr(action, "fcurves", []):
-    for kp in fc.keyframe_points:
-        kp.interpolation = "LINEAR"
+        b.rotation_mode = "QUATERNION"
+    REST = arm.location.copy()
+    animate(h["phase"])
 
 # ── Parts ───────────────────────────────────────────────────────────────────
 for name, (a, b, fps) in {"gallop": (1, 12, 20), "trot": (101, 112, 16), "idle": (201, 224, 12)}.items():
     c = kit.part(name, scene)
-    for o in (arm, body, tail, mane, *eyes):
-        c.objects.link(o)
+    for h in horses:
+        for o in h["objs"]:
+            c.objects.link(o)
     c["frames"] = [a, b]
     c["fps"] = fps
     kit.empty(f"pivot.{name}", (0, 0, 0), c)
-for o in (arm, body, tail, mane, *eyes):
-    if o.name in scene.collection.objects:
-        scene.collection.objects.unlink(o)
+for h in horses:
+    for o in h["objs"]:
+        if o.name in scene.collection.objects:
+            scene.collection.objects.unlink(o)
 
 bpy.ops.wm.save_as_mainfile(filepath=OUT)
 print("saved", OUT, "coat", COAT)
