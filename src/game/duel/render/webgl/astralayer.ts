@@ -724,8 +724,8 @@ export class AstraLayer {
     for (const b of this.bolts) {
       b.age += dt;
       const t = b.age / b.life;
-      // Strike, dim, strike again: the flicker of a real bolt.
-      const on = Math.sin(b.age * 70) > -0.3 ? 1 : 0.25;
+      // Strike, dim, strike again: the flicker of a real bolt (steady with Reduce flashes).
+      const on = this.calm || Math.sin(b.age * 70) > -0.3 ? 1 : 0.25;
       const a = (1 - t) * on;
       let seed = Math.floor(b.age * 30) + b.seed; // new forks every few frames
       const rnd = () => ((seed = (seed * 16807 + 11) % 2147483647) / 2147483647);

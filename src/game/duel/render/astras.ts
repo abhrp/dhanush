@@ -42,6 +42,8 @@ interface ScreenFlash {
   fade: number;
   /** Seconds at full strength before fading. */
   hold: number;
+  /** When it began (AstraFx's clock, real time). */
+  born: number;
 }
 
 const FIRE = ["#fff3b0", "#ffd36b", "#ff9a2a", "#ff6a10", "#e2420c"];
@@ -52,6 +54,13 @@ const GOLD = ["#fff6c8", "#ffe08a", "#ffb21a"];
 /** The strongest screen flash, and the strongest with Reduce flashes on. */
 export const MAX_FLASH = 0.8;
 export const CALM_FLASH = 0.2;
+/**
+ * The least time between two flashes' onsets (s): never more than three
+ * flashes a second (WCAG 2.3.1, and the photosensitivity guidance it
+ * follows). A flash sooner than this waits for the gap to pass (only the
+ * strongest of those waiting is shown).
+ */
+export const FLASH_GAP = 0.34;
 
 export class AstraFx {
   private effects: Effect[] = [];
@@ -63,6 +72,12 @@ export class AstraFx {
   private dim = 0;
   private brahmaInFlight = false;
   private calmFlashes = false;
+  /** Real seconds since this AstraFx began, for spacing flashes. */
+  private clock = 0;
+  /** A flash asked for too soon after the last, shown when the gap has passed. */
+  private pending: ScreenFlash | null = null;
+  /** When the last flash began (even one already faded). */
+  private lastBorn = -Infinity;
   /**
    * A renderer that draws the blasts' smoke itself (WebGL's simulated
    * smoke) sets this, and the blasts leave out their puffs of smoke.
@@ -84,13 +99,20 @@ export class AstraFx {
 
   setCalm(on: boolean): void {
     this.calmFlashes = on;
-    if (on) for (const f of this.flashes) [f.alpha, f.hold] = [Math.min(f.alpha, CALM_FLASH), 0];
+    if (on) for (const f of [...this.flashes, ...(this.pending ? [this.pending] : [])]) [f.alpha, f.hold] = [Math.min(f.alpha, CALM_FLASH), 0];
   }
 
   flash(color: string, alpha: number, fade: number, hold = 0): void {
     // Even at full strength a white-out never quite blinds (a little of the field always shows).
     const cap = this.calmFlashes ? CALM_FLASH : MAX_FLASH;
-    this.flashes.push({ color, alpha: Math.min(alpha, cap), fade, hold: this.calmFlashes ? 0 : hold });
+    const f = { color, alpha: Math.min(alpha, cap), fade, hold: this.calmFlashes ? 0 : hold, born: this.clock };
+    // Too soon after the last onset: wait for the gap (flashes in the same instant are one onset, and layer).
+    if (this.clock > this.lastBorn && this.clock - this.lastBorn < FLASH_GAP) {
+      if (!this.pending || f.alpha > this.pending.alpha) this.pending = f;
+      return;
+    }
+    this.flashes.push(f);
+    this.lastBorn = this.clock;
   }
 
   /** An astra lands at (x, y), on `target` (whose heart may be far away if it missed). */
@@ -350,6 +372,12 @@ export class AstraFx {
 
   /** dt: game time (slowed in the ending); realDt: wall time, for screen flashes. */
   update(dt: number, realDt = dt): void {
+    this.clock += realDt;
+    if (this.pending && this.clock - this.lastBorn >= FLASH_GAP) {
+      this.flashes.push({ ...this.pending, born: this.clock });
+      this.lastBorn = this.clock;
+      this.pending = null;
+    }
     this.dim += ((this.brahmaInFlight ? 0.45 : 0) - this.dim) * Math.min(1, realDt * 4);
     this.brahmaInFlight = false;
     for (const e of this.effects) {
@@ -531,7 +559,7 @@ export class AstraFx {
           break;
         }
         case "bolt": {
-          const flicker = Math.sin(e.age * 70) > -0.3 ? 1 : 0.3;
+          const flicker = this.calmFlashes || Math.sin(e.age * 70) > -0.3 ? 1 : 0.3; // steady with Reduce flashes
           g.globalCompositeOperation = "lighter";
           for (const [w, c] of [[9, `rgba(180,200,255,${0.35 * (1 - t) * flicker})`], [3, `rgba(255,255,255,${(1 - t) * flicker})`]] as const) {
             g.strokeStyle = c;
@@ -705,6 +733,7 @@ export class AstraFx {
   clear(): void {
     this.effects = [];
     this.flashes = [];
+    this.pending = null;
     this.trails.clear();
     this.shake = 0;
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRng } from "../../engine/rng";
 import { Fx } from "../fx";
 import type { Arrow } from "../sim";
-import { AstraFx, CALM_FLASH, MAX_FLASH } from "./astras";
+import { AstraFx, CALM_FLASH, FLASH_GAP, MAX_FLASH } from "./astras";
 
 const arrow = (over: Partial<Arrow>): Arrow => ({ id: 1, side: "player", x: 100, y: 300, vx: 0, vy: 0, ...over }) as Arrow;
 
@@ -54,6 +54,25 @@ describe("screen flashes", () => {
     a.countered("prajna", "brahma", 600, 300);
     expect(coverage(a)).toBeGreaterThan(0.5);
     expect(coverage(a)).toBeLessThanOrEqual(MAX_FLASH + 1e-9);
+  });
+
+  it("never flashes more than three times a second, however fast the astras come", () => {
+    const rng = createRng(1);
+    const a = new AstraFx(new Fx(rng), rng);
+    const onsets: number[] = [];
+    let before = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      const t = i / 60;
+      if (i % 6 === 0) a.flash("#ffffff", 0.7, 2); // ten a second
+      if (i % 30 === 0) a.burst("aindra", 600, 400, target, true); // and bolts, with flashes of their own
+      const now = coverage(a);
+      if (now > before + 0.05) onsets.push(t);
+      before = now;
+      a.update(1 / 60);
+    }
+    expect(onsets.length).toBeGreaterThan(3);
+    for (const t of onsets) expect(onsets.filter((u) => u >= t && u < t + 1).length).toBeLessThanOrEqual(3);
+    for (let i = 1; i < onsets.length; i++) expect(onsets[i] - onsets[i - 1]).toBeGreaterThanOrEqual(FLASH_GAP - 1 / 60);
   });
 
   it("keeps every flash a soft tint with Reduce flashes on, including ones already showing", () => {
