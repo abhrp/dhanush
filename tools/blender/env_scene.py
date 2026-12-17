@@ -520,6 +520,15 @@ r.filepath = os.path.join(OUT, "backdrop.png")
 bpy.ops.render.render(write_still=True)
 
 # The packer's pivot is the stage origin: the frame's top-left is (-margin, -margin).
+meta = {"scale": SCALE, "pivots": {"*": [MARGIN * SCALE, MARGIN * SCALE]}}
+# Where the sun (or moon) is on the frame, for the game's god rays: its direction after the
+# sky's turn, through the camera (horizon at HORIZON_Y; the camera looks along +Y).
+d = (math.sin(YAW) * math.cos(sun_elev), math.cos(YAW) * math.cos(sun_elev), math.sin(sun_elev))
+if d[1] > 0.05:
+    fx = FRAME_W / 2 + F_PX * d[0] / d[1]
+    fy = HORIZON_Y + MARGIN - F_PX * d[2] / d[1]
+    meta["anchors"] = {"backdrop": {"sun": [round(fx * SCALE, 1), round(fy * SCALE, 1)]}}
+    print(f"sun on the frame at ({fx:.0f}, {fy:.0f}) logical px")
 with open(os.path.join(OUT, "pack.json"), "w") as f:
-    json.dump({"scale": SCALE, "pivots": {"*": [MARGIN * SCALE, MARGIN * SCALE]}}, f, indent=2)
+    json.dump(meta, f, indent=2)
 print("wrote", r.filepath)

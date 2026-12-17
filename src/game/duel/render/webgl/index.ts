@@ -3,6 +3,7 @@ import { Container, Graphics, Matrix, Rectangle, Sprite, Texture, autoDetectRend
 import type { Pass } from "@/game/assets/manifest";
 import { FX_ATLAS, sceneAtlases, type DuelScene } from "@/game/data/art";
 import { GRADES, lutStrip } from "../grade";
+import { ATMOSPHERE } from "../atmosphere";
 import { LIGHTS } from "../lights";
 import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf } from "../../sim";
@@ -286,8 +287,9 @@ export class WebglRenderer implements WorldRenderer {
       this.arrows.useAtlas(atlas);
     }
     if (name === scene.env && !this.env) {
-      this.env = new EnvLayer(atlas);
+      this.env = new EnvLayer(atlas, ATMOSPHERE[scene.light]);
       this.world.addChildAt(this.env.view, this.world.getChildIndex(this.background.sprite) + 1);
+      this.world.addChild(this.env.front); // over the chariots, arrows and particles
     }
   }
 

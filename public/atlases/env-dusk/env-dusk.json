@@ -12,8 +12,8 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 94604,
-      "ktx2": 241024
+      "webp": 94452,
+      "ktx2": 241188
      },
      "webp": "env-dusk-0.webp",
      "ktx2": "env-dusk-0.ktx2"
@@ -35,7 +35,13 @@
    "pivot": [
     32,
     32
-   ]
+   ],
+   "anchors": {
+    "sun": [
+     992,
+     694
+    ]
+   }
   }
  },
  "animations": {}

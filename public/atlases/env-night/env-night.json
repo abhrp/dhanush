@@ -12,8 +12,8 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 43966,
-      "ktx2": 137195
+      "webp": 43958,
+      "ktx2": 137213
      },
      "webp": "env-night-0.webp",
      "ktx2": "env-night-0.ktx2"
@@ -35,7 +35,13 @@
    "pivot": [
     32,
     32
-   ]
+   ],
+   "anchors": {
+    "sun": [
+     433.7,
+     -17031.4
+    ]
+   }
   }
  },
  "animations": {}
