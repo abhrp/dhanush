@@ -1,6 +1,6 @@
 import type { AssetLoader, LoadItem } from "../engine/loader";
 import type { AtlasManifest, Pass } from "./manifest";
-import { validateManifest } from "./validate";
+import { validateManifest } from "./validate.ts";
 
 /**
  * Page format: KTX2 (Basis Universal, transcoded to the GPU's compressed
@@ -22,6 +22,20 @@ export interface PageFile {
  */
 export const DRAWN_PASSES: readonly Pass[] = ["beauty"];
 
+/**
+ * A page file's path: relative to its manifest's folder, and possibly in a
+ * sibling atlas's (`../horse-white/…`, a shared pass), resolved so that the
+ * same file always has the same path (and is fetched and cached once).
+ */
+export function resolvePath(base: string, file: string): string {
+  const out: string[] = [];
+  for (const part of (base + file).split("/")) {
+    if (part === "..") out.pop();
+    else if (part !== ".") out.push(part);
+  }
+  return out.join("/");
+}
+
 /** The files to download for an atlas's `passes`, in the preferred format where the atlas has it. */
 export function pageFiles(
   manifest: AtlasManifest,
@@ -34,7 +48,7 @@ export function pageFiles(
     manifest.passes.filter((p) => passes.includes(p)).map((pass) => {
       const f = page.files[pass]!;
       const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : (format !== "png" || !f.png) && f.webp ? "webp" : "png";
-      return { page: i, pass, kind, path: base + f[kind]!, bytes: f.bytes[kind] ?? 0 };
+      return { page: i, pass, kind, path: resolvePath(base, f[kind]!), bytes: f.bytes[kind] ?? 0 };
     }),
   );
 }

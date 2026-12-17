@@ -24,8 +24,8 @@
       "webp": 2962740,
       "ktx2": 2271159
      },
-     "webp": "horse-bay-0.normal.webp",
-     "ktx2": "horse-bay-0.normal.ktx2"
+     "webp": "../horse-white/horse-white-0.normal.webp",
+     "ktx2": "../horse-white/horse-white-0.normal.ktx2"
     }
    }
   },
@@ -46,8 +46,8 @@
       "webp": 208302,
       "ktx2": 173000
      },
-     "webp": "horse-bay-1.normal.webp",
-     "ktx2": "horse-bay-1.normal.ktx2"
+     "webp": "../horse-white/horse-white-1.normal.webp",
+     "ktx2": "../horse-white/horse-white-1.normal.ktx2"
     }
    }
   }

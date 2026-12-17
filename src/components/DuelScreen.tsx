@@ -30,6 +30,7 @@ import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
 import { LoadingSpinner } from "./LoadingSpinner";
 import { PerfOverlay, type PerfSample } from "./PerfOverlay";
+import { Portrait } from "./Portrait";
 import { SettingsPanel } from "./SettingsPanel";
 
 type Status = "choose" | "intro" | "playing" | "paused" | "over";
@@ -806,7 +807,7 @@ export default function DuelScreen() {
                     setStatus("intro");
                   }}
                 >
-                  <span className={styles.heroSwatch} aria-hidden />
+                  <Portrait id={id} />
                   <span className={styles.heroName}>{a.name}</span>
                   <span className={styles.heroDeva}>{a.devanagari}</span>
                   <span className={styles.heroArmy}>{a.army === "pandava" ? "Pandava" : "Kaurava"}</span>
@@ -825,9 +826,13 @@ export default function DuelScreen() {
             {hero.name}&apos;s journey · Duel {level}: {duel.title} · {BATTLEFIELD}
             {duel.day ? `, day ${duel.day}` : ""}
           </p>
-          <h1 className={styles.title}>
-            {hero.name} <span className={styles.vs}>vs</span> {foe.name}
-          </h1>
+          <div className={styles.portraits}>
+            <Portrait id={heroId} large />
+            <h1 className={styles.title}>
+              {hero.name} <span className={styles.vs}>vs</span> {foe.name}
+            </h1>
+            <Portrait id={duel.opponent} large facing="left" />
+          </div>
           <p className={styles.devanagari}>
             {hero.devanagari} · {foe.devanagari}
           </p>

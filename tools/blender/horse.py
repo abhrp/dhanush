@@ -1,7 +1,7 @@
 """
 A chariot horse, animated, for tools/blender/render_parts.py.
 
-  blender -b --factory-startup -P tools/blender/horse.py -- <out.blend> <sources dir> --coat white|bay
+  blender -b --factory-startup -P tools/blender/horse.py -- <out.blend> <sources dir> --coat white|bay|chestnut|grey|black|dun
 
 Source: "Rigged Horse" (OpenGameArt; the horse from Lyndon Daniels' Realtime
 Rancher pack, rigged; CC0). Appended from its .blend without running any of
@@ -76,10 +76,18 @@ def coat_adjust(n, l, colour_out, hair=False):
         mix.inputs[6].default_value = (0.9, 0.88, 0.83, 1) if not hair else (0.93, 0.92, 0.88, 1)
         l.new(hsv.outputs["Color"], mix.inputs[7])
         return mix.outputs[2]
-    # bay: deep brown body, black mane and tail
-    hsv.inputs["Hue"].default_value = 0.49
-    hsv.inputs["Saturation"].default_value = 1.0
-    hsv.inputs["Value"].default_value = 0.62 if not hair else 0.16
+    # The source is chestnut; the other coats as (hue, saturation, value) of body, then mane and tail.
+    COATS = {
+        "bay": ((0.49, 1.0, 0.62), (0.5, 1.0, 0.16)),  # deep brown, black points
+        "chestnut": ((0.5, 1.05, 0.9), (0.5, 1.1, 0.75)),  # red-gold, mane to match
+        "grey": ((0.5, 0.08, 1.35), (0.5, 0.05, 0.75)),  # dapple grey, darker mane
+        "black": ((0.5, 0.35, 0.2), (0.5, 0.3, 0.12)),
+        "dun": ((0.53, 0.55, 1.3), (0.5, 0.6, 0.22)),  # sandy, dark points
+    }
+    h, s_, v = COATS[COAT][1 if hair else 0]
+    hsv.inputs["Hue"].default_value = h
+    hsv.inputs["Saturation"].default_value = s_
+    hsv.inputs["Value"].default_value = v
     return hsv.outputs["Color"]
 
 

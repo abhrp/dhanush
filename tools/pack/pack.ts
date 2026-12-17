@@ -280,3 +280,33 @@ if (import.meta.main) {
       `PNG ${kb(sum("png"))}, WebP ${kb(sum("webp"))}${sum("ktx2") ? `, KTX2 ${kb(sum("ktx2"))}` : ""}`,
   );
 }
+
+/**
+ * Point one pass of a packed atlas at another atlas's pages instead of its
+ * own, and delete its own: for sets that differ only in colour, such as the
+ * horse coats, whose normal maps (pure geometry) would be the same files.
+ * The two atlases must have the same frames on the same pages, which is
+ * checked. The pages are named `../<from>/<file>`, which the game and the
+ * budget check resolve, so a duel with two coats downloads one normal map.
+ */
+export function sharePass(outDir: string, name: string, pass: Pass, from: string): void {
+  const own = JSON.parse(readFileSync(join(outDir, `${name}.json`), "utf8")) as AtlasManifest;
+  const src = JSON.parse(readFileSync(join(outDir, "..", from, `${from}.json`), "utf8")) as AtlasManifest;
+  const same =
+    JSON.stringify(own.frames) === JSON.stringify(src.frames) &&
+    own.pages.length === src.pages.length &&
+    own.pages.every((p, i) => p.w === src.pages[i].w && p.h === src.pages[i].h);
+  if (!same) throw new Error(`${name} cannot share ${from}'s ${pass} pages: their frames differ`);
+  if (!src.passes.includes(pass)) throw new Error(`${from} has no ${pass} pass`);
+  for (const [i, page] of own.pages.entries()) {
+    const theirs = src.pages[i].files[pass]!;
+    for (const kind of ["png", "webp", "ktx2"] as const) {
+      const f = page.files[pass]?.[kind];
+      if (f) rmSync(join(outDir, f), { force: true });
+    }
+    const files: PageFiles = { bytes: { ...theirs.bytes } };
+    for (const kind of ["png", "webp", "ktx2"] as const) if (theirs[kind]) files[kind] = `../${from}/${theirs[kind]}`;
+    page.files[pass] = files;
+  }
+  writeFileSync(join(outDir, `${name}.json`), JSON.stringify(own, null, 1) + "\n");
+}

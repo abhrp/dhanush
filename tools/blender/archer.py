@@ -179,7 +179,31 @@ def girth(points, z, dz=0.02):
 
 
 centre, sx, sy = girth(head_pts + hair_pts, ring_z)
-hair_mat = kit.cloth("hair_tied", srgb(LOOK["hair_colour"] or "#1c120c"), roughness=0.7)
+def strands(name, hexstr):
+    """Hair for the modelled beard and knot: fine streaks of lighter and darker strands, combed downward."""
+    m = kit.cloth(name, srgb(hexstr), roughness=0.55)
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type, wave.bands_direction = "BANDS", "X"
+    wave.inputs["Scale"].default_value = 60
+    wave.inputs["Distortion"].default_value = 6
+    wave.inputs["Detail"].default_value = 4
+    ramp = nt.nodes.new("ShaderNodeMix")
+    ramp.data_type = "RGBA"
+    ramp.blend_type = "MULTIPLY"
+    ramp.inputs["Factor"].default_value = 0.45
+    ramp.inputs["A"].default_value = (*srgb(hexstr), 1)
+    nt.links.new(wave.outputs["Fac"], ramp.inputs["B"])
+    nt.links.new(ramp.outputs["Result"], bsdf.inputs["Base Color"])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.6
+    nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    return m
+
+
+hair_mat = strands("hair_tied", LOOK["hair_colour"] or "#1c120c")
 CROWNS = {
     # Arjuna's kirita: a tall tiered crown with a finial.
     "kirita": [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.94, 0.055), (1.0, 0.08), (0.84, 0.095), (0.9, 0.125),
@@ -219,18 +243,24 @@ else:
 if jewel:
     human.skin_to_bone(jewel, arm, "head")
 
-# The beard, modelled (MPFB has none): from the jaw, short and trimmed or long to the chest.
-beard = None
+# The beard, modelled (MPFB has none): grown out of the face itself along the
+# jaw, cheeks and lip (a shell of the head mesh, so it follows his face), and
+# for a long beard a fall of it from the chin to the chest.
+beard = []
 if LOOK["beard"]:
     face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
     jaw_z = min(p.z for p in face)
-    chin = Vector((centre.x, min(p.y for p in face) + 0.035, jaw_z + 0.035))
-    BEARDS = {
-        "short": [(0.98, 0.03), (1.0, 0.0), (0.88, -0.03), (0.6, -0.055), (0.25, -0.07), (0.02, -0.075)],
-        "long": [(0.98, 0.03), (1.02, 0.0), (0.95, -0.05), (0.82, -0.1), (0.62, -0.15), (0.4, -0.19), (0.18, -0.22), (0.02, -0.23)],
-    }
-    beard = human.lathe("beard", BEARDS[LOOK["beard"]], chin, sx * 0.62, sy * 0.5, hair_mat, dress)
-    human.skin_to_bone(beard, arm, "head")
+    lip_z = jaw_z + 0.26 * (top - jaw_z)
+    grown = {i for i, b in enumerate(bones)
+             if b in {"head", "neck_01"} and jaw_z - 0.02 <= rest[i].z <= lip_z and rest[i].y < centre.y + sy * 0.15}
+    human.vertex_group(body, "dress.beard", grown)
+    beard.append(human.shell(body, "beard", "dress.beard", 0.008, 0.012, hair_mat))
+    if LOOK["beard"] == "long":
+        chin = Vector((centre.x, min(p.y for p in face) + 0.065, jaw_z + 0.03))
+        fall = [(0.8, 0.0), (0.95, -0.04), (0.86, -0.09), (0.68, -0.14), (0.45, -0.18), (0.22, -0.21), (0.03, -0.225)]
+        tail = human.lathe("beard_fall", fall, chin, sx * 0.56, sy * 0.4, hair_mat, dress)
+        human.skin_to_bone(tail, arm, "head")
+        beard.append(tail)
 
 neck = human.bone_point(arm, "neck_01")
 necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
@@ -417,7 +447,7 @@ for o in (torso, armour, sash, dhoti, quiver, necklace, *[o for o in dress.objec
 c_body.objects.link(pivot_body)
 
 c_aim = kit.part("aim", scene)
-aim_objs = [upper, *crown_parts, *([jewel] if jewel else []), *([beard] if beard else []), *extras.values(), *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "kundala", "bow"))]]
+aim_objs = [upper, *crown_parts, *([jewel] if jewel else []), *beard, *extras.values(), *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "kundala", "bow"))]]
 for o in aim_objs:
     c_aim.objects.link(o)
 for o in (torso, armour, sash, quiver):

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AssetLoader } from "../engine/loader";
 import type { AtlasManifest } from "./manifest";
 import { atlasUrl } from "../data/art";
-import { atlasLoadItems, pageFiles } from "./pages";
+import { atlasLoadItems, pageFiles, resolvePath } from "./pages";
 
 const manifest = (): AtlasManifest => ({
   version: 1,
@@ -70,5 +70,15 @@ describe("atlas loading under a base path (as on GitHub Pages)", () => {
     const items = await atlasLoadItems([atlasUrl("t")], loader);
     await loader.loadAll(items);
     expect(asked).toEqual(["/dhanush/atlases/t/t.json", "/dhanush/atlases/t/t-0.ktx2"]);
+  });
+});
+
+describe("resolvePath", () => {
+  it("resolves a page shared from a sibling atlas to that atlas's own path", () => {
+    expect(resolvePath("/dhanush/atlases/horse-bay/", "../horse-white/horse-white-0.normal.ktx2")).toBe(
+      "/dhanush/atlases/horse-white/horse-white-0.normal.ktx2",
+    );
+    expect(resolvePath("atlases/set/", "set-0.webp")).toBe("atlases/set/set-0.webp");
+    expect(resolvePath("atlases/set/", "./set-0.webp")).toBe("atlases/set/set-0.webp");
   });
 });

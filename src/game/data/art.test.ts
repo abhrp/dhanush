@@ -15,10 +15,17 @@ describe("sceneOf", () => {
     expect(sceneAtlases(scene)).toContain("env-dusk");
   });
 
-  it("never mixes looks: art needs both sides", () => {
+  it("stages every one of the 60 duels in rendered art, both sides, in its light", () => {
     expect(karnaNight.opponent).toBe("ghatotkacha");
-    expect(sceneOf(karnaNight, true)).toEqual({ light: "night", art: null, env: null });
-    expect(sceneOf(JOURNEYS.arjuna[1], true)).toEqual({ light: "noon", art: null, env: null });
+    expect(sceneOf(karnaNight, true).light).toBe("night");
+    for (const duel of Object.values(JOURNEYS).flat()) {
+      const scene = sceneOf(duel, true);
+      expect(scene.art?.player).toBe(ART_SETS[duel.player]);
+      expect(scene.art?.enemy).toBe(ART_SETS[duel.opponent]);
+      expect(scene.env).not.toBeNull();
+      expect(sceneOf(duel, false).art).toBeNull();
+    }
+    expect(Object.values(JOURNEYS).flat()).toHaveLength(60);
   });
 });
 

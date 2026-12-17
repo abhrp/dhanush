@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 196602,
-      "ktx2": 166910
+      "webp": 196466,
+      "ktx2": 165529
      },
      "webp": "archer-drona-0.webp",
      "ktx2": "archer-drona-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 459158,
-      "ktx2": 381062
+      "webp": 461564,
+      "ktx2": 378367
      },
      "webp": "archer-drona-0.normal.webp",
      "ktx2": "archer-drona-0.normal.ktx2"

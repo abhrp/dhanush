@@ -8,16 +8,23 @@
  */
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { pack } from "../pack/pack.ts";
+import { pack, sharePass } from "../pack/pack.ts";
 import { blender, hasKtx } from "./blender.ts";
 import { ensureSources, type SourceName } from "./sources.ts";
-import { lookOf, VARIATIONS } from "./looks.ts";
+import { charioteerLooks, lookOf, VARIATIONS } from "./looks.ts";
 import type { ArcherId } from "../../src/game/data/archers.ts";
 
-const SETS: Record<string, { script: string; sources?: SourceName[]; args?: string[] }> = {
+/** `normalsOf`: use that set's normal pages (same geometry, other colours; see sharePass). */
+const SETS: Record<string, { script: string; sources?: SourceName[]; args?: string[]; normalsOf?: string }> = {
   ratha: { script: "tools/blender/ratha.py" },
   "horse-white": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "white"] },
-  "horse-bay": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "bay"] },
+  // The other coats share the white team's normal maps.
+  ...Object.fromEntries(
+    ["bay", "chestnut", "grey", "black", "dun"].map((coat) => [
+      `horse-${coat}`,
+      { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"] as SourceName[], args: ["--coat", coat], normalsOf: "horse-white" },
+    ]),
+  ),
   // Every archer, his look from looks.ts.
   ...Object.fromEntries(
     (Object.keys(VARIATIONS) as ArcherId[]).map((id) => [
@@ -26,6 +33,10 @@ const SETS: Record<string, { script: string; sources?: SourceName[]; args?: stri
     ]),
   ),
   "sarathi-krishna": { script: "tools/blender/sarathi.py", args: ["--who", "krishna"] },
+  // Every other charioteer, his look from looks.ts.
+  ...Object.fromEntries(
+    Object.entries(charioteerLooks()).map(([name, look]) => [name, { script: "tools/blender/sarathi.py", args: ["--who", "sarathi", "--look", JSON.stringify(look)] }]),
+  ),
   sarathi: { script: "tools/blender/sarathi.py", args: ["--who", "sarathi"] },
   fx: { script: "tools/blender/fx.py" },
 };
@@ -49,6 +60,7 @@ const ktx = hasKtx();
 console.log(`3/3 packing${ktx ? " (with KTX2)" : ""}…`);
 rmSync(out, { recursive: true, force: true });
 const m = await pack({ input: join(work, "renders"), out, name, ktx2: ktx });
+if (set.normalsOf) sharePass(out, name, "normal", set.normalsOf);
 console.log(
   `done in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${Object.keys(m.frames).length} frames, ` +
     `${m.pages.map((p) => `${p.w}×${p.h}`).join(", ")} → ${out}/${name}.json`,

@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
 import { checkBudgets, type SiteFile } from "../../src/game/assets/budgets.ts";
-import { sceneAtlases, sceneOf } from "../../src/game/data/art.ts";
+import { lateAtlases, sceneAtlases, sceneOf } from "../../src/game/data/art.ts";
 import { JOURNEYS } from "../../src/game/data/duels.ts";
 import { LATE_SAMPLES, SAMPLE_FILES, type SampleName } from "../../src/game/duel/samplefiles.ts";
 
@@ -48,7 +48,10 @@ const beginWait = firstArtDuel && {
   files: files.filter((f) => waitedSounds.has(f.path)).map((f) => f.path),
 };
 
-const report = checkBudgets(files, firstLoadJs, atlases, beginWait);
+const duels = Object.entries(JOURNEYS).flatMap(([hero, list]) =>
+  list.map((d) => ({ name: `${hero} ${d.slot}: vs ${d.opponent}`, atlases: [...sceneAtlases(sceneOf(d, true)), ...lateAtlases(sceneOf(d, true))] })),
+);
+const report = checkBudgets(files, firstLoadJs, atlases, beginWait, duels);
 console.log(report.lines.join("\n"));
 if (report.failures.length) {
   console.error(`\nBudget broken:\n  ${report.failures.join("\n  ")}`);

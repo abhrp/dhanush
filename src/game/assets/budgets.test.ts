@@ -55,4 +55,45 @@ describe("budgets", () => {
     const missing = checkBudgets(files, [], [big], { atlases: ["gone"], files: [] });
     expect(missing.failures).toContain("first duel: atlas gone not built");
   });
+
+  it("counts each duel's download once per file, shared pages included", () => {
+    const coat = (name: string, normal: string): AtlasManifest => ({
+      ...atlas(1000),
+      name,
+      passes: ["beauty", "normal"],
+      pages: [
+        {
+          w: 64,
+          h: 64,
+          files: {
+            beauty: { webp: `${name}-0.webp`, ktx2: `${name}-0.ktx2`, bytes: { webp: 10, ktx2: 1000 } },
+            normal: { webp: normal.replace("ktx2", "webp"), ktx2: normal, bytes: { webp: 10, ktx2: 4 * 1024 * 1024 } },
+          },
+        },
+      ],
+    });
+    const white = coat("horse-white", "horse-white-0.normal.ktx2");
+    const bay = coat("horse-bay", "../horse-white/horse-white-0.normal.ktx2");
+    const files = [
+      ["atlases/horse-white/horse-white-0.webp", 10],
+      ["atlases/horse-white/horse-white-0.ktx2", 1000],
+      ["atlases/horse-white/horse-white-0.normal.webp", 10],
+      ["atlases/horse-white/horse-white-0.normal.ktx2", 4 * 1024 * 1024],
+      ["atlases/horse-bay/horse-bay-0.webp", 10],
+      ["atlases/horse-bay/horse-bay-0.ktx2", 1000],
+    ].map(([path, bytes]) => ({ path: path as string, bytes: bytes as number }));
+    const r = checkBudgets(
+      files,
+      [],
+      [
+        { path: "atlases/horse-white/horse-white.json", manifest: white },
+        { path: "atlases/horse-bay/horse-bay.json", manifest: bay },
+      ],
+      undefined,
+      [{ name: "white vs bay", atlases: ["horse-white", "horse-bay"] }, { name: "vs nobody", atlases: ["horse-grey"] }],
+    );
+    // 4 MB of normals once, not twice (which would be over the 6 MB a duel may download).
+    expect(r.failures).toEqual(["vs nobody: atlas horse-grey not built"]);
+    expect(r.lines.some((l) => l.includes("heaviest duel (white vs bay)") && l.includes("4.0 MB"))).toBe(true);
+  });
 });

@@ -14,7 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 
-export const VERSIONED_DIRS = ["atlases", "music", "voice", "sfx"];
+export const VERSIONED_DIRS = ["atlases", "music", "voice", "sfx", "portraits"];
 /** The KTX2 transcoder is copied from pixi.js into public/ before dev and build (gitignored): hash it at its source. */
 const TRANSCODERS = ["libktx.js", "libktx.wasm"];
 const OUT = "src/game/data/asset-versions.json";

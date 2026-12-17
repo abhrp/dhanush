@@ -1,4 +1,4 @@
-import { ARCHERS, type ArcherId } from "./archers";
+import { ARCHERS, type ArcherId } from "./archers.ts";
 import type { DuelDef } from "./duels";
 
 /** Lighting presets for the field (plan §5.4). They follow the war day and the narration. */
@@ -27,7 +27,10 @@ export type ArtSet = Partial<Record<ArtPart, string>>;
  * duel have a set, so a duel never mixes the two looks.
  */
 /** Archers whose figure has been rendered (tools/blender/looks.ts, `npm run art -- archer-<id>`). */
-export const RENDERED_ARCHERS: readonly ArcherId[] = ["arjuna", "susharma", "drona"];
+export const RENDERED_ARCHERS: readonly ArcherId[] = Object.keys(ARCHERS) as ArcherId[];
+
+/** Archers with a rendered portrait (public/portraits/<id>.webp, `npm run art:portraits`): every rendered archer. */
+export const PORTRAITS: ReadonlySet<ArcherId> = new Set(RENDERED_ARCHERS);
 
 /** Horse coats with a rendered team (tools/blender/horse.py --coat), as [atlas, coat colour]. */
 export const HORSE_COATS: readonly (readonly [string, string])[] = [
@@ -49,8 +52,13 @@ export function coatFor(colour: string): string {
   return best;
 }
 
-/** Who drives each archer's chariot in the rendered art (Krishna for Arjuna, §3.1; otherwise a sarathi). */
-const CHARIOTEER: Partial<Record<ArcherId, string>> = { arjuna: "sarathi-krishna" };
+/**
+ * Who drives each archer's chariot in the rendered art (plan §5.3a):
+ * Krishna for Arjuna (§3.1); every other archer an unnamed sarathi.
+ */
+export function charioteerOf(id: ArcherId): string {
+  return id === "arjuna" ? "sarathi-krishna" : "sarathi";
+}
 
 export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
   RENDERED_ARCHERS.map((id) => [
@@ -62,7 +70,7 @@ export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
       horses: coatFor(ARCHERS[id].horse),
       archer: `archer-${id}`,
       arms: `archer-${id}`,
-      charioteer: CHARIOTEER[id] ?? "sarathi",
+      charioteer: charioteerOf(id),
     },
   ]),
 );

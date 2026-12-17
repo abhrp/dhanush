@@ -2,7 +2,7 @@
 A charioteer (sarathi), seated at the front of the chariot, for
 tools/blender/render_parts.py.
 
-  blender -b --factory-startup -P tools/blender/sarathi.py -- <out.blend> --who krishna|sarathi
+  blender -b --factory-startup -P tools/blender/sarathi.py -- <out.blend> --who krishna|sarathi [--look <json>]
 
   krishna  Arjuna's charioteer, as the graphics plan (§3.1) asks: shyama
            (dark blue) complexion, a crown with a peacock feather, yellow
@@ -11,10 +11,16 @@ tools/blender/render_parts.py.
            game never draws wounds, blood or arrows on him.
   sarathi  an unnamed charioteer: turban, plain cloth, reins and whip.
 
+Other charioteers (each archer's, in his livery, and the named ones:
+Shalya, Sumitra, Indrasena) come as JSON from tools/blender/looks.ts:
+build, hair, headwear (turban or a plain crown), a beard, and the
+colours of the dhoti, shawl and turban.
+
 One part, "body": what shows above the chariot's rail (he is cut off
 below it, the car hides the rest), with anchors at his hands ("reins")
 for the reins the game draws live to the horses.
 """
+import json
 import math
 import os
 import sys
@@ -53,7 +59,10 @@ LOOKS = {
         "cloth": "#e9e0cc", "shawl": "#b5652a", "headwear": "turban",
     },
 }
-LOOK = LOOKS[WHO]
+LOOK = json.loads(argv[argv.index("--look") + 1]) if "--look" in argv else LOOKS[WHO]
+LOOK.setdefault("turban", "#e4d6b8")
+LOOK.setdefault("beard", None)
+LOOK.setdefault("hair_colour", None)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -139,9 +148,15 @@ if LOOK["headwear"] == "mukut":
     jewel = human.torus("crown_jewel", Vector((centre.x, centre.y - sy * 1.05, ring_z + 0.04 * U)), 0.012, 0.009, (0, -1, 0),
                         kit.plain("emerald", (0.02, 0.3, 0.12), roughness=0.15), dress)
     worn.append(jewel)
+elif LOOK["headwear"] == "crown":
+    # A king driving (Shalya): a plain domed mukut with a ruby, no feather.
+    profile = [(1.02, -0.01), (1.06, 0.03), (1.0, 0.07), (0.86, 0.12), (0.62, 0.16), (0.34, 0.19), (0.12, 0.21), (0.04, 0.24)]
+    worn.append(human.lathe("crown", profile, centre, sx, sy, trim, dress))
+    worn.append(human.torus("crown_jewel", Vector((centre.x, centre.y - sy * 1.04, ring_z + 0.035)), 0.012, 0.009, (0, -1, 0),
+                            kit.plain("ruby", (0.5, 0.02, 0.04), roughness=0.15), dress))
 else:
     profile = [(1.06, -0.035), (1.2, -0.01), (1.3, 0.03), (1.28, 0.065), (1.16, 0.095), (0.9, 0.115), (0.5, 0.125), (0.05, 0.128)]
-    wrap = kit.cloth("turban", srgb("#e4d6b8"), roughness=0.85)
+    wrap = kit.cloth("turban", srgb(LOOK["turban"]), roughness=0.85)
     folds = wrap.node_tree.nodes.new("ShaderNodeTexWave")  # the wound cloth
     folds.bands_direction = "Z"
     folds.inputs["Scale"].default_value = 14
@@ -152,6 +167,13 @@ else:
     wrap.node_tree.links.new(bump.outputs["Normal"], wrap.node_tree.nodes["Principled BSDF"].inputs["Normal"])
     turban = human.lathe("turban", profile, centre + Vector((0, 0, -0.01)), sx, sy, wrap, dress)
     worn.append(turban)
+if LOOK["beard"]:
+    # A short trimmed beard from the jaw (as on the archers; MPFB has none).
+    face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
+    chin = Vector((centre.x, min(p.y for p in face) + 0.035, min(p.z for p in face) + 0.035))
+    beard_mat = kit.cloth("beard", srgb(LOOK["hair_colour"] or "#1c120c"), roughness=0.7)
+    worn.append(human.lathe("beard", [(0.98, 0.03), (1.0, 0.0), (0.88, -0.03), (0.6, -0.055), (0.25, -0.07), (0.02, -0.075)],
+                            chin, sx * 0.62, sy * 0.5, beard_mat, dress))
 for o in worn:
     human.skin_to_bone(o, arm, "head")
 

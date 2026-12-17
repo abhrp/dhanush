@@ -1,4 +1,5 @@
 import type { AtlasManifest } from "./manifest.ts";
+import { resolvePath } from "./pages.ts";
 import { validateManifest } from "./validate.ts";
 
 const KB = 1024;
@@ -18,6 +19,8 @@ export const BUDGETS = {
   atlasPageSide: 4096,
   /** What Begin waits for before the first rendered-art duel: its drawn atlas pages and the sounds (not the music, which streams). */
   beginWait: 4 * MB,
+  /** Everything one duel downloads for its art (every pass of its atlases, preferred format): plan G6. */
+  perDuel: 6 * MB,
 } as const;
 
 export interface SiteFile {
@@ -42,6 +45,8 @@ export function checkBudgets(
   atlases: readonly { path: string; manifest: unknown }[],
   /** The first art duel: the atlases it draws (by name) and the other files Begin waits for (site paths). */
   beginWait?: { atlases: readonly string[]; files: readonly string[] },
+  /** Every duel and the atlases (by name) it draws. */
+  duels?: readonly { name: string; atlases: readonly string[] }[],
 ): BudgetReport {
   const lines: string[] = [];
   const failures: string[] = [];
@@ -74,8 +79,8 @@ export function checkBudgets(
         for (const kind of ["png", "webp", "ktx2"] as const) {
           const file = f[kind];
           if (!file) continue;
-          const actual = sizes.get(dir + file);
-          if (actual === undefined) failures.push(`${path}: missing ${dir + file}`);
+          const actual = sizes.get(resolvePath(dir, file));
+          if (actual === undefined) failures.push(`${path}: missing ${resolvePath(dir, file)}`);
           else if (actual !== f.bytes[kind]) failures.push(`${path}: ${file} is ${actual} bytes, manifest says ${f.bytes[kind]}`);
         }
         preferred += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png ?? 0;
@@ -99,6 +104,36 @@ export function checkBudgets(
     }
     for (const p of beginWait.files) bytes += sizes.get(p) ?? 0;
     row("first duel: Begin waits for", bytes, BUDGETS.beginWait);
+  }
+
+  if (duels?.length) {
+    // Each file once: atlases that share a pass's pages (the horse coats' normals) download it once.
+    const setFiles = (name: string): Map<string, number> | null => {
+      const a = atlases.find((x) => (x.manifest as AtlasManifest)?.name === name);
+      if (!a) return null;
+      const dir = a.path.slice(0, a.path.lastIndexOf("/") + 1);
+      const out = new Map<string, number>();
+      for (const page of (a.manifest as AtlasManifest).pages)
+        for (const f of Object.values(page.files)) {
+          const kind = f.ktx2 ? "ktx2" : f.webp ? "webp" : "png";
+          out.set(resolvePath(dir, f[kind]!), f.bytes[kind] ?? 0);
+        }
+      return out;
+    };
+    let worst = { name: "", bytes: 0 };
+    for (const d of duels) {
+      const files = new Map<string, number>();
+      for (const name of d.atlases) {
+        const f = setFiles(name);
+        if (f === null) failures.push(`${d.name}: atlas ${name} not built`);
+        else for (const [p, b] of f) files.set(p, b);
+      }
+      let bytes = 0;
+      for (const b of files.values()) bytes += b;
+      if (bytes > BUDGETS.perDuel) failures.push(`${d.name}: downloads ${fmt(bytes)}, over ${fmt(BUDGETS.perDuel)}`);
+      if (bytes > worst.bytes) worst = { name: d.name, bytes };
+    }
+    row(`heaviest duel (${worst.name})`, worst.bytes, BUDGETS.perDuel);
   }
   return { lines, failures };
 }
