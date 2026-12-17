@@ -4,12 +4,13 @@
  * (?v=…), so a changed file gets a new URL and the service worker
  * (public/sw.js), which keeps versioned files for good, can never serve a
  * stale copy. Runs before every build (npm run build); a test checks the
- * committed file is current.
+ * committed file is current. Only files git tracks are versioned.
  *
  *   node tools/sw/versions.ts [--check]
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 
@@ -18,11 +19,9 @@ export const VERSIONED_DIRS = ["atlases", "music", "voice", "sfx"];
 const TRANSCODERS = ["libktx.js", "libktx.wasm"];
 const OUT = "src/game/data/asset-versions.json";
 
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((f) => {
-    const p = join(dir, f);
-    return statSync(p).isDirectory() ? walk(p) : [p];
-  });
+/** The committed files under a folder (not local, gitignored ones such as the test atlas), so every checkout agrees. */
+function tracked(dir: string): string[] {
+  return execFileSync("git", ["ls-files", "-z", "--", dir], { encoding: "utf8" }).split("\0").filter(Boolean);
 }
 
 const hash = (file: string) => createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 10);
@@ -30,7 +29,7 @@ const hash = (file: string) => createHash("sha1").update(readFileSync(file)).dig
 export function versions(root = "public"): Record<string, string> {
   const out: Record<string, string> = {};
   for (const d of VERSIONED_DIRS) {
-    for (const file of walk(join(root, d)).sort()) {
+    for (const file of tracked(join(root, d)).sort()) {
       if (/(^|\/)\.|\.txt$/.test(file)) continue;
       out[`/${relative(root, file).replace(/\\/g, "/")}`] = hash(file);
     }
