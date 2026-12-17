@@ -19,7 +19,7 @@ import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type Du
 import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { FieldBed } from "@/game/duel/ambience";
-import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
+import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, RECORDED, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
 import { solveAim } from "@/game/duel/ballistics";
@@ -563,6 +563,23 @@ export default function DuelScreen() {
       __astraReset: () => {
         const sim = gameRef.current?.debug().sim;
         if (sim && !sim.winner) for (const f of Object.values(sim.fighters)) Object.assign(f, { score: 0, stun: 0, disarm: 0 });
+      },
+      // The mix (G7): each sound rendered offline as the game plays it (recorded layers where loaded,
+      // else the synth), and its loudness: RMS over the part above -50 dB, in dBFS.
+      __mix: async () => {
+        const out: Record<string, { dB: number; recorded: boolean }> = {};
+        for (const name of Object.keys(SOUND_LENGTH) as SoundName[]) {
+          const ctx = new OfflineAudioContext(1, Math.ceil(44100 * (SOUND_LENGTH[name] + 0.5)), 44100);
+          const bank = samplesRef.current;
+          const recorded = !!bank && !!RECORDED[name]?.every((l) => bank.get(l.sample));
+          if (!bank || !playRecorded(bank, name, ctx, ctx.destination, 0, () => 0.5)) playSound(name, ctx, ctx.destination, 0, 0);
+          const data = (await ctx.startRendering()).getChannelData(0);
+          let sum = 0;
+          let n = 0;
+          for (const x of data) if (Math.abs(x) > 0.00316) (sum += x * x), n++;
+          out[name] = { dB: n ? Math.round(10 * Math.log10(sum / n) * 10) / 10 : -120, recorded };
+        }
+        return out;
       },
     });
   }, []);

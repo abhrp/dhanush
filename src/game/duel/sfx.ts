@@ -168,8 +168,9 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
 
   /** Arrow into flesh: a dull thud and a slap (the archer's grunt is its own sound). */
   hitBody(v) {
-    tone(v, "sine", 150, 45, 0.15, 0.003, 0.9, 0.25);
-    noise(v, "lowpass", 1800, 400, 0.8, 0.002, 0.5, 0.08);
+    // 4 dB under its first mix (G7.3): it came out louder than Brahmastra.
+    tone(v, "sine", 150, 45, 0.15, 0.003, 0.57, 0.25);
+    noise(v, "lowpass", 1800, 400, 0.8, 0.002, 0.32, 0.08);
   },
 
   /** A pained grunt, voiced through two formants. */

@@ -28,10 +28,11 @@ export interface Layer {
 }
 
 export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
-  draw: [{ sample: "bow-draw", gain: 0.7 }],
+  // The bow is the sound heard most and closest: raised in the G7 mix (draw +3 dB, release +4 dB).
+  draw: [{ sample: "bow-draw", gain: 1.0 }],
   shoot: [
-    { sample: "bow-shoot", gain: 0.9 },
-    { sample: "arrow-pass", gain: 0.3, delay: 0.06 },
+    { sample: "bow-shoot", gain: 1.4 },
+    { sample: "arrow-pass", gain: 0.45, delay: 0.06 },
   ],
   burn: [{ sample: "astra-flare", gain: 0.35 }],
   fire: [
@@ -52,11 +53,13 @@ export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
     { sample: "astra-blast", gain: 0.5, delay: 0.05 },
     { sample: "astra-fire", gain: 0.4, delay: 0.25 },
   ],
-  // A real shankha; the far army's is lower and softer.
-  conch: [{ sample: "conch-call", gain: 0.75 }],
-  conchFar: [{ sample: "conch-call", gain: 0.4, rate: 0.89 }],
+  // A real shankha; the far army's is lower and softer. Levels (RMS of the sound with its gain,
+  // measured in the G7 mix): conch -19 dB, under Brahmastra's -16; the far conch -24; horses -27;
+  // a grunt -25, under the bow's release (-22).
+  conch: [{ sample: "conch-call", gain: 0.4 }],
+  conchFar: [{ sample: "conch-call", gain: 0.24, rate: 0.89 }],
   neigh: [{ sample: "horse-neigh", gain: 0.45, spread: 0.06 }],
-  grunt: [{ sample: "grunt-1", variants: ["grunt-2", "grunt-3"], gain: 0.55, spread: 0.08 }],
+  grunt: [{ sample: "grunt-1", variants: ["grunt-2", "grunt-3"], gain: 0.5, spread: 0.08 }],
 };
 
 /**

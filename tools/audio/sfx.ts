@@ -70,9 +70,9 @@ export const CUTS: Record<string, Cut> = {
   "conch-call": { source: "Conch_shell.ogg", start: 0, length: 2.6, fadeIn: 0.03, fadeOut: 0.6, peak: -3 },
   // A horse neighing (public domain).
   "horse-neigh": { source: "Wiehern.ogg", fadeIn: 0.01, fadeOut: 0.3, peak: -4 },
-  // An archer struck: three of HaelDB's grunts (CC0).
-  "grunt-1": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt1.wav", trim: true, fadeOut: 0.15, peak: -4 },
-  "grunt-2": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt4.wav", trim: true, fadeOut: 0.1, peak: -4 },
+  // An archer struck: three of HaelDB's grunts (CC0), their peaks set so the three are equally loud (RMS).
+  "grunt-1": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt1.wav", trim: true, fadeOut: 0.15, peak: -9.8 },
+  "grunt-2": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt4.wav", trim: true, fadeOut: 0.1, peak: -6.9 },
   "grunt-3": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt5.wav", trim: true, fadeOut: 0.1, peak: -4 },
 };
 
