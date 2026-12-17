@@ -1,5 +1,5 @@
-import { Container, Sprite, Texture, TilingSprite } from "pixi.js";
-import { GROUND_Y, STAGE_W } from "../../layout";
+import { Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
+import { GROUND_Y, LOCAL, STAGE_W, toWorld, type Side } from "../../layout";
 import type { Arrow } from "../../sim";
 import type { DuelView } from "../../view";
 import type { Atmosphere } from "../atmosphere";
@@ -19,9 +19,14 @@ interface Sheet {
   fadeIn: number;
   fadeOut: number;
   alpha: number;
-  /** Scroll, px/s (tiling sheets). */
+  /** Scroll, px/s (tiling sheets); or drift (plain sprites). */
   vx: number;
   vy: number;
+  /** Plain sprites: grow to this many times their size over their life (centred), and spin (rad/s). */
+  grow?: number;
+  spin?: number;
+  w0?: number;
+  h0?: number;
 }
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -89,6 +94,35 @@ function columnTexture(): Texture {
   return Texture.from(c);
 }
 
+/** A soft round glow (white). */
+function glowTexture(): Texture {
+  const [c, g] = canvas(128, 128);
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.25, "rgba(255,255,255,0.5)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return Texture.from(c);
+}
+
+/** A thin soft ring (white). */
+function ringTexture(): Texture {
+  const [c, g] = canvas(256, 256);
+  for (const [w, a] of [
+    [14, 0.12],
+    [6, 0.35],
+    [2, 1],
+  ] as const) {
+    g.strokeStyle = `rgba(255,255,255,${a})`;
+    g.lineWidth = w;
+    g.beginPath();
+    g.arc(128, 128, 112, 0, Math.PI * 2);
+    g.stroke();
+  }
+  return Texture.from(c);
+}
+
 /** A bank of storm cloud (white, tinted): soft puffs along a band, fading at its ends. */
 function cloudTexture(): Texture {
   const [c, g] = canvas(512, 160);
@@ -140,7 +174,11 @@ export class AstraLayer {
   /** Rain, wind and cloud, over the field. */
   readonly view = new Container();
   private sheets: Sheet[] = [];
-  private textures: { rain: Texture; wind: Texture; cloud: Texture; column: Texture } | null = null;
+  /** Lightning bolts: the path AstraFx chose, forked and redrawn as it flickers. */
+  private bolts: { g: Graphics; age: number; life: number; pts: { x: number; y: number }[]; seed: number }[] = [];
+  /** The trance's halo over an archer Sammohanastra has struck. */
+  private readonly halos: Record<Side, Graphics> = { player: new Graphics(), enemy: new Graphics() };
+  private textures: { rain: Texture; wind: Texture; cloud: Texture; column: Texture; glow: Texture; ring: Texture } | null = null;
 
   constructor(
     private readonly books: Flipbooks,
@@ -175,10 +213,19 @@ export class AstraLayer {
     for (const f of this.fires) f.age += dt;
     this.fires = this.fires.filter((f) => f.age < f.life);
     this.updateSheets(dt);
+    this.updateBolts(dt);
+    this.updateHalos(view);
   }
 
   private tex() {
-    return (this.textures ??= { rain: streakTexture("rain"), wind: streakTexture("wind"), cloud: cloudTexture(), column: columnTexture() });
+    return (this.textures ??= {
+      rain: streakTexture("rain"),
+      wind: streakTexture("wind"),
+      cloud: cloudTexture(),
+      column: columnTexture(),
+      glow: glowTexture(),
+      ring: ringTexture(),
+    });
   }
 
   /** A tiling sheet over (x, y, w, h), scrolling at (vx, vy), tinted, for `life` s. */
@@ -194,7 +241,18 @@ export class AstraLayer {
     sprite.blendMode = o.blend ?? "normal";
     sprite.alpha = 0;
     this.view.addChild(sprite);
-    this.sheets.push({ sprite, age: 0, life: o.life ?? 1, fadeIn: o.fadeIn ?? 0.2, fadeOut: o.fadeOut ?? 0.4, alpha: o.alpha ?? 1, vx: o.vx ?? 0, vy: o.vy ?? 0 });
+    const sheet: Sheet = { sprite, age: 0, life: o.life ?? 1, fadeIn: o.fadeIn ?? 0.2, fadeOut: o.fadeOut ?? 0.4, alpha: o.alpha ?? 1, vx: o.vx ?? 0, vy: o.vy ?? 0 };
+    if (o.grow !== undefined || o.spin !== undefined) {
+      // Centred on (x, y), w × h, growing and spinning.
+      sprite.anchor.set(0.5);
+      Object.assign(sheet, { grow: o.grow ?? 1, spin: o.spin ?? 0, w0: w, h0: h });
+    }
+    this.sheets.push(sheet);
+  }
+
+  /** A glow (or ring) centred at (x, y), added, growing and spinning. */
+  private bloom(texture: Texture, x: number, y: number, w: number, h: number, tint: number, o: Partial<Omit<Sheet, "sprite" | "age">>): void {
+    this.sheet(texture, x, y, w, h, { tiling: false, blend: "add", tint, grow: o.grow ?? 1, spin: o.spin ?? 0, ...o });
   }
 
   private updateSheets(dt: number): void {
@@ -205,6 +263,16 @@ export class AstraLayer {
       if (s.sprite instanceof TilingSprite) {
         s.sprite.tilePosition.x += s.vx * dt;
         s.sprite.tilePosition.y += s.vy * dt;
+      } else {
+        s.sprite.x += s.vx * dt;
+        s.sprite.y += s.vy * dt;
+      }
+      if (s.grow !== undefined) {
+        const t = Math.min(1, s.age / s.life);
+        const g = 1 + (s.grow - 1) * (1 - (1 - t) ** 2);
+        s.sprite.width = s.w0! * g;
+        s.sprite.height = s.h0! * g;
+        s.sprite.rotation += (s.spin ?? 0) * dt;
       }
     }
     const done = this.sheets.filter((s) => s.age >= s.life);
@@ -236,6 +304,8 @@ export class AstraLayer {
     this.shock.clear();
     for (const s of this.sheets) s.sprite.destroy();
     this.sheets = [];
+    for (const b of this.bolts) b.g.destroy();
+    this.bolts = [];
   }
 
   private later(delay: number, run: () => void): void {
@@ -275,7 +345,131 @@ export class AstraLayer {
       this.shock.add(e.x, e.y, 130, 0.5, 7); // the air itself buckles
       return true;
     }
+    if (e.astra === "sammohana" && e.kind === "rays") {
+      // A blinding flare: a white bloom, a long streak across it, and a ring racing out.
+      const t = this.tex();
+      this.bloom(t.glow, e.x, e.y, 260, 260, 0xf4eeff, { life: 1.6, fadeIn: 0.05, fadeOut: 1.2, grow: 2.2 });
+      this.bloom(t.glow, e.x, e.y, 900, 46, 0xe4d8ff, { life: 1.2, fadeIn: 0.05, fadeOut: 0.9, grow: 1.4 });
+      this.bloom(t.ring, e.x, e.y, 60, 60, 0xd9c8ff, { life: 1.1, fadeIn: 0.02, fadeOut: 0.8, grow: 9 });
+      return true;
+    }
+    if (e.astra === "sammohana" && e.kind === "ring") {
+      // At the bow: an orb of soft light swelling and going.
+      this.bloom(this.tex().glow, e.x, e.y, 70, 70, 0xe9d8ff, { life: 0.7, fadeIn: 0.05, fadeOut: 0.6, grow: 2.5 });
+      return true;
+    }
+    if (e.astra === "prajna" && (e.kind === "ring" || e.kind === "glory")) {
+      this.prajna(e);
+      return true;
+    }
+    if (e.astra === "aindra" && e.kind === "bolt" && e.pts) {
+      this.bolt(e);
+      return true;
+    }
+    if (e.astra === "aindra" && e.kind === "ring" && e.phase === "loose") {
+      // The sky darkens over the field, as before a storm.
+      this.sheet(this.tex().cloud, -100, -80, STAGE_W + 200, 260, { tiling: false, tint: 0x0c1020, alpha: 0.85, life: 1.6, fadeIn: 0.3, fadeOut: 0.9 });
+      this.bloom(this.tex().glow, e.x, e.y, 60, 60, 0xffe08a, { life: 0.5, fadeOut: 0.4, grow: 2 });
+      return true;
+    }
     return false;
+  }
+
+  /** Prajnastra: a pulse of clarity, and (meeting the trance) a crystalline shatter. */
+  private prajna(e: Effect): void {
+    const t = this.tex();
+    this.bloom(t.ring, e.x, e.y, 40, 40, 0x9be7ff, { life: 0.9, fadeIn: 0.02, fadeOut: 0.7, grow: 7 });
+    this.bloom(t.glow, e.x, e.y, 120, 120, 0xe6fbff, { life: 0.6, fadeIn: 0.02, fadeOut: 0.5, grow: 1.8 });
+    if (e.phase !== "counter") return;
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.13;
+      const v = 160 + ((i * 53) % 7) * 30;
+      this.sheet(Texture.WHITE, e.x, e.y, 3 + (i % 3) * 2, 10 + (i % 4) * 4, {
+        tiling: false,
+        blend: "add",
+        tint: i % 2 ? 0xcff6ff : 0x9be7ff,
+        life: 0.8,
+        fadeIn: 0.01,
+        fadeOut: 0.5,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        grow: 0.6,
+        spin: (i % 2 ? 1 : -1) * 9,
+      });
+    }
+  }
+
+  /** Aindrastra's thunderbolt: AstraFx's path, with forks, glowing and flickering. */
+  private bolt(e: Effect): void {
+    const g = new Graphics();
+    g.blendMode = "add";
+    this.view.addChild(g);
+    this.bolts.push({ g, age: 0, life: e.dur, pts: e.pts!, seed: e.x });
+    this.bloom(this.tex().glow, e.x, e.y, 260, 260, 0xd8e4ff, { life: 0.5, fadeIn: 0.01, fadeOut: 0.45, grow: 1.3 });
+  }
+
+  private updateBolts(dt: number): void {
+    for (const b of this.bolts) {
+      b.age += dt;
+      const t = b.age / b.life;
+      // Strike, dim, strike again: the flicker of a real bolt.
+      const on = Math.sin(b.age * 70) > -0.3 ? 1 : 0.25;
+      const a = (1 - t) * on;
+      let seed = Math.floor(b.age * 30) + b.seed; // new forks every few frames
+      const rnd = () => ((seed = (seed * 16807 + 11) % 2147483647) / 2147483647);
+      const g = b.g.clear();
+      const path = (pts: { x: number; y: number }[]) => pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+      const forks: { x: number; y: number }[][] = [];
+      b.pts.forEach((p, i) => {
+        if (i === 0 || i === b.pts.length - 1 || rnd() > 0.45) return;
+        const fork = [p];
+        let { x, y } = p;
+        const dir = rnd() < 0.5 ? -1 : 1;
+        for (let k = 0; k < 4; k++) {
+          x += dir * (10 + rnd() * 18);
+          y += 12 + rnd() * 16;
+          fork.push({ x, y });
+        }
+        forks.push(fork);
+      });
+      for (const [w, c, k] of [
+        [14, 0x6f8cff, 0.25],
+        [6, 0xb8ccff, 0.55],
+        [2.2, 0xffffff, 1],
+      ] as const) {
+        path(b.pts);
+        g.stroke({ width: w, color: c, alpha: a * k, join: "round" });
+        for (const f of forks) {
+          path(f);
+          g.stroke({ width: w * 0.5, color: c, alpha: a * k * 0.7, join: "round" });
+        }
+      }
+    }
+    const done = this.bolts.filter((b) => b.age >= b.life);
+    for (const b of done) b.g.destroy();
+    if (done.length) this.bolts = this.bolts.filter((b) => b.age < b.life);
+  }
+
+  /** A slow ring of soft light turning over the head of an archer in Sammohanastra's trance. */
+  private updateHalos(view: DuelView): void {
+    for (const side of ["player", "enemy"] as const) {
+      const g = this.halos[side];
+      if (!g.parent) {
+        g.blendMode = "add";
+        this.view.addChild(g);
+      }
+      const f = view.sim.fighters[side];
+      g.clear();
+      if (!this.books.ready || f.afflicted !== "sammohana" || f.stun <= 0) continue;
+      const head = toWorld(side, f.x, LOCAL.head.x, LOCAL.head.y - LOCAL.head.r - 10);
+      const k = Math.min(1, f.stun / 0.5);
+      g.ellipse(head.x, head.y, 22, 6).stroke({ width: 4, color: 0xcbb2ff, alpha: 0.25 * k });
+      g.ellipse(head.x, head.y, 22, 6).stroke({ width: 1.5, color: 0xf3ebff, alpha: 0.8 * k });
+      for (let i = 0; i < 5; i++) {
+        const a = this.clock * 2.4 + (i / 5) * Math.PI * 2;
+        g.circle(head.x + Math.cos(a) * 22, head.y + Math.sin(a) * 6, 2.2).fill({ color: 0xffffff, alpha: 0.9 * k });
+      }
+    }
   }
 
   /** Varunastra leaves the bow: storm cloud rolls over, and rain sweeps the whole field. */
