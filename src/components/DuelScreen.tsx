@@ -9,6 +9,7 @@ import { cueAt, voiceLine } from "@/game/data/voice";
 import { Narrator } from "@/game/engine/narrator";
 import { atlasUrl, sceneAtlases, sceneOf } from "@/game/data/art";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
+import { asset } from "@/game/engine/assets";
 import { atlasLoadItems } from "@/game/assets/pages";
 import { FallbackRenderer } from "@/game/duel/render/fallback";
 import type { Quality } from "@/game/duel/render/quality";
@@ -65,6 +66,22 @@ export default function DuelScreen() {
   const [quality, setQuality] = useState<Quality>("auto");
   /** Which renderer the player wants; null until read from storage. */
   const [rendererPref, setRendererPref] = useState<RendererPref | null>(null);
+  /**
+   * Whether the duel's rendered art is wanted: WebGL is the chosen renderer.
+   * PixiJS may still be downloading, so this, not whether WebGL is up yet,
+   * decides what Begin waits for and what the intro prefetches.
+   */
+  const artWanted = rendererPref === "webgl";
+  const artWantedRef = useRef(false);
+  /** Settles once the WebGL renderer is up or has fallen back to canvas (Begin waits for it when art is wanted). */
+  const [rendererReady] = useState(() => {
+    let settle = () => {};
+    const promise = new Promise<void>((r) => (settle = r));
+    return { promise, settle: () => settle() };
+  });
+  useEffect(() => {
+    artWantedRef.current = artWanted;
+  }, [artWanted]);
   const engineRef = useRef<Engine<DuelEvent> | null>(null);
   const gameRef = useRef<DuelGame | null>(null);
   const [status, setStatus] = useState<Status>("choose");
@@ -210,17 +227,19 @@ export default function DuelScreen() {
       webglRef.current = null;
       game.setRenderer(new FallbackRenderer());
       setWebgl(false);
+      rendererReady.settle();
     };
     void (async () => {
       const { createWebglRenderer } = await import("@/game/duel/render/webgl");
       const r = await createWebglRenderer(gl, fallBack, load<Quality>("quality", "auto"), canvasRef.current ?? gl);
-      if (!r) return;
+      if (!r) return rendererReady.settle();
       if (disposed) return r.destroy();
       const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
       r.setAtlasLoader((name) => loadAtlas(atlasUrl(name), loaderRef.current ?? new AssetLoader()));
       game.setRenderer(r);
       webglRef.current = r;
       setWebgl(true);
+      rendererReady.settle();
       // Pipeline check: ?atlas=test-chariot (&pass=normal) shows a packed atlas on both chariots.
       const q = new URLSearchParams(window.location.search);
       const atlasName = q.get("atlas");
@@ -236,7 +255,7 @@ export default function DuelScreen() {
       if (webglRef.current) fallBack();
       gl.remove();
     };
-  }, [rendererPref]);
+  }, [rendererPref, rendererReady]);
 
   // Browsers allow audio only after a gesture: the first click or key press
   // anywhere starts the narration theme behind Sanjaya's telling.
@@ -419,7 +438,7 @@ export default function DuelScreen() {
       // Rendered art (WebGL only): the duel's atlas pages.
       const lvl = at ?? levelRef.current;
       const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art);
-      const atlases = webglRef.current ? sceneAtlases(scene).map(atlasUrl) : [];
+      const atlases = artWantedRef.current ? sceneAtlases(scene).map(atlasUrl) : [];
       if (!loader || (sounds.length === 0 && atlases.length === 0)) return begin(at);
       const ticket = ++loadTicket.current;
       const live = () => loadTicket.current === ticket;
@@ -444,6 +463,10 @@ export default function DuelScreen() {
             if (live()) setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null });
           }),
         )
+        // With the art in, wait for the renderer too (PixiJS may still be on its
+        // way) and for it to build the textures, so the duel opens with its art
+        // rather than swapping it in.
+        .then(() => (atlases.length ? rendererReady.promise.then(() => webglRef.current?.prepare(scene)) : undefined))
         .then(
           () => finish(true),
           () => {
@@ -452,7 +475,7 @@ export default function DuelScreen() {
           },
         );
     },
-    [begin],
+    [begin, rendererReady],
   );
 
   /** For the perf overlay and benchmarks (window.__perf with ?perf). */
@@ -538,6 +561,25 @@ export default function DuelScreen() {
   }, [status, pause]);
 
   const won = result?.winner === "player";
+
+  // While the introduction is read (or heard), fetch what Begin will wait for:
+  // the duel's atlas pages, the recorded sounds and the KTX2 transcoder. The
+  // loader shares each file, so Begin picks up whatever is in flight or done
+  // and usually starts at once.
+  useEffect(() => {
+    if (status !== "intro" || !artWanted) return;
+    const loader = loaderRef.current;
+    if (!loader) return;
+    const atlases = sceneAtlases(sceneOf(duel, urlOverrides().art)).map(atlasUrl);
+    const timer = setTimeout(() => {
+      // (after the intro has painted)
+      if (atlases.length) void atlasLoadItems(atlases, loader).then((items) => loader.loadAll(items)).catch(() => {});
+      for (const path of samplesRef.current?.paths ?? []) void loader.fetch(path).catch(() => {});
+      // The transcoder is fetched by PixiJS's worker: warm the browser's cache for it.
+      if (atlases.length) for (const f of ["libktx.js", "libktx.wasm"]) void fetch(asset(`/transcoders/ktx/${f}`)).catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [status, duel, artWanted]);
 
   // Behind the duel's introduction, the two chariots that are about to meet.
   useEffect(() => {

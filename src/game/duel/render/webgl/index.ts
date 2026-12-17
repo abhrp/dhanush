@@ -222,29 +222,63 @@ export class WebglRenderer implements WorldRenderer {
       };
       this.actorLayer.addChild(this.actors.enemy.root, this.actors.player.root);
     }
+    this.scene = scene;
     for (const name of wanted) {
-      if (this.atlases.has(name) || !this.atlasLoader) continue;
-      this.atlasLoader(name).then(
-        (atlas) => {
-          // Still wanted, and not loaded twice?
-          if (this.destroyed || this.atlases.has(name) || !sceneAtlases(scene).includes(name) || this.artKey !== key) {
-            atlas.destroy();
-          } else {
-            this.atlases.set(name, atlas);
-            if (name === FX_ATLAS) {
-              this.particles.useAtlas(atlas);
-              this.stains.useAtlas(atlas);
-              this.arrows.useAtlas(atlas);
-            }
-            if (name === scene.env) {
-              this.env = new EnvLayer(atlas);
-              this.world.addChildAt(this.env.view, this.world.getChildIndex(this.background.sprite) + 1);
-            }
-          }
-        },
-        (e: unknown) => console.warn(`Atlas ${name}:`, e),
-      );
+      const have = this.atlases.get(name);
+      if (have) this.attach(name, have); // kept from the scene before (e.g. the same backdrop)
+      else void this.ensureAtlas(name);
     }
+  }
+
+  /** The scene being drawn (whose fx and backdrop an arriving atlas serves). */
+  private scene: DuelScene | null = null;
+  /** Atlases on their way, shared by syncScene and prepare(). */
+  private readonly loading = new Map<string, Promise<void>>();
+
+  /** Load an atlas once (if not already in or on its way) and put it to use. */
+  private ensureAtlas(name: string): Promise<void> {
+    if (this.atlases.has(name) || !this.atlasLoader) return Promise.resolve();
+    let p = this.loading.get(name);
+    if (!p) {
+      p = this.atlasLoader(name).then(
+        (atlas) => {
+          this.loading.delete(name);
+          if (this.destroyed || this.atlases.has(name)) return void atlas.destroy();
+          this.atlases.set(name, atlas);
+          this.attach(name, atlas);
+        },
+        (e: unknown) => {
+          this.loading.delete(name);
+          console.warn(`Atlas ${name}:`, e);
+        },
+      );
+      this.loading.set(name, p);
+    }
+    return p;
+  }
+
+  /** Put a newly loaded atlas to work if the scene being drawn uses it (fx, backdrop). */
+  private attach(name: string, atlas: Atlas): void {
+    const scene = this.scene;
+    if (!scene || !sceneAtlases(scene).includes(name)) return;
+    if (name === FX_ATLAS) {
+      this.particles.useAtlas(atlas);
+      this.stains.useAtlas(atlas);
+      this.arrows.useAtlas(atlas);
+    }
+    if (name === scene.env && !this.env) {
+      this.env = new EnvLayer(atlas);
+      this.world.addChildAt(this.env.view, this.world.getChildIndex(this.background.sprite) + 1);
+    }
+  }
+
+  /**
+   * Load and build every atlas a scene needs (textures transcoded and ready
+   * to draw): what Begin waits for, so a duel opens with its art. Failures
+   * resolve too; the parts they would draw keep the canvas art.
+   */
+  prepare(scene: DuelScene): Promise<void> {
+    return Promise.all(sceneAtlases(scene).map((n) => this.ensureAtlas(n))).then(() => undefined);
   }
 
   private destroyed = false;
