@@ -1,4 +1,4 @@
-import type { ArcherId } from "./archers";
+import { ARCHERS, type ArcherId } from "./archers";
 import type { DuelDef } from "./duels";
 
 /** Lighting presets for the field (plan §5.4). They follow the war day and the narration. */
@@ -26,10 +26,46 @@ export type ArtSet = Partial<Record<ArtPart, string>>;
  * Archers with rendered art. Rendered art appears only when both sides of a
  * duel have a set, so a duel never mixes the two looks.
  */
-export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = {
-  arjuna: { chariot: "ratha", wheel: "ratha", banner: "banners", horses: "horse-white", archer: "archer-arjuna", arms: "archer-arjuna", charioteer: "sarathi-krishna" },
-  susharma: { chariot: "ratha", wheel: "ratha", banner: "banners", horses: "horse-bay", archer: "archer-susharma", arms: "archer-susharma", charioteer: "sarathi" },
-};
+/** Archers whose figure has been rendered (tools/blender/looks.ts, `npm run art -- archer-<id>`). */
+export const RENDERED_ARCHERS: readonly ArcherId[] = ["arjuna", "susharma", "drona"];
+
+/** Horse coats with a rendered team (tools/blender/horse.py --coat), as [atlas, coat colour]. */
+export const HORSE_COATS: readonly (readonly [string, string])[] = [
+  ["horse-white", "#f2efe6"],
+  ["horse-bay", "#7b4a2a"],
+];
+
+/** The rendered team nearest an archer's horse colour (archers.ts). */
+export function coatFor(colour: string): string {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = rgb(colour);
+  let best = HORSE_COATS[0][0];
+  let bestD = Infinity;
+  for (const [atlas, c] of HORSE_COATS) {
+    const [r2, g2, b2] = rgb(c);
+    const d = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2;
+    if (d < bestD) [best, bestD] = [atlas, d];
+  }
+  return best;
+}
+
+/** Who drives each archer's chariot in the rendered art (Krishna for Arjuna, §3.1; otherwise a sarathi). */
+const CHARIOTEER: Partial<Record<ArcherId, string>> = { arjuna: "sarathi-krishna" };
+
+export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
+  RENDERED_ARCHERS.map((id) => [
+    id,
+    {
+      chariot: "ratha",
+      wheel: "ratha",
+      banner: "banners",
+      horses: coatFor(ARCHERS[id].horse),
+      archer: `archer-${id}`,
+      arms: `archer-${id}`,
+      charioteer: CHARIOTEER[id] ?? "sarathi",
+    },
+  ]),
+);
 
 /** The rendered backdrop (sky, hills, armies, ground) for each time of day that has one. */
 export const ENVIRONMENTS: Partial<Record<TimeOfDay, string>> = {

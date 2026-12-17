@@ -1,7 +1,11 @@
 """
 An archer on his chariot, for tools/blender/render_parts.py.
 
-  blender -b --factory-startup -P tools/blender/archer.py -- <out.blend> --who arjuna|susharma
+  blender -b --factory-startup -P tools/blender/archer.py -- <out.blend> --who <archer> [--look <json>]
+
+His look (build, hair, beard, crown, armour, bow and colours) comes as JSON
+from tools/blender/looks.ts (`npm run art -- archer-<id>` passes it); the
+two looks below are kept for running this script by hand.
 
 A rigged MPFB human (CC0 MakeHuman assets), dressed here: kavacha (armour),
 kamarbandh (sash) and dhoti, necklace, armlets, bracelets and kundala,
@@ -62,7 +66,10 @@ LOOKS = {
         "robe": "#7b241c", "trim": "#dfb24a", "armour": "bronze", "crown": "mukut", "bow": "horn",
     },
 }
-LOOK = LOOKS[WHO]
+LOOK = json.loads(argv[argv.index("--look") + 1]) if "--look" in argv else LOOKS[WHO]
+LOOK.setdefault("beard", None)
+LOOK.setdefault("gem", False)
+LOOK.setdefault("hair_colour", None)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -105,7 +112,13 @@ torso = human.layer(body, "torso", "layer.torso")
 upper = human.layer(body, "upper", "layer.aim")
 
 # ── Dress ───────────────────────────────────────────────────────────────────
-metal = kit.gold("armour_gold") if LOOK["armour"] == "gold" else kit.bronze("armour_bronze")
+METALS = {
+    "gold": lambda: kit.gold("armour_gold"),
+    "bronze": lambda: kit.bronze("armour_bronze"),
+    "iron": lambda: kit.plain("armour_iron", (0.3, 0.31, 0.33), metallic=1.0, roughness=0.5),
+    "silver": lambda: kit.plain("armour_silver", (0.8, 0.8, 0.78), metallic=1.0, roughness=0.32),
+}
+metal = METALS[LOOK["armour"]]()
 trim = kit.gold("trim_gold")
 robe = kit.cloth("robe", srgb(LOOK["robe"]))
 sash_mat = kit.cloth("sash", srgb(LOOK["trim"]), roughness=0.6)
@@ -126,6 +139,34 @@ nt.links.new(bump.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"
 
 head_pts = [rest[i] for i, b in enumerate(bones) if b == "head"]
 hair = extras.get(LOOK["hair"])
+
+
+def tint_hair(obj, hexstr, amount=0.8):
+    """Turn hair (MPFB's dark textures) toward a colour, keeping some of its strands' shading."""
+    want = (*srgb(hexstr), 1.0)
+    for m in obj.data.materials:
+        if not m or not m.use_nodes:
+            continue
+        nt = m.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not bsdf:
+            continue
+        sock = bsdf.inputs["Base Color"]
+        src = sock.links[0].from_socket if sock.links else None
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MIX"
+        mix.inputs["Factor"].default_value = amount
+        mix.inputs["B"].default_value = want
+        if src:
+            nt.links.new(src, mix.inputs["A"])
+        else:
+            mix.inputs["A"].default_value = sock.default_value
+        nt.links.new(mix.outputs["Result"], sock)
+
+
+if hair and LOOK["hair_colour"]:
+    tint_hair(hair, LOOK["hair_colour"])
 hair_pts = human.rest_positions(hair) if hair else []
 top = max(p.z for p in head_pts + hair_pts)
 ring_z = top - 0.075 * HEIGHT / 1.98
@@ -138,18 +179,58 @@ def girth(points, z, dz=0.02):
 
 
 centre, sx, sy = girth(head_pts + hair_pts, ring_z)
-if LOOK["crown"] == "kirita":
+hair_mat = kit.cloth("hair_tied", srgb(LOOK["hair_colour"] or "#1c120c"), roughness=0.7)
+CROWNS = {
     # Arjuna's kirita: a tall tiered crown with a finial.
-    profile = [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.94, 0.055), (1.0, 0.08), (0.84, 0.095), (0.9, 0.125),
-               (0.66, 0.14), (0.72, 0.17), (0.44, 0.185), (0.3, 0.21), (0.18, 0.225), (0.24, 0.245), (0.12, 0.27), (0.02, 0.29)]
-else:
+    "kirita": [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.94, 0.055), (1.0, 0.08), (0.84, 0.095), (0.9, 0.125),
+               (0.66, 0.14), (0.72, 0.17), (0.44, 0.185), (0.3, 0.21), (0.18, 0.225), (0.24, 0.245), (0.12, 0.27), (0.02, 0.29)],
     # A king's mukut: lower, domed.
-    profile = [(1.02, -0.01), (1.06, 0.03), (1.0, 0.07), (0.86, 0.12), (0.62, 0.16), (0.34, 0.19), (0.12, 0.21), (0.04, 0.24)]
-crown = human.lathe("crown", profile, centre, sx, sy, trim, dress)
-human.skin_to_bone(crown, arm, "head")
-front = Vector((centre.x, centre.y - sy * 1.04, ring_z + 0.035))
-jewel = human.torus("crown_jewel", front, 0.012, 0.009, (0, -1, 0), kit.plain("ruby", (0.5, 0.02, 0.04), roughness=0.15), dress)
-human.skin_to_bone(jewel, arm, "head")
+    "mukut": [(1.02, -0.01), (1.06, 0.03), (1.0, 0.07), (0.86, 0.12), (0.62, 0.16), (0.34, 0.19), (0.12, 0.21), (0.04, 0.24)],
+    # A prince's band: a gold diadem over the hair, rising a little at the front.
+    "band": [(1.02, -0.005), (1.05, 0.012), (1.03, 0.026), (0.9, 0.03), (0.02, 0.031)],
+    # A warrior's helm of iron: a close dome with a short spike.
+    "helm": [(1.04, -0.03), (1.06, 0.01), (0.98, 0.06), (0.78, 0.11), (0.5, 0.145), (0.16, 0.16), (0.06, 0.2), (0.01, 0.23)],
+}
+crown_parts = []
+if LOOK["crown"] == "jata":
+    # A brahmin warrior's jata: the hair gathered high in a knot, bound with a gold band.
+    top_c = Vector((centre.x, centre.y + sy * 0.1, top - 0.03))
+    knot = human.lathe("crown", [(0.62, 0.0), (0.66, 0.03), (0.6, 0.06), (0.44, 0.09), (0.22, 0.11), (0.04, 0.12)], top_c, sx, sy, hair_mat, dress)
+    binding = human.torus("crown_band", top_c + Vector((0, 0, 0.022)), 0.62 * (sx + sy) / 2, 0.007, (0, 0, 1), trim, dress, sx=sx / ((sx + sy) / 2), sy=sy / ((sx + sy) / 2))
+    crown_parts += [knot, binding]
+else:
+    mat = metal if LOOK["crown"] == "helm" else trim
+    crown_parts.append(human.lathe("crown", CROWNS[LOOK["crown"]], centre, sx, sy, mat, dress))
+for o in crown_parts:
+    human.skin_to_bone(o, arm, "head")
+crown = crown_parts[0]
+if LOOK["gem"]:
+    # Ashwatthama's gem, set in his brow from birth: pale and shining.
+    brow = Vector((centre.x, centre.y - sy * 1.02, ring_z - 0.02))
+    jewel = human.torus("crown_jewel", brow, 0.011, 0.009, (0, -1, 0), kit.plain("mani", (0.8, 0.9, 1.0), roughness=0.05), dress)
+    em = jewel.data.materials[0].node_tree.nodes["Principled BSDF"]
+    em.inputs["Emission Color"].default_value = (0.75, 0.88, 1.0, 1)
+    em.inputs["Emission Strength"].default_value = 3.0
+elif LOOK["crown"] in ("jata", "helm"):
+    jewel = None
+else:
+    front = Vector((centre.x, centre.y - sy * 1.04, ring_z + 0.035))
+    jewel = human.torus("crown_jewel", front, 0.012, 0.009, (0, -1, 0), kit.plain("ruby", (0.5, 0.02, 0.04), roughness=0.15), dress)
+if jewel:
+    human.skin_to_bone(jewel, arm, "head")
+
+# The beard, modelled (MPFB has none): from the jaw, short and trimmed or long to the chest.
+beard = None
+if LOOK["beard"]:
+    face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
+    jaw_z = min(p.z for p in face)
+    chin = Vector((centre.x, min(p.y for p in face) + 0.035, jaw_z + 0.035))
+    BEARDS = {
+        "short": [(0.98, 0.03), (1.0, 0.0), (0.88, -0.03), (0.6, -0.055), (0.25, -0.07), (0.02, -0.075)],
+        "long": [(0.98, 0.03), (1.02, 0.0), (0.95, -0.05), (0.82, -0.1), (0.62, -0.15), (0.4, -0.19), (0.18, -0.22), (0.02, -0.23)],
+    }
+    beard = human.lathe("beard", BEARDS[LOOK["beard"]], chin, sx * 0.62, sy * 0.5, hair_mat, dress)
+    human.skin_to_bone(beard, arm, "head")
 
 neck = human.bone_point(arm, "neck_01")
 necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
@@ -222,6 +303,21 @@ human.curl(arm, "l", 75, thumb=30)
 human.curl(arm, "r", 55, thumb=20)
 
 
+BOWS = {
+    # Arjuna's Gandiva: light wood, gold bands, a red grip.
+    "gandiva": {"wood": (0.42, 0.2, 0.07), "grip": srgb("#9a1c1c"), "bands": True},
+    # Karna's Vijaya: dark, banded in gold.
+    "vijaya": {"wood": (0.2, 0.09, 0.04), "grip": srgb("#2b1a0e"), "bands": True},
+    # A horn-and-wood composite bow.
+    "horn": {"wood": (0.3, 0.17, 0.08), "grip": (0.12, 0.06, 0.03), "bands": False},
+    # A pale bamboo bow.
+    "bamboo": {"wood": (0.5, 0.36, 0.16), "grip": (0.14, 0.08, 0.04), "bands": False},
+    # Dark ironwood.
+    "dark": {"wood": (0.12, 0.07, 0.04), "grip": (0.3, 0.05, 0.04), "bands": False},
+}
+BOW = BOWS[LOOK["bow"]]
+
+
 def make_bow(stage, p):
     """The bow at draw stage p, in its own frame: x along the aim from the grip, z along the bow."""
     tip_u = -(BRACE + 0.07 * p)
@@ -243,18 +339,18 @@ def make_bow(stage, p):
         u = -amp * s**1.7 + flick * sm * sm * (3 - 2 * sm)
         sp.points[i].co = (u, 0, v, 1)
         sp.points[i].radius = 1.25 - 0.75 * s
-    wood = kit.wood(f"bow_wood_{stage}", colour=(0.42, 0.2, 0.07) if LOOK["bow"] == "gandiva" else (0.3, 0.17, 0.08))  # light horn and wood, to read against the ground
+    wood = kit.wood(f"bow_wood_{stage}", colour=BOW["wood"])  # light horn and wood, to read against the ground
     cu.materials.append(wood)
     bow = bpy.data.objects.new(f"bow_{stage}", cu)
     dress.objects.link(bow)
     grip = kit.rod(f"bow_grip_{stage}", Vector((0, 0, -0.045)), Vector((0, 0, 0.045)), 0.016,
-                   kit.cloth("grip", srgb("#9a1c1c") if LOOK["bow"] == "gandiva" else (0.12, 0.06, 0.03)), dress)
+                   kit.cloth("grip", BOW["grip"]), dress)
     grip.parent = bow
     for sgn in (1, -1):
         cap = kit.rod(f"bow_tip_{stage}_{sgn}", Vector((tip_u, 0, sgn * (h - 0.02))), Vector((tip_u + 0.004, 0, sgn * (h + 0.006))),
                       0.008, trim, dress, taper=0.5)
         cap.parent = bow
-        if LOOK["bow"] == "gandiva":  # gold bands along the limbs
+        if BOW["bands"]:  # gold bands along the limbs
             for t in (0.3, 0.6):
                 vv = sgn * h * t
                 uu = -amp * t**1.7
@@ -321,7 +417,7 @@ for o in (torso, armour, sash, dhoti, quiver, necklace, *[o for o in dress.objec
 c_body.objects.link(pivot_body)
 
 c_aim = kit.part("aim", scene)
-aim_objs = [upper, crown, jewel, *extras.values(), *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "kundala", "bow"))]]
+aim_objs = [upper, *crown_parts, *([jewel] if jewel else []), *([beard] if beard else []), *extras.values(), *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "kundala", "bow"))]]
 for o in aim_objs:
     c_aim.objects.link(o)
 for o in (torso, armour, sash, quiver):

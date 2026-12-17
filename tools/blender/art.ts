@@ -11,13 +11,20 @@ import { join } from "node:path";
 import { pack } from "../pack/pack.ts";
 import { blender, hasKtx } from "./blender.ts";
 import { ensureSources, type SourceName } from "./sources.ts";
+import { lookOf, VARIATIONS } from "./looks.ts";
+import type { ArcherId } from "../../src/game/data/archers.ts";
 
 const SETS: Record<string, { script: string; sources?: SourceName[]; args?: string[] }> = {
   ratha: { script: "tools/blender/ratha.py" },
   "horse-white": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "white"] },
   "horse-bay": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "bay"] },
-  "archer-arjuna": { script: "tools/blender/archer.py", args: ["--who", "arjuna"] },
-  "archer-susharma": { script: "tools/blender/archer.py", args: ["--who", "susharma"] },
+  // Every archer, his look from looks.ts.
+  ...Object.fromEntries(
+    (Object.keys(VARIATIONS) as ArcherId[]).map((id) => [
+      `archer-${id}`,
+      { script: "tools/blender/archer.py", args: ["--who", id, "--look", JSON.stringify(lookOf(id))] },
+    ]),
+  ),
   "sarathi-krishna": { script: "tools/blender/sarathi.py", args: ["--who", "krishna"] },
   sarathi: { script: "tools/blender/sarathi.py", args: ["--who", "sarathi"] },
   fx: { script: "tools/blender/fx.py" },

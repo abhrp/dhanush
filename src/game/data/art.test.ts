@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ART_SETS, atlasUrl, sceneAtlases, sceneOf } from "./art";
+import { ART_SETS, atlasUrl, coatFor, HORSE_COATS, RENDERED_ARCHERS, sceneAtlases, sceneOf } from "./art";
 import { JOURNEYS } from "./duels";
 
 describe("sceneOf", () => {
@@ -28,5 +28,18 @@ describe("sceneAtlases", () => {
     expect(sceneAtlases(scene).sort()).toEqual(["a", "env", "fx", "horse"]);
     expect(sceneAtlases({ light: "noon", art: null, env: null })).toEqual([]);
     expect(atlasUrl("horse")).toBe("/atlases/horse/horse.json");
+  });
+});
+
+describe("rendered roster", () => {
+  it("gives each rendered archer his own figure, the team nearest his horses, and Krishna only to Arjuna", () => {
+    for (const id of RENDERED_ARCHERS) {
+      const set = ART_SETS[id]!;
+      expect(set.archer).toBe(`archer-${id}`);
+      expect(HORSE_COATS.map(([a]) => a)).toContain(set.horses);
+      expect(set.charioteer).toBe(id === "arjuna" ? "sarathi-krishna" : "sarathi");
+    }
+    expect(coatFor("#f2efe6")).toBe("horse-white");
+    expect(coatFor("#6b4226")).toBe("horse-bay");
   });
 });
