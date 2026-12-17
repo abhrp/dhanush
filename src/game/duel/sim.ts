@@ -507,8 +507,8 @@ export class DuelSim {
     const angle = Math.atan2(arrow.vy, arrow.vx);
     const target = opponentOf(arrow.side);
 
-    if (arrow.from !== "narayana") {
-      // Discs of fire don't stay stuck in things.
+    if (arrow.from !== "narayana" && zone !== "guard") {
+      // Discs of fire don't stay stuck in things, and arrows glance off the guard.
       this.stuck.push(
         zone === "ground"
           ? { on: "ground", zone, dx: x, y, angle, at: this.time }

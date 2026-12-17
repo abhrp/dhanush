@@ -41,14 +41,14 @@ const SPINNER_MIN_MS = 400;
 /** After this long without finishing, offer Retry and carrying on. */
 const STALL_MS = 15000;
 
-/** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123 */
+/** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123, ?art=0 for the drawn look in art duels. */
 type RendererPref = "webgl" | "canvas";
 
 function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string; art: boolean } {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
   const hero = q.get("hero") ?? "";
-  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined, art: q.has("art") };
+  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined, art: q.get("art") !== "0" };
 }
 
 /** Highest duel unlocked in a hero's journey (Arjuna inherits the old single save). */

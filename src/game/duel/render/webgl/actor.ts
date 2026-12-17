@@ -156,9 +156,11 @@ export class ChariotActor {
       lean.archer,
       parts.chariot.view,
       this.chariotStuck,
+      // Arrows lodged in the archer go behind the charioteer: a shaft pointing
+      // forward from him passes behind the man at the reins, never into him.
+      lean.wounds,
       this.charioteer,
       lean.arms,
-      lean.wounds,
     );
   }
 

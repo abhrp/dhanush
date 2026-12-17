@@ -4,8 +4,8 @@ import { createRng } from "../engine/rng";
 import { AiArcher, INTERCEPT_DRAW_STEPS } from "./ai";
 import { solveIntercept } from "./intercept";
 import { integrate, solveAim, velocityFromAngle } from "./ballistics";
-import { START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
-import { CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, closestApproach, opponentOf } from "./sim";
+import { GROUND_Y, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
+import { CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, closestApproach, opponentOf, type SimEvent } from "./sim";
 import { createWind, type Wind } from "./wind";
 
 const DT = 1 / 60;
@@ -340,5 +340,22 @@ describe("AI accuracy by slot", () => {
     const rates = [1, 4, 7, 10].map((s) => hitRate(s));
     for (let i = 1; i < rates.length; i++) expect(rates[i]).toBeGreaterThan(rates[i - 1]);
     expect(rates[3]).toBeGreaterThan(0.6);
+  });
+});
+
+describe("the charioteer's guard", () => {
+  it("an arrow landing on the front rail glances off: no score, nothing lodged", () => {
+    const sim = new DuelSim();
+    const ex = sim.fighters.enemy.x;
+    // Falling onto the enemy's front rail, where his charioteer sits (local x +26 faces the player).
+    sim.arrows.push({ id: 901, side: "player", x: ex - 26, y: GROUND_Y - 140, vx: 0, vy: 500 });
+    const events: SimEvent[] = [];
+    for (let i = 0; i < 120 && !events.some((e) => e.type === "hit"); i++) {
+      sim.step(1 / 60);
+      events.push(...sim.drain());
+    }
+    expect(events.find((e) => e.type === "hit")).toMatchObject({ zone: "guard" });
+    expect(sim.stuck).toHaveLength(0);
+    expect(sim.fighters.player.score).toBe(0);
   });
 });

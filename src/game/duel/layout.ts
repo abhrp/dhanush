@@ -30,6 +30,12 @@ export const LOCAL = {
   chariot: { x0: -44, y0: -74, x1: 34, y1: -30 },
   wheel: { x: -8, y: -28, r: 28 },
   horses: { x0: 58, y0: -100, x1: 170, y1: -4 },
+  /**
+   * The top of the front rail, where the charioteer sits: an arrow landing
+   * here would lodge with its shaft through him, so it glances off in a
+   * spark instead (he is never struck). Arrows flying above it pass him by.
+   */
+  guard: { x0: 10, y0: -80, x1: 44, y1: -73 },
 } as const;
 
 /** Local → world, for a chariot of `side` centred at `cx`. */
@@ -46,7 +52,8 @@ export function aimPointOf(side: Side, cx: number): { x: number; y: number } {
   return toWorld(side, cx, LOCAL.torso.ax, (LOCAL.torso.ay + LOCAL.torso.by) / 2 - 6);
 }
 
-export type HitZone = "body" | "chariot";
+/** body: scores; chariot: sticks; guard: glances off the rail before the charioteer in a spark. */
+export type HitZone = "body" | "chariot" | "guard";
 
 export interface HitShape {
   zone: HitZone;
@@ -77,5 +84,6 @@ export function hitShapesOf(side: Side, cx: number): HitShape[] {
     { zone: "chariot", shape: box(side, cx, LOCAL.chariot) },
     { zone: "chariot", shape: { kind: "circle", x: wheel.x, y: wheel.y, r: LOCAL.wheel.r } },
     { zone: "chariot", shape: box(side, cx, LOCAL.horses) },
+    { zone: "guard", shape: box(side, cx, LOCAL.guard) },
   ];
 }

@@ -49,7 +49,7 @@ export interface DuelScene {
   env: string | null;
 }
 
-/** `realArt` is off until the vertical slice is complete (?art turns it on for development). */
+/** Rendered art shows where both archers have an art set (`realArt` false, from ?art=0, keeps the drawn look). */
 export function sceneOf(duel: DuelDef, realArt: boolean): DuelScene {
   const player = ART_SETS[duel.player];
   const enemy = ART_SETS[duel.opponent];

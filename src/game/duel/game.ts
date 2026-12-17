@@ -378,7 +378,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         const loser = sim.fighters[opponentOf(e.winner)];
         const chest = aimPointOf(loser.side, loser.x);
         spill(chest.x, chest.y, 40, {
-          dir: -Math.PI / 2 - loser.facing * 0.6, spread: 1.6, speed: 220, gravity: 900, life: 3, size: 3.2,
+          // Up and back, never forward over his charioteer.
+          dir: -Math.PI / 2 - loser.facing * 0.75, spread: 1.2, speed: 220, gravity: 900, life: 3, size: 3.2,
           stainBand: [GROUND_Y + 2, GROUND_Y + 40],
         });
         if (bloodLevel() === "full") fx.stain(loser.x - loser.facing * 30, GROUND_Y + 10, 4, 0.6, 34);
@@ -389,14 +390,22 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         const back = e.angle + Math.PI;
         if (e.from === "narayana") astraFx.discLands(e.x, e.y);
         if (e.from === "narayana" && e.zone !== "body") play("burn", e.x);
-        else play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : "hitGround", e.x);
+        else play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : e.zone === "guard" ? "clash" : "hitGround", e.x);
         if (e.zone === "body") {
-          // Blood: most carries on along the arrow's path, some splashes back.
+          // Blood: most carries on along the arrow's path, some splashes up. All of it
+          // goes behind the archer: none ever falls on the charioteer before him.
+          const facing = sim.fighters[opponentOf(e.shooter)].facing;
           const stainBand: [number, number] = [GROUND_Y - 2, GROUND_Y + 45];
-          spill(e.x, e.y, 24, { dir: e.angle, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
-          spill(e.x, e.y, 10, { dir: back, spread: 1.4, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
+          const on = Math.cos(e.angle) * facing > 0 ? Math.PI - e.angle : e.angle;
+          spill(e.x, e.y, 24, { dir: on, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
+          spill(e.x, e.y, 10, { dir: -Math.PI / 2 - facing * 0.7, spread: 1.0, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
           fx.burst(e.x, e.y, 6, ["#fff1c1"], { dir: back, spread: 1.8, speed: 200, life: 0.15, size: 2, kind: "spark" });
           shake = Math.max(shake, 6);
+        } else if (e.zone === "guard") {
+          // Glances off the rail in a spark, up and away from the charioteer: he is never struck.
+          const off = -Math.PI / 2 - Math.cos(e.angle) * 0.9;
+          fx.burst(e.x, e.y, 14, ["#fff6d8", "#ffd77a", "#f0a838"], { dir: off, spread: 1.2, speed: 260, gravity: 500, life: 0.35, size: 2.2, kind: "spark" });
+          fx.burst(e.x, e.y, 3, ["#8a5a32", "#c08a58"], { dir: off, spread: 0.8, speed: 180, kind: "chip" });
         } else if (e.zone === "chariot") {
           fx.burst(e.x, e.y, 10, ["#8a5a32", "#c08a58", "#e3b53c"], { dir: back, spread: 1.4, speed: 150, kind: "chip" });
           shake = Math.max(shake, 2);
@@ -576,6 +585,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         bloodStains: fx.stains.filter((st) => st.rgb === BLOOD_RGB).length,
         particles: fx.particles.length,
         arrows: sim.arrows.length,
+        /** The live simulation, for dev-only scripted checks. */
+        sim,
       };
     },
 

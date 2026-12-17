@@ -168,7 +168,8 @@ describe("astra powers", () => {
     sim.arrows.push({ id: 900, side: "player", x: ex - 10, y: 380, vx: 0, vy: 600, astra: "agneya", from: "agneya", divine: true });
     const evs = runUntil(sim, burst);
     expect(evs.find(burst)).toMatchObject({ astra: "agneya", struck: true });
-    expect(evs.some((e) => e.type === "hit" && e.zone === "chariot")).toBe(true);
+    // (Onto the front rail, before his charioteer: it glances off, but the flames still reach him.)
+    expect(evs.some((e) => e.type === "hit" && (e.zone === "chariot" || e.zone === "guard"))).toBe(true);
     expect(sim.fighters.player.score).toBe(1);
     expect(sim.canFire("enemy")).toBe(false);
   });
