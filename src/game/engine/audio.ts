@@ -54,9 +54,38 @@ export class AudioEngine {
     return this.ctx && this.voice ? { ctx: this.ctx, out: this.voice } : null;
   }
 
+  /** The music's level apart from short ducks (lowered under narration). */
+  private musicLevel = 1;
+  /** When the current short duck ends (context time), and how low it holds the music. */
+  private duckUntil = 0;
+  private duckLow = 1;
+
   /** Lower the music under narration (1 = full level). */
   duckMusic(level: number): void {
-    if (this.ctx && this.music) this.music.gain.setTargetAtTime(level, this.ctx.currentTime, 0.25);
+    this.musicLevel = level;
+    this.duckUntil = 0;
+    if (!this.ctx || !this.music) return;
+    const g = this.music.gain;
+    g.cancelScheduledValues(this.ctx.currentTime);
+    g.setTargetAtTime(level, this.ctx.currentTime, 0.25);
+  }
+
+  /**
+   * Make room for a loud sound: the music dips to `level` (of its present
+   * level) at once and comes back over a second or so after `seconds`.
+   * Overlapping ducks keep the deepest dip and the latest return.
+   */
+  duckFor(level: number, seconds: number): void {
+    if (!this.ctx || !this.music) return;
+    const t = this.ctx.currentTime;
+    const g = this.music.gain;
+    const until = Math.max(this.duckUntil, t + seconds);
+    const low = Math.min(this.musicLevel * level, t < this.duckUntil ? this.duckLow : Infinity);
+    this.duckUntil = until;
+    this.duckLow = low;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(low, t, 0.06);
+    g.setTargetAtTime(this.musicLevel, until, 0.5);
   }
 
   /** Fade out whatever is playing and open a fresh bus for a new round. */

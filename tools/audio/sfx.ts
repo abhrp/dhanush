@@ -28,6 +28,9 @@ interface Cut {
 
 const BOWS: SourceName = "medieval_sfx_textures_1_of_2.7z";
 const HORSES: SourceName = "horse_gallop_surfaces.zip";
+const SPELLS: SourceName = "150gameeffectsounds.zip";
+const spell = (file: string) => `04_magic_spells/${file}.wav`;
+const blast = (file: string) => `03_explosions_destruction/${file}.wav`;
 
 export const CUTS: Record<string, Cut> = {
   // A recurve bow's limbs creaking as the string comes back.
@@ -40,6 +43,26 @@ export const CUTS: Record<string, Cut> = {
   "hooves-gallop": { source: HORSES, member: "ground.mp3", fadeOut: 0.01, peak: -3 },
   // One trot stride, muffled (CC0: MrFizzywig on Freesound, via congusbongus).
   "hooves-trot": { source: HORSES, member: "muffled.mp3", fadeOut: 0.01, peak: -3 },
+  // The astras, layered over their synthesized sounds (all CC0, from "150 Combat Sound Effects";
+  // spell impacts by lentikula, explosions from Kenney's Sci-fi Sounds).
+  // Agneyastra lands: a roar of fire, and a crunch under it.
+  "astra-fire": { source: SPELLS, member: spell("Fire Spell Impact 4_s06"), fadeOut: 0.4, peak: -3 },
+  "astra-blast": { source: SPELLS, member: blast("explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04"), fadeOut: 0.3, peak: -3 },
+  // A flame flaring (Agneyastra at the bow, burning discs, ordinary arrows burnt up).
+  "astra-flare": { source: SPELLS, member: spell("Fire Spell Impact 3_s06"), start: 0, length: 0.9, fadeOut: 0.35, peak: -4 },
+  // Varunastra: rain at the bow, the deluge where it lands.
+  "astra-rain": { source: SPELLS, member: spell("Water Spell Impact 1_s06"), fadeOut: 0.5, peak: -4 },
+  "astra-deluge": { source: SPELLS, member: spell("Water Spell Impact 2_s06"), fadeOut: 0.6, peak: -3 },
+  // Vayavyastra: a gust at the bow, the gale where it lands.
+  "astra-gust": { source: SPELLS, member: spell("Wind Spell Impact 2_s07"), start: 0, length: 1.6, fadeOut: 0.5, peak: -5 },
+  "astra-gale": { source: SPELLS, member: spell("Wind Spell Impact 3_s07"), fadeOut: 0.8, peak: -3 },
+  // Sammohanastra's blinding radiance.
+  "astra-radiance": { source: SPELLS, member: spell("Healing Spell Impact 3_s08"), fadeOut: 0.6, peak: -4 },
+  // Thunder: Aindrastra's bolt, and astras meeting their counters.
+  "astra-thunder": { source: SPELLS, member: spell("Lightning Spell Impact 5_s06"), fadeOut: 0.8, peak: -3 },
+  "astra-boom": { source: SPELLS, member: blast("low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04"), fadeOut: 0.3, peak: -2 },
+  // Brahmastra: a deep blast that shakes the field.
+  "astra-brahma": { source: SPELLS, member: blast("low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04"), fadeOut: 0.5, peak: -1 },
 };
 
 const OUT = "public/sfx";

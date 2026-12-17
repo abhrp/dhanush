@@ -83,6 +83,12 @@ export const SOURCES = {
     url: "https://opengameart.org/sites/default/files/medieval_sfx_textures_1_of_2.7z",
     md5: "830ec4107ba6f9bf89700a306d07dd98",
   },
+  "150gameeffectsounds.zip": {
+    // "150 Combat Sound Effects" (untamedpixels), OpenGameArt, CC0: a compilation whose LICENSES.txt
+    // credits each file's source by the _sNN suffix (lentikula's spell impacts, Kenney's sci-fi sounds, ...).
+    url: "https://opengameart.org/sites/default/files/150gameeffectsounds.zip",
+    md5: "9113fe73d8ee5af66d2e83be30546e39",
+  },
   "horse_gallop_surfaces.zip": {
     // "Horse gallop on different surfaces" (congusbongus), OpenGameArt; per-file licences in its credits.txt.
     url: "https://opengameart.org/sites/default/files/archive_2.zip",

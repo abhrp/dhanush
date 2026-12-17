@@ -2,22 +2,15 @@ import type { Side } from "./layout";
 import { gaitFor } from "./render/gait";
 import type { SoundName } from "./sfx";
 import type { SampleBank } from "../engine/samples";
+import type { SampleName } from "./samplefiles";
+
+export { LATE_SAMPLES, SAMPLE_FILES, type SampleName } from "./samplefiles";
 
 /**
  * Recorded sounds (public/sfx, cut by tools/audio/sfx.ts; see CREDITS.md)
  * and which game sounds they voice. Sounds without a recording, or whose
  * recording hasn't loaded, stay synthesized (sfx.ts).
  */
-export type SampleName = "bow-draw" | "bow-shoot" | "arrow-pass" | "hooves-gallop" | "hooves-trot";
-
-export const SAMPLE_FILES: Record<SampleName, string> = {
-  "bow-draw": "/sfx/bow-draw.mp3",
-  "bow-shoot": "/sfx/bow-shoot.mp3",
-  "arrow-pass": "/sfx/arrow-pass.mp3",
-  "hooves-gallop": "/sfx/hooves-gallop.mp3",
-  "hooves-trot": "/sfx/hooves-trot.mp3",
-};
-
 /** Layers of recordings for a game sound: sample, level, and delay (s). */
 export const RECORDED: Partial<Record<SoundName, { sample: SampleName; gain: number; delay?: number }[]>> = {
   draw: [{ sample: "bow-draw", gain: 0.7 }],
@@ -25,15 +18,58 @@ export const RECORDED: Partial<Record<SoundName, { sample: SampleName; gain: num
     { sample: "bow-shoot", gain: 0.9 },
     { sample: "arrow-pass", gain: 0.3, delay: 0.06 },
   ],
+  burn: [{ sample: "astra-flare", gain: 0.35 }],
+  fire: [
+    { sample: "astra-fire", gain: 0.6 },
+    { sample: "astra-blast", gain: 0.35 },
+  ],
+  rain: [{ sample: "astra-rain", gain: 0.45 }],
+  deluge: [{ sample: "astra-deluge", gain: 0.6 }],
+  gust: [{ sample: "astra-gust", gain: 0.45 }],
+  gale: [{ sample: "astra-gale", gain: 0.6 }],
+  radiance: [{ sample: "astra-radiance", gain: 0.5 }],
+  thunder: [
+    { sample: "astra-thunder", gain: 0.6 },
+    { sample: "astra-boom", gain: 0.5 },
+  ],
+  brahma: [
+    { sample: "astra-brahma", gain: 0.9 },
+    { sample: "astra-blast", gain: 0.5, delay: 0.05 },
+    { sample: "astra-fire", gain: 0.4, delay: 0.25 },
+  ],
 };
 
-/** Play a game sound from its recordings; false if it has none loaded (play the synth instead). */
+/**
+ * Sounds whose recordings are laid over their synthesized sound rather
+ * than replacing it: the astras keep the tones that make each its own
+ * (Sammohanastra's chord, Brahmastra's swell), with real fire, water, wind
+ * and thunder in them.
+ */
+export const OVER_SYNTH: ReadonlySet<SoundName> = new Set(["fire", "rain", "deluge", "gust", "gale", "radiance", "thunder", "brahma"]);
+
+/**
+ * Play a game sound's recordings. Returns whether they stand in for the
+ * synth: false if it has none loaded (play the synth instead), or if they
+ * are laid over it (play the synth too).
+ */
 export function playRecorded(bank: SampleBank<SampleName>, name: SoundName, ctx: BaseAudioContext, out: AudioNode, pan = 0): boolean {
   const layers = RECORDED[name];
   if (!layers || !layers.every((l) => bank.get(l.sample))) return false;
   for (const l of layers) bank.play(l.sample, ctx, out, { gain: l.gain, pan, when: ctx.currentTime + (l.delay ?? 0) });
-  return true;
+  return !OVER_SYNTH.has(name);
 }
+
+/** Sounds the music makes room for (ducks under), and how far. */
+export const DUCK_UNDER: Partial<Record<SoundName, number>> = {
+  astra: 0.6,
+  fire: 0.5,
+  deluge: 0.5,
+  gale: 0.5,
+  radiance: 0.5,
+  serpent: 0.6,
+  thunder: 0.45,
+  brahma: 0.25,
+};
 
 /** The hoofbeat loop for a chariot speed (px/s): which stride, how loud, how fast. */
 export function hoofbeat(speed: number): { sample: SampleName; gain: number; rate: number } | null {

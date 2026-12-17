@@ -18,7 +18,7 @@ import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
-import { Hoofbeats, playRecorded, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
+import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
 import { solveAim } from "@/game/duel/ballistics";
@@ -167,7 +167,7 @@ export default function DuelScreen() {
     narratorRef.current = new Narrator(audio, loader);
     setVoiceOn(load("voice", true));
     // Recorded sounds where there are any (else the synth), and each chariot's hoofbeats.
-    const samples = new SampleBank<SampleName>(SAMPLE_FILES, loader);
+    const samples = new SampleBank<SampleName>(SAMPLE_FILES, loader, LATE_SAMPLES);
     samplesRef.current = samples;
     const hoofbeats = new Hoofbeats(samples);
     hoofbeatsRef.current = hoofbeats;
@@ -176,6 +176,8 @@ export default function DuelScreen() {
         const o = audio.output;
         if (!o || audio.isMuted) return;
         if (!playRecorded(samples, name, o.ctx, o.out, pan)) playSound(name, o.ctx, o.out, pan);
+        const duck = DUCK_UNDER[name];
+        if (duck !== undefined) audio.duckFor(duck, SOUND_LENGTH[name]);
       },
       hooves(side, speed, pan) {
         const ctx = audio.musicOutput?.ctx;

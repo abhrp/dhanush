@@ -12,11 +12,13 @@ export class SampleBank<Name extends string> {
   constructor(
     private readonly files: Record<Name, string>,
     private readonly loader: AssetLoader = new AssetLoader(),
+    /** Samples not worth waiting for: left out of `paths`, but loaded by load() all the same. */
+    private readonly late: ReadonlySet<Name> = new Set(),
   ) {}
 
-  /** The files, for preloading behind the spinner. */
+  /** The files to preload behind the spinner (all but the late ones). */
   get paths(): string[] {
-    return Object.values<string>(this.files);
+    return (Object.entries(this.files) as [Name, string][]).filter(([n]) => !this.late.has(n)).map(([, f]) => f);
   }
 
   /** Fetch and decode every sample (once); failures are skipped. */

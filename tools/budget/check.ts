@@ -10,6 +10,7 @@ import { gzipSync } from "node:zlib";
 import { checkBudgets, type SiteFile } from "../../src/game/assets/budgets.ts";
 import { sceneAtlases, sceneOf } from "../../src/game/data/art.ts";
 import { JOURNEYS } from "../../src/game/data/duels.ts";
+import { LATE_SAMPLES, SAMPLE_FILES, type SampleName } from "../../src/game/duel/samplefiles.ts";
 
 const OUT = process.argv[2] ?? "out";
 if (!existsSync(join(OUT, "index.html"))) {
@@ -36,11 +37,15 @@ const atlases = files
   .filter((f) => f.path.startsWith("atlases/") && f.path.endsWith(".json"))
   .map((f) => ({ path: f.path, manifest: JSON.parse(readFileSync(join(OUT, f.path), "utf8")) as unknown }));
 
-// Begin waits for the first rendered-art duel's atlases and the recorded sounds (the music streams).
+// Begin waits for the first rendered-art duel's atlases and the recorded sounds it preloads
+// (the music streams; the astras' recordings are fetched after it begins).
 const firstArtDuel = Object.values(JOURNEYS).flat().find((d) => sceneOf(d, true).art);
+const waitedSounds = new Set(
+  (Object.entries(SAMPLE_FILES) as [SampleName, string][]).filter(([n]) => !LATE_SAMPLES.has(n)).map(([, p]) => p.slice(1)),
+);
 const beginWait = firstArtDuel && {
   atlases: sceneAtlases(sceneOf(firstArtDuel, true)),
-  files: files.filter((f) => f.path.startsWith("sfx/")).map((f) => f.path),
+  files: files.filter((f) => waitedSounds.has(f.path)).map((f) => f.path),
 };
 
 const report = checkBudgets(files, firstLoadJs, atlases, beginWait);
