@@ -86,6 +86,8 @@ Rendered art goes from Blender to the screen through scripts in `tools/`:
 3. **Load** (`loadAtlas` in the WebGL renderer): KTX2 if present (transcoded on the GPU's format, with mipmaps), else WebP, through the asset loader so the spinner shows progress.
 4. **Check** (`npm run budgets`, in CI): first-load JS, site size, and every atlas (valid, complete, within budget).
 
+**Art sets** (`src/game/data/art.ts`): which archers have rendered art, part by part (banner, horses, wheel, archer, charioteer, chariot, arms), and each duel's time of day. Rendered art is used only when both archers in a duel have a set, so a duel never mixes looks; any part without art is drawn with the canvas art. The WebGL renderer builds each chariot as an actor of these parts (`webgl/actor.ts`), and Begin downloads the duel's atlases behind the spinner. Until the vertical slice (Arjuna vs Susharma) is complete it is turned on with `?art`. Every asset's source and licence is listed in [CREDITS.md](CREDITS.md).
+
 `npm run art:test-chariot` runs it all on a procedural test chariot (about 7 s) into `public/atlases/test-chariot/`; open `/?atlas=test-chariot` (add `&pass=normal` for the normal map, `&hitboxes` to check the pivot against the simulation).
 
 Tools: Blender (`$BLENDER` or the macOS app) and, for KTX2, KTX-Software's `ktx` (`$KTX`, `~/.local/ktx/bin`, or the PATH). Work files go to `.art/` (gitignored); source `.blend` files for real art belong in a separate asset repo.
@@ -100,7 +102,7 @@ npm run lint
 npm run build      # static site -> ./out
 ```
 
-Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay, `?hitboxes` outlines what arrows can hit, `?atlas=<name>` shows a packed atlas on both chariots.
+Dev URL options: `?hero=karna` picks the hero, `?slot=1..10` opens that duel of his journey (difficulty and astras), `?seed=123` makes a duel reproducible, `?renderer=canvas|webgl` overrides the renderer setting, `?perf` shows the perf overlay, `?hitboxes` outlines what arrows can hit, `?atlas=<name>` shows a packed atlas on both chariots, `?art` uses rendered art where a duel has it.
 
 Preview the production build exactly as GitHub Pages will serve it (under `/<repo>/`):
 

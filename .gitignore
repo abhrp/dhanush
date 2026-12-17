@@ -45,3 +45,4 @@ bench.json
 public/transcoders
 .art
 public/atlases/test-*
+.venv-tts

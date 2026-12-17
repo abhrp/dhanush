@@ -1,0 +1,63 @@
+import type { ArcherId } from "./archers";
+import type { DuelDef } from "./duels";
+
+/** Lighting presets for the field (plan §5.4). They follow the war day and the narration. */
+export type TimeOfDay = "dawn" | "noon" | "dusk" | "night";
+
+/**
+ * The parts of a chariot that can have pre-rendered art, back to front as
+ * they are drawn.
+ */
+export const ART_PARTS = ["banner", "horses", "wheel", "archer", "charioteer", "chariot", "arms"] as const;
+export type ArtPart = (typeof ART_PARTS)[number];
+
+/**
+ * Pre-rendered art for one archer's chariot: for each part, the name of an
+ * atlas in public/atlases/<name>/<name>.json. A part with no atlas is drawn
+ * with the canvas art (the charioteer, who has none, is left out).
+ */
+export type ArtSet = Partial<Record<ArtPart, string>>;
+
+/**
+ * Archers with rendered art. Rendered art appears only when both sides of a
+ * duel have a set, so a duel never mixes the two looks.
+ */
+export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = {
+  arjuna: {},
+  susharma: {},
+};
+
+/** Time of day by duel ("hero:slot"), where the epic or the narration sets it. Default noon. */
+const LIGHT: Record<string, TimeOfDay> = {
+  "arjuna:1": "dusk", // Susharma's sworn band draws Arjuna away to the south
+  "arjuna:6": "dusk", // Jayadratha, before the sun sets
+  "karna:9": "night", // Ghatotkacha, the night battle
+};
+
+/** How a duel is staged: its light, and the art for each side (null: canvas art). */
+export interface DuelScene {
+  light: TimeOfDay;
+  art: { player: ArtSet; enemy: ArtSet } | null;
+}
+
+/** `realArt` is off until the vertical slice is complete (?art turns it on for development). */
+export function sceneOf(duel: DuelDef, realArt: boolean): DuelScene {
+  const player = ART_SETS[duel.player];
+  const enemy = ART_SETS[duel.opponent];
+  return {
+    light: LIGHT[`${duel.player}:${duel.slot}`] ?? "noon",
+    art: realArt && player && enemy ? { player, enemy } : null,
+  };
+}
+
+/** Every atlas a scene needs, each once. */
+export function sceneAtlases(scene: DuelScene): string[] {
+  if (!scene.art) return [];
+  const names = [...Object.values(scene.art.player), ...Object.values(scene.art.enemy)];
+  return [...new Set(names.filter((n): n is string => !!n))];
+}
+
+/** Where an atlas's manifest is served (before the base path). */
+export function atlasUrl(name: string): string {
+  return `/atlases/${name}/${name}.json`;
+}

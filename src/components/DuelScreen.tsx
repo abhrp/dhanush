@@ -5,7 +5,9 @@ import { ARCHERS, HEROES, isHero, type HeroId } from "@/game/data/archers";
 import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
 import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS } from "@/game/data/duels";
+import { atlasUrl, sceneAtlases, sceneOf } from "@/game/data/art";
 import { MUSIC_CREDITS, TRACKS, type TrackName } from "@/game/data/music";
+import { atlasLoadItems } from "@/game/assets/pages";
 import { FallbackRenderer } from "@/game/duel/render/fallback";
 import type { Quality } from "@/game/duel/render/quality";
 import type { WebglRenderer } from "@/game/duel/render/webgl";
@@ -38,11 +40,11 @@ const STALL_MS = 15000;
 /** Dev overrides from the URL: ?hero=karna&slot=1..10&seed=123 */
 type RendererPref = "webgl" | "canvas";
 
-function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string } {
+function urlOverrides(): { hero?: HeroId; slot?: number; seed?: number; renderer?: string; art: boolean } {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
   const hero = q.get("hero") ?? "";
-  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined };
+  return { hero: isHero(hero) ? hero : undefined, slot: num("slot"), seed: num("seed"), renderer: q.get("renderer") ?? undefined, art: q.has("art") };
 }
 
 /** Highest duel unlocked in a hero's journey (Arjuna inherits the old single save). */
@@ -153,7 +155,7 @@ export default function DuelScreen() {
     });
     gameRef.current = game;
     engineRef.current = engine;
-    game.configure({ showHitboxes: new URLSearchParams(window.location.search).has("hitboxes") });
+    game.configure({ showHitboxes: new URLSearchParams(window.location.search).has("hitboxes"), realArt: url.art });
 
     setRendererPref(url.renderer === "canvas" || url.renderer === "webgl" ? url.renderer : load<RendererPref>("renderer", "webgl"));
     return () => {
@@ -188,6 +190,8 @@ export default function DuelScreen() {
       const r = await createWebglRenderer(gl, fallBack, load<Quality>("quality", "auto"), canvasRef.current ?? gl);
       if (!r) return;
       if (disposed) return r.destroy();
+      const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
+      r.setAtlasLoader((name) => loadAtlas(asset(atlasUrl(name)), loaderRef.current ?? new AssetLoader()));
       game.setRenderer(r);
       webglRef.current = r;
       setWebgl(true);
@@ -195,7 +199,6 @@ export default function DuelScreen() {
       const q = new URLSearchParams(window.location.search);
       const atlasName = q.get("atlas");
       if (atlasName && /^[a-z0-9-]+$/.test(atlasName)) {
-        const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
         const pass = q.get("pass") === "normal" ? "normal" : "beauty";
         loadAtlas(asset(`/atlases/${atlasName}/${atlasName}.json`), loaderRef.current ?? new AssetLoader())
           .then((atlas) => (disposed ? atlas.destroy() : r.showTestAtlas(atlas, pass)))
@@ -325,8 +328,12 @@ export default function DuelScreen() {
       setAudioReady(true);
 
       const loader = loaderRef.current;
-      const items: LoadItem[] = load("music", true) ? [{ path: TRACKS.battle.file }] : [];
-      if (!loader || items.length === 0) return begin(at);
+      const music: LoadItem[] = load("music", true) ? [{ path: TRACKS.battle.file }] : [];
+      // Rendered art (WebGL only): the duel's atlas pages.
+      const lvl = at ?? levelRef.current;
+      const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art);
+      const atlases = webglRef.current ? sceneAtlases(scene).map((n) => asset(atlasUrl(n))) : [];
+      if (!loader || (music.length === 0 && atlases.length === 0)) return begin(at);
       const ticket = ++loadTicket.current;
       const live = () => loadTicket.current === ticket;
       let shownAt = 0;
@@ -344,10 +351,12 @@ export default function DuelScreen() {
         const wait = shownAt ? Math.max(0, SPINNER_MIN_MS - (performance.now() - shownAt)) : 0;
         setTimeout(() => live() && begin(at), wait);
       };
-      loader
-        .loadAll(items, (p) => {
-          if (live()) setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null });
-        })
+      atlasLoadItems(atlases, loader)
+        .then((pages) =>
+          loader.loadAll([...music, ...pages], (p) => {
+            if (live()) setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null });
+          }),
+        )
         .then(
           () => finish(true),
           () => {

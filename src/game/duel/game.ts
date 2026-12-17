@@ -1,6 +1,7 @@
 import { ARCHERS, type ArcherDef } from "../data/archers";
 import { ASTRA, kitState, opponentKit, type AstraId, type KitEntry } from "../data/astras";
 import { difficultyFor, type Difficulty } from "../data/difficulty";
+import { sceneOf, type DuelScene } from "../data/art";
 import type { DuelDef } from "../data/duels";
 import { KEYS } from "../engine/input";
 import { createRng, randomSeed } from "../engine/rng";
@@ -52,6 +53,8 @@ export interface DuelOptions {
   sound?: SoundSink;
   /** Debug: outline every hit shape (?hitboxes). */
   showHitboxes?: boolean;
+  /** Use pre-rendered art where both archers have it (off until the vertical slice is done; ?art). */
+  realArt?: boolean;
 }
 
 /** Drag this far (logical px) for a full draw. */
@@ -112,6 +115,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let options = initial;
   let difficulty: Difficulty;
   let looks: Record<Side, ArcherDef>;
+  let scene: DuelScene;
   let sim: DuelSim;
   let ai: AiArcher;
   let fx: Fx;
@@ -579,6 +583,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       const { duel } = options;
       difficulty = difficultyFor(options.slot ?? duel.slot);
       looks = { player: ARCHERS[duel.player], enemy: ARCHERS[duel.opponent] };
+      scene = sceneOf(duel, !!options.realArt);
       const rng = createRng(options.seed ?? randomSeed());
       sim = new DuelSim(undefined, createWind(difficulty.wind, difficulty.gusting, rng));
       ai = new AiArcher(sim, "enemy", difficulty, rng, opponentKit(options.slot ?? duel.slot, difficulty.astras));
@@ -710,7 +715,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
 
   function viewOf(ctx: GameContext<DuelEvent>): DuelView {
     return {
-      time, sim, looks, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash, blood: bloodLevel(),
+      time, sim, looks, scene, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash, blood: bloodLevel(),
       width: ctx.width, height: ctx.height,
     };
   }

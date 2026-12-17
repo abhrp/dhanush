@@ -39,6 +39,55 @@ export function bodyPointToWorld(f: Fighter, dx: number, y: number, simTime: num
 /** Resting aim when not drawing: bow held slightly raised. */
 const IDLE_ANGLE = -0.35;
 
+/** Everything the part painters need about a fighter this frame (local space, facing +x). */
+export interface FighterPose {
+  /** Aim angle in local (mirrored) space. */
+  angle: number;
+  power: number;
+  /** Gallop rate: faster the faster the chariot moves. */
+  pace: number;
+  /** Which way the banner streams (local), and how hard the wind blows it (0–1). */
+  stream: number;
+  strength: number;
+}
+
+export function fighterPose(f: Fighter, wind: number): FighterPose {
+  // World draw angle → local (mirrored) angle.
+  const worldAngle = f.draw?.angle;
+  const angle =
+    worldAngle === undefined ? IDLE_ANGLE : Math.atan2(Math.sin(worldAngle), f.facing * Math.cos(worldAngle));
+  return {
+    angle,
+    power: f.draw?.power ?? 0,
+    pace: 1 + Math.abs(f.vx) / 40,
+    // Banners stream downwind (in local space, so mirrored for the enemy).
+    stream: wind === 0 ? -1 : Math.sign(wind) * f.facing,
+    strength: Math.min(1, Math.abs(wind) / 200),
+  };
+}
+
+/**
+ * The parts of a fighter, each drawn in local space (origin at the chariot
+ * centre on the ground, facing +x). `archer` and `arms` are drawn in the
+ * body frame, which leans about the hips (PIVOT). The WebGL renderer draws
+ * them one by one, so each can be swapped for rendered art on its own.
+ */
+export const fighterParts = {
+  banner: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose) =>
+    drawBanner(g, look, time, p.stream, p.strength),
+  horses: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose) => drawHorses(g, look, time, p.pace),
+  wheel: (g: CanvasRenderingContext2D, f: Fighter) => drawWheel(g, f.wheel * f.facing),
+  archer: (g: CanvasRenderingContext2D, look: ArcherDef) => drawArcher(g, look),
+  chariot: (g: CanvasRenderingContext2D, look: ArcherDef) => drawChariotBody(g, look),
+  arms: (g: CanvasRenderingContext2D, f: Fighter, look: ArcherDef, p: FighterPose) => {
+    drawArms(g, f, look, p.angle, p.power);
+    drawBow(g, f, p.angle, p.power, look.banner);
+  },
+};
+
+/** The hips, about which the archer leans (local space). */
+export const LEAN_PIVOT = PIVOT;
+
 /**
  * Draw a fighter (horses, chariot, banner, archer, bow) facing right in
  * local space, mirrored for the enemy.
@@ -51,40 +100,29 @@ export function drawFighter(
   wind = 0,
   simTime = 0,
 ): void {
+  const pose = fighterPose(f, wind);
   g.save();
   g.translate(f.x, GROUND_Y);
   g.scale(f.facing, 1);
-
-  // World draw angle → local (mirrored) angle.
-  const worldAngle = f.draw?.angle;
-  const local =
-    worldAngle === undefined ? IDLE_ANGLE : Math.atan2(Math.sin(worldAngle), f.facing * Math.cos(worldAngle));
-  const power = f.draw?.power ?? 0;
-
-  // Gallop faster the faster the chariot moves; wheel turns with distance.
-  const pace = 1 + Math.abs(f.vx) / 40;
-  // Banners stream downwind (in local space, so mirrored for the enemy).
-  const stream = wind === 0 ? -1 : Math.sign(wind) * f.facing;
-  drawBanner(g, look, time, stream, Math.min(1, Math.abs(wind) / 200));
-  drawHorses(g, look, time, pace);
-  drawWheel(g, f.wheel * f.facing);
+  fighterParts.banner(g, look, time, pose);
+  fighterParts.horses(g, look, time, pose);
+  fighterParts.wheel(g, f);
   g.restore();
 
   g.save();
   bodyFrame(g, f, simTime);
-  drawArcher(g, look);
+  fighterParts.archer(g, look);
   g.restore();
 
   g.save();
   g.translate(f.x, GROUND_Y);
   g.scale(f.facing, 1);
-  drawChariotBody(g, look);
+  fighterParts.chariot(g, look);
   g.restore();
 
   g.save();
   bodyFrame(g, f, simTime);
-  drawArms(g, f, look, local, power);
-  drawBow(g, f, local, power, look.banner);
+  fighterParts.arms(g, f, look, pose);
   g.restore();
 }
 

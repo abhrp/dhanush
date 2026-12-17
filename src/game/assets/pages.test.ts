@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { AssetLoader } from "../engine/loader";
+import type { AtlasManifest } from "./manifest";
+import { atlasLoadItems, pageFiles } from "./pages";
+
+const manifest = (): AtlasManifest => ({
+  version: 1,
+  name: "t",
+  scale: 2,
+  passes: ["beauty", "normal"],
+  pages: [
+    {
+      w: 64,
+      h: 64,
+      files: {
+        beauty: { png: "t-0.png", webp: "t-0.webp", ktx2: "t-0.ktx2", bytes: { png: 30, webp: 20, ktx2: 10 } },
+        normal: { png: "t-0.normal.png", bytes: { png: 40 } },
+      },
+    },
+  ],
+  frames: { a: { page: 0, x: 0, y: 0, w: 10, h: 10, ox: 0, oy: 0, sw: 10, sh: 10, pivot: [5, 10] } },
+  animations: {},
+});
+
+describe("pageFiles", () => {
+  it("picks the preferred format where the atlas has it, next to the manifest", () => {
+    const m = manifest();
+    expect(pageFiles(m, "/atlases/t/t.json").map((f) => [f.path, f.bytes])).toEqual([
+      ["/atlases/t/t-0.ktx2", 10],
+      ["/atlases/t/t-0.normal.png", 40],
+    ]);
+    expect(pageFiles(m, "/atlases/t/t.json", "webp")[0].path).toBe("/atlases/t/t-0.webp");
+    expect(pageFiles(m, "/atlases/t/t.json", "png")[0].path).toBe("/atlases/t/t-0.png");
+  });
+});
+
+describe("atlasLoadItems", () => {
+  it("fetches and validates the manifests, then lists their pages", async () => {
+    const loader = new AssetLoader(async () => new Response(JSON.stringify(manifest())));
+    const items = await atlasLoadItems(["/a/t.json"], loader);
+    expect(items).toEqual([
+      { path: "/a/t-0.ktx2", bytes: 10 },
+      { path: "/a/t-0.normal.png", bytes: 40 },
+    ]);
+  });
+
+  it("rejects a broken manifest", async () => {
+    const bad = { ...manifest(), version: 99 };
+    const loader = new AssetLoader(async () => new Response(JSON.stringify(bad)));
+    await expect(atlasLoadItems(["/a/t.json"], loader)).rejects.toThrow(/Bad atlas/);
+  });
+});

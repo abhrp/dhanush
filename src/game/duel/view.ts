@@ -1,4 +1,5 @@
 import type { ArcherDef } from "../data/archers";
+import type { DuelScene } from "../data/art";
 import type { Fx } from "./fx";
 import type { Side } from "./layout";
 import type { AstraFx } from "./render/astras";
@@ -22,6 +23,8 @@ export interface DuelView {
   time: number;
   sim: DuelSim;
   looks: Record<Side, ArcherDef>;
+  /** The duel's light and pre-rendered art (art is null when the canvas art is used). */
+  scene: DuelScene;
   fx: Fx;
   astraFx: AstraFx;
   /** Gameplay wind (px/s²) and how far the dust has drifted with it. */

@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { ART_SETS, atlasUrl, sceneAtlases, sceneOf } from "./art";
+import { JOURNEYS } from "./duels";
+
+describe("sceneOf", () => {
+  const susharma = JOURNEYS.arjuna[0];
+  const karnaNight = JOURNEYS.karna[8];
+
+  it("stages the vertical slice at dusk, with art only when asked for", () => {
+    expect(susharma.opponent).toBe("susharma");
+    expect(sceneOf(susharma, false)).toEqual({ light: "dusk", art: null });
+    expect(sceneOf(susharma, true).art).toEqual({ player: ART_SETS.arjuna, enemy: ART_SETS.susharma });
+  });
+
+  it("never mixes looks: art needs both sides", () => {
+    expect(karnaNight.opponent).toBe("ghatotkacha");
+    expect(sceneOf(karnaNight, true)).toEqual({ light: "night", art: null });
+    expect(sceneOf(JOURNEYS.arjuna[1], true)).toEqual({ light: "noon", art: null });
+  });
+});
+
+describe("sceneAtlases", () => {
+  it("lists every atlas once", () => {
+    const scene = { light: "dusk" as const, art: { player: { horses: "horse", archer: "a" }, enemy: { horses: "horse" } } };
+    expect(sceneAtlases(scene).sort()).toEqual(["a", "horse"]);
+    expect(sceneAtlases({ light: "noon", art: null })).toEqual([]);
+    expect(atlasUrl("horse")).toBe("/atlases/horse/horse.json");
+  });
+});

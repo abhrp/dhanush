@@ -2,7 +2,7 @@ import { Assets, ImageSource, Rectangle, Texture, setKTXTranscoderPath, type Tex
 import "pixi.js/ktx2";
 import { frameGeometry } from "@/game/assets/frames";
 import type { AtlasManifest, Pass } from "@/game/assets/manifest";
-import { validateManifest } from "@/game/assets/validate";
+import { fetchManifest, pageFiles, type PageFormat } from "@/game/assets/pages";
 import { asset } from "@/game/engine/assets";
 import type { AssetLoader } from "@/game/engine/loader";
 
@@ -14,11 +14,7 @@ export interface Atlas {
   destroy(): void;
 }
 
-/**
- * Page format: KTX2 (Basis Universal, transcoded to the GPU's compressed
- * format, ~4–6× less GPU memory) when the atlas has it, else WebP, else PNG.
- */
-export type PageFormat = "ktx2" | "webp" | "png";
+export type { PageFormat };
 
 let transcoderSet = false;
 
@@ -43,18 +39,8 @@ export async function loadAtlas(
   format: PageFormat = "ktx2",
   onProgress?: (fraction: number) => void,
 ): Promise<Atlas> {
-  const manifest = JSON.parse(new TextDecoder().decode(await loader.fetch(manifestUrl))) as AtlasManifest;
-  const problems = validateManifest(manifest);
-  if (problems.length) throw new Error(`Bad atlas ${manifestUrl}: ${problems.slice(0, 3).join("; ")}`);
-  const base = manifestUrl.slice(0, manifestUrl.lastIndexOf("/") + 1);
-
-  const items = manifest.pages.flatMap((page, i) =>
-    manifest.passes.map((pass) => {
-      const f = page.files[pass]!;
-      const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : format !== "png" && f.webp ? "webp" : "png";
-      return { page: i, pass, kind, path: base + f[kind]!, bytes: f.bytes[kind] };
-    }),
-  );
+  const manifest = await fetchManifest(manifestUrl, loader);
+  const items = pageFiles(manifest, manifestUrl, format);
   await loader.loadAll(items, (p) => onProgress?.(p.total ? p.loaded / p.total : 0));
 
   const sources = new Map<string, TextureSource>();

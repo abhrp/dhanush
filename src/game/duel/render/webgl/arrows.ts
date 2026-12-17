@@ -16,18 +16,18 @@ export class ArrowLayer {
   update(view: DuelView): void {
     const g0 = this.ground.clear();
     for (const s of view.sim.stuck) {
-      if (s.on === "ground") arrow(g0, s.dx, s.y, s.angle, "#888888", 38, 8);
+      if (s.on === "ground") arrowPath(g0, s.dx, s.y, s.angle, "#888888", 38, 8);
     }
     const g = this.flying.clear();
     for (const a of view.sim.arrows) {
       if (a.from) continue;
-      arrow(g, a.x, a.y, Math.atan2(a.vy, a.vx), view.looks[a.side].banner, 38, 0);
+      arrowPath(g, a.x, a.y, Math.atan2(a.vy, a.vx), view.looks[a.side].banner, 38, 0);
     }
   }
 }
 
 /** Same geometry as drawArrowShape in render/fighter.ts. */
-function arrow(g: Graphics, x: number, y: number, angle: number, fletch: string, length: number, embedded: number): void {
+export function arrowPath(g: Graphics, x: number, y: number, angle: number, fletch: string, length: number, embedded: number): void {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const tipX = x - dx * embedded;

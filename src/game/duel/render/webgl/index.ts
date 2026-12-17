@@ -1,13 +1,15 @@
 import { AdjustmentFilter, AdvancedBloomFilter, OldFilmFilter } from "pixi-filters";
 import { Container, Graphics, Rectangle, Sprite, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
 import type { Pass } from "@/game/assets/manifest";
-import { FACING, GROUND_Y, STAGE_H, STAGE_W } from "../../layout";
+import { sceneAtlases, type DuelScene } from "@/game/data/art";
+import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
 import { AdaptiveQuality, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
+import { ChariotActor } from "./actor";
 import { ArrowLayer } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
@@ -75,6 +77,12 @@ export class WebglRenderer implements WorldRenderer {
   private readonly world = new Container();
   private readonly background = new CanvasLayer();
   private readonly fighters = { enemy: new CanvasLayer(), player: new CanvasLayer() };
+  /** Rendered-art chariots (duels where both archers have art), in place of the canvas fighters. */
+  private readonly actorLayer = new Container();
+  private actors: Record<Side, ChariotActor> | null = null;
+  private artKey = "";
+  private readonly atlases = new Map<string, Atlas>();
+  private atlasLoader: ((name: string) => Promise<Atlas>) | null = null;
   private readonly stains = new StainLayer();
   private readonly arrows = new ArrowLayer();
   private readonly particles = new ParticleLayer();
@@ -111,6 +119,7 @@ export class WebglRenderer implements WorldRenderer {
       this.arrows.ground,
       this.fighters.enemy.sprite,
       this.fighters.player.sprite,
+      this.actorLayer,
       this.dim,
       this.arrows.flying,
       this.particles.view,
@@ -165,6 +174,58 @@ export class WebglRenderer implements WorldRenderer {
     this.testAtlas = { atlas, pass, sprites };
   }
 
+  /** How to load an atlas by name (through the page's shared asset loader). */
+  setAtlasLoader(load: (name: string) => Promise<Atlas>): void {
+    this.atlasLoader = load;
+  }
+
+  /**
+   * Follow the duel's scene: build actors for both sides when the duel has
+   * rendered art (else keep the canvas fighters), load the atlases it needs
+   * and release the ones it no longer does.
+   */
+  private syncScene(scene: DuelScene): void {
+    const key = JSON.stringify(scene.art);
+    if (key === this.artKey) return;
+    this.artKey = key;
+    if (this.actors) {
+      this.actors.enemy.destroy();
+      this.actors.player.destroy();
+      this.actors = null;
+    }
+    const wanted = new Set(sceneAtlases(scene));
+    for (const [name, atlas] of this.atlases) {
+      if (!wanted.has(name)) {
+        atlas.destroy();
+        this.atlases.delete(name);
+      }
+    }
+    const art = scene.art;
+    if (art) {
+      this.actors = {
+        enemy: new ChariotActor("enemy", art.enemy, this.atlases),
+        player: new ChariotActor("player", art.player, this.atlases),
+      };
+      this.actorLayer.addChild(this.actors.enemy.root, this.actors.player.root);
+    }
+    for (const name of wanted) {
+      if (this.atlases.has(name) || !this.atlasLoader) continue;
+      this.atlasLoader(name).then(
+        (atlas) => {
+          // Still wanted, and not loaded twice?
+          if (this.destroyed || this.atlases.has(name) || !sceneAtlases(scene).includes(name) || this.artKey !== key) {
+            atlas.destroy();
+          } else {
+            this.atlases.set(name, atlas);
+          }
+        },
+        (e: unknown) => console.warn(`Atlas ${name}:`, e),
+      );
+    }
+  }
+
+  private destroyed = false;
+
   /** Current tier and render scale, for the perf overlay. */
   get qualityState(): { setting: Quality; tier: string; scale: number; res: number } {
     return { setting: this.quality.setting, tier: this.quality.tier, scale: this.quality.scale, res: this.res };
@@ -181,9 +242,15 @@ export class WebglRenderer implements WorldRenderer {
     if (this.frame++ % BACKGROUND_EVERY === 0) {
       this.background.draw(res, 0, 0, STAGE_W, STAGE_H, (bg) => drawBackground(bg, time, drift, wind));
     }
+    this.syncScene(view.scene);
     for (const side of ["enemy", "player"] as const) {
       const f = sim.fighters[side];
       const shooter = looks[opponentOf(side)];
+      this.fighters[side].sprite.visible = !this.actors;
+      if (this.actors) {
+        this.actors[side].update(f, looks[side], shooter, sim.stuck, time, sim.time, wind, view.blood !== "off", res);
+        continue;
+      }
       this.fighters[side].draw(res, f.x - 210, GROUND_Y - 290, 420, 330, (fg) => {
         drawFighter(fg, f, looks[side], time, wind, sim.time);
         for (const s of sim.stuck) {
@@ -247,6 +314,7 @@ export class WebglRenderer implements WorldRenderer {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     // The GPU side first, so no texture is destroyed while still bound.
     this.stage.filters = null;
@@ -256,6 +324,10 @@ export class WebglRenderer implements WorldRenderer {
     this.fighters.player.destroy();
     this.particles.destroy();
     this.testAtlas?.atlas.destroy();
+    this.actors?.enemy.destroy();
+    this.actors?.player.destroy();
+    for (const atlas of this.atlases.values()) atlas.destroy();
+    this.atlases.clear();
     this.stage.destroy({ children: true });
   }
 
