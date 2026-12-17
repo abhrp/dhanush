@@ -135,7 +135,7 @@ export const ASTRAS: readonly AstraDef[] = [
     radius: 0,
     counters: ["sammohana"],
     counterOnly: true,
-    color: "#9be7ff",
+    color: "#38c6e8", // deeper than Sammohana's lavender, which it answers: apart for colour-blind eyes too (G8.3)
     glow: "#e6fbff",
   },
   {
@@ -183,7 +183,7 @@ export const ASTRAS: readonly AstraDef[] = [
     mantra: 1.05,
     radius: 0,
     maxHits: 2,
-    color: "#fff3a8",
+    color: "#ffe57a", // golden, apart from Brahmastra's white even for tritanopes (G8.3)
     glow: "#ffffff",
   },
   {
