@@ -167,7 +167,7 @@ try {
   await sleep(1500); // let anything requested as the duel starts arrive
   const all = [...responses.values()];
   const bad = all.filter((r) => r.status >= 400);
-  const pages = all.filter((r) => /\/atlases\/.+\.ktx2$/.test(r.url) && r.status === 200);
+  const pages = all.filter((r) => /\/atlases\/.+\.ktx2(\?|$)/.test(r.url) && r.status === 200);
   const bytes = all.reduce((a, r) => a + r.bytes, 0);
   if (state === "stalled") failures.push("the loading screen stalled (Retry / Play without waiting)");
   for (const r of bad) failures.push(`HTTP ${r.status} ${r.url.replace(origin, "")}`);
