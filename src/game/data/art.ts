@@ -27,6 +27,11 @@ export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = {
   susharma: {},
 };
 
+/** The rendered backdrop (sky, hills, armies, ground) for each time of day that has one. */
+export const ENVIRONMENTS: Partial<Record<TimeOfDay, string>> = {
+  dusk: "env-dusk",
+};
+
 /** Time of day by duel ("hero:slot"), where the epic or the narration sets it. Default noon. */
 const LIGHT: Record<string, TimeOfDay> = {
   "arjuna:1": "dusk", // Susharma's sworn band draws Arjuna away to the south
@@ -38,22 +43,23 @@ const LIGHT: Record<string, TimeOfDay> = {
 export interface DuelScene {
   light: TimeOfDay;
   art: { player: ArtSet; enemy: ArtSet } | null;
+  /** Backdrop atlas, in scenes with rendered art (else the canvas background). */
+  env: string | null;
 }
 
 /** `realArt` is off until the vertical slice is complete (?art turns it on for development). */
 export function sceneOf(duel: DuelDef, realArt: boolean): DuelScene {
   const player = ART_SETS[duel.player];
   const enemy = ART_SETS[duel.opponent];
-  return {
-    light: LIGHT[`${duel.player}:${duel.slot}`] ?? "noon",
-    art: realArt && player && enemy ? { player, enemy } : null,
-  };
+  const light = LIGHT[`${duel.player}:${duel.slot}`] ?? "noon";
+  const art = realArt && player && enemy ? { player, enemy } : null;
+  return { light, art, env: art ? (ENVIRONMENTS[light] ?? null) : null };
 }
 
 /** Every atlas a scene needs, each once. */
 export function sceneAtlases(scene: DuelScene): string[] {
   if (!scene.art) return [];
-  const names = [...Object.values(scene.art.player), ...Object.values(scene.art.enemy)];
+  const names = [scene.env, ...Object.values(scene.art.player), ...Object.values(scene.art.enemy)];
   return [...new Set(names.filter((n): n is string => !!n))];
 }
 

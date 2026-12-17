@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "name": "env-dusk",
+ "scale": 2,
+ "passes": [
+  "beauty"
+ ],
+ "pages": [
+  {
+   "w": 1988,
+   "h": 1148,
+   "files": {
+    "beauty": {
+     "png": "env-dusk-0.png",
+     "bytes": {
+      "png": 2525998,
+      "webp": 94604,
+      "ktx2": 241024
+     },
+     "webp": "env-dusk-0.webp",
+     "ktx2": "env-dusk-0.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "backdrop": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 1984,
+   "h": 1144,
+   "ox": 0,
+   "oy": 0,
+   "sw": 1984,
+   "sh": 1144,
+   "pivot": [
+    32,
+    32
+   ]
+  }
+ },
+ "animations": {}
+}

@@ -1,0 +1,65 @@
+/**
+ * Third-party source files for the art (all CC0, see CREDITS.md), fetched
+ * into .art/sources on first use and checked against their MD5 (as
+ * published by Poly Haven's API).
+ */
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync, mkdirSync, renameSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const PH = "https://dl.polyhaven.org/file/ph-assets";
+
+export const SOURCES = {
+  "belfast_sunset_puresky_16k.hdr": {
+    url: `${PH}/HDRIs/hdr/16k%2B/belfast_sunset_puresky_16k.hdr`,
+    md5: "14c83d45dd2d71901122b114fded6991",
+  },
+  "belfast_sunset_puresky_1k.hdr": {
+    url: `${PH}/HDRIs/hdr/1k/belfast_sunset_puresky_1k.hdr`,
+    md5: "38890f597727936a44d17a97f7f73354",
+  },
+  "gravelly_sand_diff_4k.jpg": {
+    url: `${PH}/Textures/jpg/4k/gravelly_sand/gravelly_sand_diff_4k.jpg`,
+    md5: "56d8d8ab93b40651f9ccab7c52b01582",
+  },
+  "gravelly_sand_nor_gl_4k.jpg": {
+    url: `${PH}/Textures/jpg/4k/gravelly_sand/gravelly_sand_nor_gl_4k.jpg`,
+    md5: "7fce0541857f6df5b0ddf599e7ca393a",
+  },
+  "gravelly_sand_rough_4k.jpg": {
+    url: `${PH}/Textures/jpg/4k/gravelly_sand/gravelly_sand_rough_4k.jpg`,
+    md5: "10b2170aaf14b307be317cc802aafeb6",
+  },
+} as const;
+
+export type SourceName = keyof typeof SOURCES;
+export const SOURCE_DIR = join(".art", "sources");
+
+function md5(path: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const h = createHash("md5");
+    createReadStream(path)
+      .on("data", (d) => h.update(d))
+      .on("end", () => resolve(h.digest("hex")))
+      .on("error", reject);
+  });
+}
+
+/** Make sure the named sources are in .art/sources (downloading and checking them). */
+export async function ensureSources(names: readonly SourceName[]): Promise<string> {
+  mkdirSync(SOURCE_DIR, { recursive: true });
+  for (const name of names) {
+    const path = join(SOURCE_DIR, name);
+    const { url, md5: want } = SOURCES[name];
+    if (existsSync(path) && (await md5(path)) === want) continue;
+    console.log(`  fetching ${name}…`);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+    await writeFile(`${path}.part`, Buffer.from(await res.arrayBuffer()));
+    const got = await md5(`${path}.part`);
+    if (got !== want) throw new Error(`${name}: MD5 ${got}, expected ${want}`);
+    renameSync(`${path}.part`, path);
+  }
+  return SOURCE_DIR;
+}

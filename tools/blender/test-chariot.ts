@@ -8,34 +8,14 @@
  * Blender: $BLENDER, the macOS app, or `blender` on the PATH. Work files
  * (.blend, raw renders) go to .art/ (gitignored); the atlas is gitignored too.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { ktxTool, pack } from "../pack/pack.ts";
+import { pack } from "../pack/pack.ts";
+import { blender as run, hasKtx as ktxInstalled } from "./blender.ts";
 
-const BLENDER =
-  process.env.BLENDER ??
-  (existsSync("/Applications/Blender.app/Contents/MacOS/Blender") ? "/Applications/Blender.app/Contents/MacOS/Blender" : "blender");
 const WORK = join(".art", "test-chariot");
 const OUT = join("public", "atlases", "test-chariot");
-
-const run = (args: string[]) => {
-  try {
-    // --python-exit-code: a Python error fails the command (Blender exits 0 otherwise).
-    execFileSync(BLENDER, ["--python-exit-code", "1", ...args], { stdio: ["ignore", "ignore", "inherit"] });
-  } catch (e) {
-    if ((e as { code?: string }).code === "ENOENT") throw new Error("Blender not found: install it or set $BLENDER");
-    throw e;
-  }
-};
-const hasKtx = (() => {
-  try {
-    execFileSync(ktxTool(), ["--version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const hasKtx = ktxInstalled();
 
 const t0 = Date.now();
 rmSync(WORK, { recursive: true, force: true });

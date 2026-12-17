@@ -19,19 +19,32 @@ const ARMY = Array.from({ length: 140 }, () => {
     hue: left ? "#4a2a2a" : "#2c2440",
   };
 });
-const DUST = Array.from({ length: 40 }, () => ({
+/** Drifting dust puffs over the ground (shared with the WebGL environment). */
+export const DUST = Array.from({ length: 40 }, () => ({
   x: rng() * STAGE_W,
   y: HORIZON + rng() * (STAGE_H - HORIZON),
   r: 20 + rng() * 60,
   speed: 4 + rng() * 10,
 }));
 
-const STREAKS = Array.from({ length: 18 }, () => ({
+/** Wind streaks across the sky, shown in a strong wind (shared with the WebGL environment). */
+export const STREAKS = Array.from({ length: 18 }, () => ({
   x: rng() * STAGE_W,
   y: 40 + rng() * (GROUND_Y - 60),
   len: 30 + rng() * 60,
   speed: 0.8 + rng() * 0.6,
 }));
+
+/** Wrap x into the stage with `pad` px off each side, so drifting things re-enter. */
+export function wrap(x: number, pad: number): number {
+  const span = STAGE_W + 2 * pad;
+  return ((((x + pad) % span) + span) % span) - pad;
+}
+
+/** Where dust puff `d` is now. */
+export function dustX(d: (typeof DUST)[number], time: number, drift: number): number {
+  return wrap(d.x + time * d.speed + drift * d.speed * 0.1, 60);
+}
 
 /**
  * @param drift accumulated wind travel (px), moves dust and streaks downwind
@@ -90,9 +103,8 @@ export function drawBackground(g: CanvasRenderingContext2D, time: number, drift 
   g.stroke();
 
   // Drifting dust haze
-  const wrap = (x: number, pad: number) => ((((x + pad) % (STAGE_W + 2 * pad)) + STAGE_W + 2 * pad) % (STAGE_W + 2 * pad)) - pad;
   for (const d of DUST) {
-    const x = wrap(d.x + time * d.speed + drift * d.speed * 0.1, 60);
+    const x = dustX(d, time, drift);
     const haze = g.createRadialGradient(x, d.y, 0, x, d.y, d.r);
     haze.addColorStop(0, "rgba(230,180,120,0.10)");
     haze.addColorStop(1, "rgba(230,180,120,0)");

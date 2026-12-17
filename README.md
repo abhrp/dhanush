@@ -88,6 +88,8 @@ Rendered art goes from Blender to the screen through scripts in `tools/`:
 
 **Art sets** (`src/game/data/art.ts`): which archers have rendered art, part by part (banner, horses, wheel, archer, charioteer, chariot, arms), and each duel's time of day. Rendered art is used only when both archers in a duel have a set, so a duel never mixes looks; any part without art is drawn with the canvas art. The WebGL renderer builds each chariot as an actor of these parts (`webgl/actor.ts`), and Begin downloads the duel's atlases behind the spinner. Until the vertical slice (Arjuna vs Susharma) is complete it is turned on with `?art`. Every asset's source and licence is listed in [CREDITS.md](CREDITS.md).
 
+`npm run art:env -- dusk` renders the duel's backdrop for a time of day (`tools/blender/env_dusk.py`: the Poly Haven sky and ground, hills, armies, scrub and wheel ruts, laid out to the stage) into `public/atlases/env-dusk/`; third-party sources are fetched into `.art/sources` and checked by MD5 (`tools/blender/sources.ts`).
+
 `npm run art:test-chariot` runs it all on a procedural test chariot (about 7 s) into `public/atlases/test-chariot/`; open `/?atlas=test-chariot` (add `&pass=normal` for the normal map, `&hitboxes` to check the pivot against the simulation).
 
 Tools: Blender (`$BLENDER` or the macOS app) and, for KTX2, KTX-Software's `ktx` (`$KTX`, `~/.local/ktx/bin`, or the PATH). Work files go to `.art/` (gitignored); source `.blend` files for real art belong in a separate asset repo.

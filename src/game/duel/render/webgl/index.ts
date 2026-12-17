@@ -10,6 +10,7 @@ import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
 import { AdaptiveQuality, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ChariotActor } from "./actor";
+import { EnvLayer } from "./env";
 import { ArrowLayer } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
@@ -83,6 +84,8 @@ export class WebglRenderer implements WorldRenderer {
   private artKey = "";
   private readonly atlases = new Map<string, Atlas>();
   private atlasLoader: ((name: string) => Promise<Atlas>) | null = null;
+  /** The rendered backdrop, in place of the canvas background, once its atlas has loaded. */
+  private env: EnvLayer | null = null;
   private readonly stains = new StainLayer();
   private readonly arrows = new ArrowLayer();
   private readonly particles = new ParticleLayer();
@@ -185,9 +188,11 @@ export class WebglRenderer implements WorldRenderer {
    * and release the ones it no longer does.
    */
   private syncScene(scene: DuelScene): void {
-    const key = JSON.stringify(scene.art);
+    const key = JSON.stringify([scene.art, scene.env]);
     if (key === this.artKey) return;
     this.artKey = key;
+    this.env?.destroy();
+    this.env = null;
     if (this.actors) {
       this.actors.enemy.destroy();
       this.actors.player.destroy();
@@ -217,6 +222,10 @@ export class WebglRenderer implements WorldRenderer {
             atlas.destroy();
           } else {
             this.atlases.set(name, atlas);
+            if (name === scene.env) {
+              this.env = new EnvLayer(atlas);
+              this.world.addChildAt(this.env.view, this.world.getChildIndex(this.background.sprite) + 1);
+            }
           }
         },
         (e: unknown) => console.warn(`Atlas ${name}:`, e),
@@ -239,10 +248,12 @@ export class WebglRenderer implements WorldRenderer {
     const { sim, looks, time, wind, drift } = view;
     const res = this.res;
 
-    if (this.frame++ % BACKGROUND_EVERY === 0) {
+    this.syncScene(view.scene);
+    this.background.sprite.visible = !this.env;
+    if (this.env) this.env.update(time, drift, wind);
+    else if (this.frame++ % BACKGROUND_EVERY === 0) {
       this.background.draw(res, 0, 0, STAGE_W, STAGE_H, (bg) => drawBackground(bg, time, drift, wind));
     }
-    this.syncScene(view.scene);
     for (const side of ["enemy", "player"] as const) {
       const f = sim.fighters[side];
       const shooter = looks[opponentOf(side)];
@@ -326,6 +337,7 @@ export class WebglRenderer implements WorldRenderer {
     this.testAtlas?.atlas.destroy();
     this.actors?.enemy.destroy();
     this.actors?.player.destroy();
+    this.env?.destroy();
     for (const atlas of this.atlases.values()) atlas.destroy();
     this.atlases.clear();
     this.stage.destroy({ children: true });
