@@ -68,8 +68,6 @@ function columnTexture(): Texture {
   const [c, g] = canvas(W, 256);
   let seed = 21;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  g.fillStyle = "rgba(255,255,255,0.16)";
-  g.fillRect(0, 0, W, 256);
   g.lineCap = "round";
   for (let i = 0; i < 140; i++) {
     const x = rnd() * W;
@@ -177,6 +175,15 @@ function cloudTexture(): Texture {
     g.fillStyle = grad;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  // Puffs reach past the canvas: fade its top and bottom so no straight edge shows.
+  g.globalCompositeOperation = "destination-in";
+  const fade = g.createLinearGradient(0, 0, 0, 160);
+  fade.addColorStop(0, "rgba(0,0,0,0)");
+  fade.addColorStop(0.2, "rgba(0,0,0,1)");
+  fade.addColorStop(0.75, "rgba(0,0,0,1)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 512, 160);
   return Texture.from(c);
 }
 
@@ -791,11 +798,11 @@ export class AstraLayer {
   /** Varunastra lands: a black cloud over him and a deluge pouring down, mist boiling up where it strikes. */
   private varunaDeluge(x: number, life: number): void {
     const t = this.tex();
-    // Two passes of cloud, the column pouring from under them.
+    // The column pouring down, its top hidden in two passes of cloud drawn over it.
+    this.sheet(t.column, x - 110, 40, 220, GROUND_Y - 30, { fitX: true, tint: 0xb8d8ff, alpha: 0.85, life, vy: 1300, fadeIn: 0.25, fadeOut: 0.7 });
+    this.sheet(t.column, x - 80, 40, 220 * 0.72, GROUND_Y - 30, { fitX: true, tint: 0xffffff, alpha: 0.55, life, vy: 1900, fadeIn: 0.25, fadeOut: 0.7 });
     this.sheet(t.cloud, x - 280, -40, 560, 230, { tiling: false, tint: 0x101828, alpha: 1, life, fadeIn: 0.3, fadeOut: 0.7 });
     this.sheet(t.cloud, x - 200, 0, 400, 170, { tiling: false, tint: 0x0c1220, alpha: 1, life, fadeIn: 0.3, fadeOut: 0.7 });
-    this.sheet(t.column, x - 110, 80, 220, GROUND_Y - 70, { fitX: true, tint: 0xb8d8ff, alpha: 0.85, life, vy: 1300, fadeIn: 0.25, fadeOut: 0.7 });
-    this.sheet(t.column, x - 80, 80, 220 * 0.72, GROUND_Y - 70, { fitX: true, tint: 0xffffff, alpha: 0.55, life, vy: 1900, fadeIn: 0.25, fadeOut: 0.7 });
     for (let k = 0; k * 0.35 < life - 0.8; k++) {
       this.later(0.2 + k * 0.35, () =>
         this.books.play("mist_smoke", x + ((k * 37) % 120) - 60, GROUND_Y + 10, { scale: 0.55, tint: 0xd0e4f4, alpha: 0.55, flipX: k % 2 === 1 }),
