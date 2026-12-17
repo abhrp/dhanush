@@ -3,7 +3,15 @@
 import { useEffect } from "react";
 import type { BloodLevel } from "@/game/duel/game";
 import type { Quality } from "@/game/duel/render/quality";
+import type { VolumeGroup, Volumes } from "@/game/engine/audio";
 import styles from "./DuelScreen.module.css";
+
+const VOLUME_SLIDERS: { group: VolumeGroup; label: string }[] = [
+  { group: "master", label: "Master" },
+  { group: "music", label: "Music" },
+  { group: "effects", label: "Effects" },
+  { group: "voice", label: "Narrator" },
+];
 
 const VOICE_CHOICES: { value: boolean; label: string; hint: string }[] = [
   { value: true, label: "Spoken", hint: "Sanjaya speaks each duel's introduction" },
@@ -47,6 +55,8 @@ export function SettingsPanel({
   onVoice,
   reduceFlashes,
   onReduceFlashes,
+  volumes,
+  onVolume,
   onClose,
 }: {
   blood: BloodLevel;
@@ -61,6 +71,8 @@ export function SettingsPanel({
   onVoice: (on: boolean) => void;
   reduceFlashes: boolean;
   onReduceFlashes: (on: boolean) => void;
+  volumes: Volumes;
+  onVolume: (group: VolumeGroup, level: number) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -99,6 +111,26 @@ export function SettingsPanel({
               />
               <span className={styles.choiceLabel}>{c.label}</span>
               <span className={styles.choiceHint}>{c.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.settingsGroup}>
+          <legend>Volume</legend>
+          {VOLUME_SLIDERS.map((v) => (
+            <label key={v.group} className={styles.slider}>
+              <span className={styles.choiceLabel}>{v.label}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(volumes[v.group] * 100)}
+                onChange={(e) => onVolume(v.group, Number(e.target.value) / 100)}
+                aria-valuetext={`${Math.round(volumes[v.group] * 100)}%`}
+              />
+              <span className={styles.sliderValue} aria-hidden>
+                {Math.round(volumes[v.group] * 100)}%
+              </span>
             </label>
           ))}
         </fieldset>

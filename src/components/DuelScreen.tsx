@@ -23,7 +23,7 @@ import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, RECORDED, SAMPLE_FIL
 import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
 import { solveAim } from "@/game/duel/ballistics";
-import { AudioEngine } from "@/game/engine/audio";
+import { AudioEngine, FULL_VOLUME, type VolumeGroup, type Volumes } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
 import { Music } from "@/game/engine/music";
 import { AssetLoader, type LoadItem } from "@/game/engine/loader";
@@ -121,6 +121,7 @@ export default function DuelScreen() {
   const narratorRef = useRef<Narrator | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
   const [reduceFlashes, setReduceFlashes] = useState(false);
+  const [volumes, setVolumes] = useState<Volumes>(FULL_VOLUME);
   /** The sentence of the narration being spoken (null when silent), and whether it is speaking. */
   const [spoken, setSpoken] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -145,6 +146,9 @@ export default function DuelScreen() {
     if (!canvas) return;
     const audio = new AudioEngine();
     audioRef.current = audio;
+    const savedVolumes = { ...FULL_VOLUME, ...load<Partial<Volumes>>("volumes", {}) };
+    audio.setVolumes(savedVolumes);
+    setVolumes(savedVolumes);
     const url = urlOverrides();
     const savedHero = load<string | null>("hero", null);
     const first = url.hero ?? (savedHero && isHero(savedHero) ? savedHero : null);
@@ -404,6 +408,15 @@ export default function DuelScreen() {
     }
     speak();
   }, [audioReady, speak, hush]);
+
+  const chooseVolume = useCallback((group: VolumeGroup, level: number) => {
+    setVolumes((v) => {
+      const next = { ...v, [group]: level };
+      save("volumes", next);
+      audioRef.current?.setVolumes(next);
+      return next;
+    });
+  }, []);
 
   const chooseFlashes = useCallback((on: boolean) => {
     setReduceFlashes(on);
@@ -812,6 +825,8 @@ export default function DuelScreen() {
           onVoice={chooseVoice}
           reduceFlashes={reduceFlashes}
           onReduceFlashes={chooseFlashes}
+          volumes={volumes}
+          onVolume={chooseVolume}
           onClose={() => setSettingsOpen(false)}
         />
       )}
