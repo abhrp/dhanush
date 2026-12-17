@@ -32,4 +32,11 @@ describe("light rigs", () => {
   it("use unit directions", () => {
     for (const rig of Object.values(LIGHTS)) expect(Math.hypot(...rig.key.dir)).toBeCloseTo(1);
   });
+
+  it("cast shadows away from the key light", () => {
+    for (const rig of Object.values(LIGHTS)) {
+      expect(Math.sign(rig.shadow.skew)).toBe(-Math.sign(rig.key.dir[0]));
+      expect(Math.sign(rig.shadow.drop)).toBe(-Math.sign(rig.key.dir[2]));
+    }
+  });
 });

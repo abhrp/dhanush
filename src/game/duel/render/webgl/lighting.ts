@@ -184,6 +184,11 @@ export class ActorLighting {
     this.blacked.length = 0;
   }
 
+  /** This frame's normal buffer (its alpha is the actors' silhouette) and how far the lighting has faded in; null while unlit. */
+  get silhouette(): { texture: RenderTexture; strength: number } | null {
+    return this.filter.enabled && this.buffer ? { texture: this.buffer, strength: this.strength } : null;
+  }
+
   destroy(): void {
     this.buffer?.destroy(true);
     this.buffer = null;

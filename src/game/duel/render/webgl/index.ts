@@ -17,6 +17,7 @@ import { ArrowLayer } from "./arrows";
 import type { Atlas } from "./atlas";
 import { CanvasLayer } from "./bridge";
 import { ActorLighting } from "./lighting";
+import { ShadowLayer } from "./shadows";
 import { ParticleLayer, StainLayer } from "./particles";
 
 /** The background changes slowly (drifting dust): redraw it at 30 Hz. */
@@ -87,6 +88,7 @@ export class WebglRenderer implements WorldRenderer {
   /** Lights the actors from their normal maps (loaded after the duel's colour pages). */
   private readonly lighting: ActorLighting;
   private readonly layerToScreen = new Matrix();
+  private readonly shadows = new ShadowLayer();
   private lastLit = 0;
   /** ?nolight: the actors as rendered, for comparison. */
   private readonly noLight: boolean;
@@ -138,6 +140,7 @@ export class WebglRenderer implements WorldRenderer {
       this.background.sprite,
       this.stains.view,
       this.arrows.ground,
+      this.shadows.view,
       this.fighters.enemy.sprite,
       this.fighters.player.sprite,
       this.actorLayer,
@@ -396,6 +399,7 @@ export class WebglRenderer implements WorldRenderer {
     this.stage.filters = null;
     this.actorLayer.filters = null;
     this.lighting.destroy();
+    this.shadows.destroy();
     this.renderer.destroy();
     this.background.destroy();
     this.fighters.enemy.destroy();
@@ -470,6 +474,7 @@ export class WebglRenderer implements WorldRenderer {
     const [left, right] = player.x <= enemy.x ? [player, enemy] : [enemy, player];
     const split = this.layerToScreen.apply({ x: (left.x + right.x) / 2, y: 0 }).x;
     this.lighting.update(this.actorLayer, this.layerToScreen, split, [left.facing < 0, right.facing < 0], dt, on);
+    this.shadows.update(!!this.actors && !!scene, LIGHTS[scene?.light ?? "noon"], view.sim.fighters, this.lighting.silhouette, this.layerToScreen);
   }
 
   /** Follow the canvas's on-screen size (window resize, rotation) and the quality's resolution. */

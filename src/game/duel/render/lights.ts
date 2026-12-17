@@ -24,6 +24,13 @@ export interface LightRig {
   key: { dir: Vec3; colour: RGB };
   /** Edge light (on surfaces turned away from the viewer): keeps silhouettes readable, at night most of all. */
   rim: RGB;
+  /**
+   * The chariot's shadow on the ground, cast away from the key light: `drop`
+   * is how far it falls toward the viewer per unit of height (negative: away,
+   * behind the chariot), `skew` how far sideways, `alpha` how dark; `contact`
+   * is the soft shadow right under the wheels and hooves.
+   */
+  shadow: { drop: number; skew: number; alpha: number; contact: number };
 }
 
 const norm = (v: Vec3): Vec3 => {
@@ -38,6 +45,7 @@ export const LIGHTS: Record<TimeOfDay, LightRig> = {
     ground: [0.48, 0.44, 0.47],
     key: { dir: norm([-0.75, 0.3, 0.2]), colour: [0.8, 0.6, 0.42] },
     rim: [0.2, 0.16, 0.14],
+    shadow: { drop: -0.2, skew: 0.9, alpha: 0.45, contact: 0.35 },
   },
   // High white sun from the front: strong top light, warm bounce from the dust.
   noon: {
@@ -45,6 +53,7 @@ export const LIGHTS: Record<TimeOfDay, LightRig> = {
     ground: [0.55, 0.5, 0.45],
     key: { dir: norm([0.25, 0.85, 0.45]), colour: [0.38, 0.37, 0.34] },
     rim: [0.05, 0.05, 0.05],
+    shadow: { drop: -0.1, skew: -0.15, alpha: 0.5, contact: 0.5 },
   },
   // The sun low on the right, behind the field (where the backdrop has it): a rose afterglow
   // on what faces the viewer, a violet sky above, warm sun and rims on the edges.
@@ -53,6 +62,7 @@ export const LIGHTS: Record<TimeOfDay, LightRig> = {
     ground: [0.44, 0.33, 0.3],
     key: { dir: norm([0.6, 0.25, -0.5]), colour: [1.0, 0.58, 0.28] },
     rim: [0.32, 0.18, 0.09],
+    shadow: { drop: 0.3, skew: -0.9, alpha: 0.6, contact: 0.4 },
   },
   // Moonlight: dim and blue, a cool rim so the archers still read.
   night: {
@@ -60,6 +70,7 @@ export const LIGHTS: Record<TimeOfDay, LightRig> = {
     ground: [0.14, 0.14, 0.2],
     key: { dir: norm([-0.4, 0.6, 0.4]), colour: [0.22, 0.28, 0.45] },
     rim: [0.3, 0.38, 0.62],
+    shadow: { drop: -0.15, skew: 0.4, alpha: 0.22, contact: 0.25 },
   },
 };
 
