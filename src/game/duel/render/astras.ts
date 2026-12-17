@@ -28,6 +28,8 @@ export interface Effect {
   /** Which astra it belongs to, and at what moment (set for every effect). */
   astra?: AstraId;
   phase?: EffectPhase;
+  /** Counter effects: the astra this one answered. */
+  against?: AstraId;
 }
 
 /** When in an astra's life an effect plays: at the bow, on landing, meeting its counter, Aindra's split, a disc landing. */
@@ -47,6 +49,9 @@ const SMOKE = ["rgba(40,30,28,0.32)", "rgba(60,48,44,0.28)", "rgba(28,22,22,0.35
 const WATER = ["#bfe4ff", "#7cc4ff", "#3aa0ff", "#e8f6ff"];
 const VENOM = ["#3ddc84", "#9dffb0", "#1e9e58"];
 const GOLD = ["#fff6c8", "#ffe08a", "#ffb21a"];
+/** The strongest screen flash, and the strongest with Reduce flashes on. */
+export const MAX_FLASH = 0.8;
+export const CALM_FLASH = 0.2;
 
 export class AstraFx {
   private effects: Effect[] = [];
@@ -57,14 +62,35 @@ export class AstraFx {
   /** The sky darkens while a Brahmastra is in flight. */
   private dim = 0;
   private brahmaInFlight = false;
+  private calmFlashes = false;
+  /**
+   * A renderer that draws the blasts' smoke itself (WebGL's simulated
+   * smoke) sets this, and the blasts leave out their puffs of smoke.
+   */
+  smokeDrawn = false;
 
   constructor(
     private readonly fx: Fx,
     private readonly rng: Rng,
   ) {}
 
+  /**
+   * Reduce flashes: every screen flash is held to a soft tint, with no hold
+   * at full strength, and renderers keep their own bright blooms small.
+   */
+  get calm(): boolean {
+    return this.calmFlashes;
+  }
+
+  setCalm(on: boolean): void {
+    this.calmFlashes = on;
+    if (on) for (const f of this.flashes) [f.alpha, f.hold] = [Math.min(f.alpha, CALM_FLASH), 0];
+  }
+
   flash(color: string, alpha: number, fade: number, hold = 0): void {
-    this.flashes.push({ color, alpha, fade, hold });
+    // Even at full strength a white-out never quite blinds (a little of the field always shows).
+    const cap = this.calmFlashes ? CALM_FLASH : MAX_FLASH;
+    this.flashes.push({ color, alpha: Math.min(alpha, cap), fade, hold: this.calmFlashes ? 0 : hold });
   }
 
   /** An astra lands at (x, y), on `target` (whose heart may be far away if it missed). */
@@ -82,7 +108,7 @@ export class AstraFx {
       case "agneya":
         this.add("fireball", x, y, 1.3, def.color);
         fx.burst(x, y, 70, FIRE, { speed: 320, life: 1, size: 5, gravity: -80, glow: true, jitter: 10 });
-        fx.burst(x, y - 10, 24, SMOKE, { speed: 70, life: 2.2, size: 14, gravity: -45, grow: 0.6, jitter: 16 });
+        if (!this.smokeDrawn) fx.burst(x, y - 10, 24, SMOKE, { speed: 70, life: 2.2, size: 14, gravity: -45, grow: 0.6, jitter: 16 });
         fx.stain(x, Math.max(GROUND_Y + 6, Math.min(GROUND_Y + 30, y + 10)), 10, 0.55, 46, SCORCH_RGB);
         this.flash("#ffb060", 0.45, 1.2);
         this.shake = 9;
@@ -126,7 +152,7 @@ export class AstraFx {
       case "brahma":
         this.add("brahma", x, y, 3.2, def.color);
         fx.burst(x, y, 140, ["#ffffff", ...GOLD], { speed: 600, life: 2, size: 5, gravity: -40, glow: true, jitter: 20 });
-        fx.burst(x, y, 50, SMOKE, { speed: 160, life: 3, size: 20, gravity: -60, grow: 0.8, jitter: 40 });
+        if (!this.smokeDrawn) fx.burst(x, y, 50, SMOKE, { speed: 160, life: 3, size: 20, gravity: -60, grow: 0.8, jitter: 40 });
         fx.stain(x, GROUND_Y + 14, 20, 0.7, 120, SCORCH_RGB);
         this.flash("#ffffff", 1, 0.9, 0.35);
         this.flash("#ffe08a", 0.5, 0.35, 0.6);
@@ -150,7 +176,7 @@ export class AstraFx {
     switch (id) {
       case "agneya":
         fx.burst(x, y, 30, FIRE, { speed: 140, life: 0.7, size: 5, gravity: -120, glow: true });
-        fx.burst(x, y, 8, SMOKE, { speed: 40, life: 1.5, size: 12, gravity: -40, grow: 0.6 });
+        if (!this.smokeDrawn) fx.burst(x, y, 8, SMOKE, { speed: 40, life: 1.5, size: 12, gravity: -40, grow: 0.6 });
         break;
       case "varuna":
         this.add("rain", STAGE_W / 2, 0, 2, def.color); // a shower across the whole field
@@ -183,6 +209,7 @@ export class AstraFx {
     const n0 = this.effects.length;
     this.counteredEffects(by, astra, x, y);
     this.tag(n0, by, "counter");
+    for (let i = n0; i < this.effects.length; i++) this.effects[i].against = astra;
   }
 
   private counteredEffects(by: AstraId, astra: AstraId, x: number, y: number): void {
@@ -661,8 +688,14 @@ export class AstraFx {
 
   /** Full-screen flashes (outside the camera). */
   renderScreen(g: CanvasRenderingContext2D, w: number, h: number): void {
+    // Flashes stack, but together never cover more than the cap: the field always shows through.
+    const cap = this.calmFlashes ? CALM_FLASH : MAX_FLASH;
+    let covered = 0;
     for (const f of this.flashes) {
-      g.globalAlpha = Math.min(1, f.alpha);
+      const a = Math.min(f.alpha, (cap - covered) / (1 - covered));
+      if (a <= 0) break;
+      covered += a * (1 - covered);
+      g.globalAlpha = a;
       g.fillStyle = f.color;
       g.fillRect(0, 0, w, h);
     }

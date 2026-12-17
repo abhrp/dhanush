@@ -16,6 +16,11 @@ const BLOOD_CHOICES: { value: BloodLevel; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "Dust and a glint of armour instead" },
 ];
 
+const FLASH_CHOICES: { value: boolean; label: string; hint: string }[] = [
+  { value: false, label: "Full", hint: "Astras light up the whole field and shake it" },
+  { value: true, label: "Reduced", hint: "Soft tints instead of bright flashes; little shaking" },
+];
+
 const QUALITY_CHOICES: { value: Quality; label: string; hint: string }[] = [
   { value: "auto", label: "Auto", hint: "Adjusts to keep the duel smooth" },
   { value: "low", label: "Low", hint: "No glow or grading; for older devices" },
@@ -40,6 +45,8 @@ export function SettingsPanel({
   onRenderer,
   voice,
   onVoice,
+  reduceFlashes,
+  onReduceFlashes,
   onClose,
 }: {
   blood: BloodLevel;
@@ -52,6 +59,8 @@ export function SettingsPanel({
   onRenderer: (r: "webgl" | "canvas") => void;
   voice: boolean;
   onVoice: (on: boolean) => void;
+  reduceFlashes: boolean;
+  onReduceFlashes: (on: boolean) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -98,6 +107,21 @@ export function SettingsPanel({
           {VOICE_CHOICES.map((c) => (
             <label key={c.label} className={`${styles.choice} ${voice === c.value ? styles.choiceOn : ""}`}>
               <input type="radio" name="voice" checked={voice === c.value} onChange={() => onVoice(c.value)} />
+              <span className={styles.choiceLabel}>{c.label}</span>
+              <span className={styles.choiceHint}>{c.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.settingsGroup}>
+          <legend>Flashes</legend>
+          {FLASH_CHOICES.map((c) => (
+            <label key={c.label} className={`${styles.choice} ${reduceFlashes === c.value ? styles.choiceOn : ""}`}>
+              <input
+                type="radio"
+                name="flashes"
+                checked={reduceFlashes === c.value}
+                onChange={() => onReduceFlashes(c.value)}
+              />
               <span className={styles.choiceLabel}>{c.label}</span>
               <span className={styles.choiceHint}>{c.hint}</span>
             </label>

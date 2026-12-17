@@ -118,6 +118,7 @@ export default function DuelScreen() {
   const samplesRef = useRef<SampleBank<SampleName> | null>(null);
   const narratorRef = useRef<Narrator | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [reduceFlashes, setReduceFlashes] = useState(false);
   /** The sentence of the narration being spoken (null when silent), and whether it is speaking. */
   const [spoken, setSpoken] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -152,6 +153,9 @@ export default function DuelScreen() {
     setStatus(first ? "intro" : "choose");
     const savedBlood = load<BloodLevel>("blood", "full");
     setBlood(savedBlood);
+    // Players who ask their system for less motion start with flashes reduced.
+    const savedCalm = load("reduceFlashes", window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+    setReduceFlashes(savedCalm);
     const savedQuality = load<Quality>("quality", "auto");
     setQuality(savedQuality);
     const loader = new AssetLoader();
@@ -178,7 +182,7 @@ export default function DuelScreen() {
         if (ctx) hoofbeats.update(side, audio.isMuted ? 0 : speed, pan, ctx, audio.output?.out ?? null);
       },
     };
-    const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound, blood: savedBlood });
+    const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound, blood: savedBlood, reduceFlashes: savedCalm });
     const engine = new Engine(canvas, game, {
       width: STAGE_W,
       height: STAGE_H,
@@ -384,6 +388,12 @@ export default function DuelScreen() {
     }
     speak();
   }, [audioReady, speak, hush]);
+
+  const chooseFlashes = useCallback((on: boolean) => {
+    setReduceFlashes(on);
+    save("reduceFlashes", on);
+    gameRef.current?.configure({ reduceFlashes: on });
+  }, []);
 
   const chooseVoice = useCallback(
     (on: boolean) => {
@@ -763,6 +773,8 @@ export default function DuelScreen() {
           onRenderer={chooseRenderer}
           voice={voiceOn}
           onVoice={chooseVoice}
+          reduceFlashes={reduceFlashes}
+          onReduceFlashes={chooseFlashes}
           onClose={() => setSettingsOpen(false)}
         />
       )}

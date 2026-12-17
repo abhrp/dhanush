@@ -1,10 +1,12 @@
-import { Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
+import { Color, Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
+import { ASTRA } from "../../../data/astras";
 import { GROUND_Y, LOCAL, STAGE_W, toWorld, type Side } from "../../layout";
 import type { Arrow } from "../../sim";
 import type { DuelView } from "../../view";
 import type { Atmosphere } from "../atmosphere";
 import type { Effect } from "../astras";
 import { flicker, type PointLight } from "../lights";
+import { paintStamp, STAMP_FRAMES, STAMP_H, STAMP_LOOP, STAMP_TIP, STAMP_W, stampKeyOf, type StampKey } from "./arrowstamps";
 import type { Flipbooks, Play } from "./flipbooks";
 import type { Shockwaves } from "./shockwave";
 
@@ -123,6 +125,42 @@ function ringTexture(): Texture {
   return Texture.from(c);
 }
 
+/** Narayana's chakra (white, tinted gold): a rim, a hub and teeth of flame round it. */
+function chakraTexture(): Texture {
+  const [c, g] = canvas(128, 128);
+  g.translate(64, 64);
+  const halo = g.createRadialGradient(0, 0, 20, 0, 0, 64);
+  halo.addColorStop(0, "rgba(255,255,255,0.55)");
+  halo.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = halo;
+  g.fillRect(-64, -64, 128, 128);
+  g.fillStyle = "#ffffff";
+  g.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const k = (i / 16) * Math.PI * 2;
+    g.moveTo(Math.cos(k) * 30, Math.sin(k) * 30);
+    g.lineTo(Math.cos(k + 0.2) * 50, Math.sin(k + 0.2) * 50);
+    g.lineTo(Math.cos(k + 0.39) * 30, Math.sin(k + 0.39) * 30);
+  }
+  g.fill();
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 6;
+  g.beginPath();
+  g.arc(0, 0, 30, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 3;
+  for (let i = 0; i < 8; i++) {
+    const k = (i / 8) * Math.PI * 2;
+    g.moveTo(Math.cos(k) * 8, Math.sin(k) * 8);
+    g.lineTo(Math.cos(k) * 28, Math.sin(k) * 28);
+  }
+  g.stroke();
+  g.beginPath();
+  g.arc(0, 0, 8, 0, Math.PI * 2);
+  g.fill();
+  return Texture.from(c);
+}
+
 /** A bank of storm cloud (white, tinted): soft puffs along a band, fading at its ends. */
 function cloudTexture(): Texture {
   const [c, g] = canvas(512, 160);
@@ -183,7 +221,13 @@ export class AstraLayer {
   private readonly garudas = new Map<number, { parts: Play[]; core: Sprite; t: number }>();
   /** The trance's halo over an archer Sammohanastra has struck. */
   private readonly halos: Record<Side, Graphics> = { player: new Graphics(), enemy: new Graphics() };
-  private textures: { rain: Texture; wind: Texture; cloud: Texture; column: Texture; glow: Texture; ring: Texture } | null = null;
+  private textures: { rain: Texture; wind: Texture; cloud: Texture; column: Texture; glow: Texture; ring: Texture; chakra: Texture } | null = null;
+  /** Each astra's look in flight, painted once (on first sight) into a strip of frames. */
+  private readonly stamps = new Map<StampKey, ReturnType<typeof paintStamp>>();
+  /** Astra arrows in flight, by arrow id: their painted look, and (Narayana's discs, Brahmastra) what glows round it. */
+  private readonly flying = new Map<number, { sprite: Sprite; key: StampKey | "disc"; glow?: Sprite; ring?: Sprite }>();
+  /** Reduce flashes: blooms kept dim. */
+  private calm = false;
 
   constructor(
     private readonly books: Flipbooks,
@@ -193,9 +237,18 @@ export class AstraLayer {
   /** Whether this layer draws the effect (so the overlay must not). */
   handles = (e: Effect): boolean => this.claimed.has(e);
 
-  /** Whether this layer draws the astra arrow (so the overlay must not). */
-  drawsArrow = (a: Arrow): boolean =>
-    this.books.ready && (a.astra === "agneya" || (a.astra === "sauparna") || (a.astra === "naga" && this.books.has("naga_head")));
+  /**
+   * Whether this layer draws the astra arrow (so the overlay must not): once
+   * the flipbooks are here, every arrow born of an astra.
+   */
+  drawsArrow = (a: Arrow): boolean => this.books.ready && !!a.from;
+
+  /** Arrows shown by their painted look (the rest have their own: flames, serpent, Garuda, discs). */
+  private stamped(a: Arrow): boolean {
+    if (a.astra === "agneya" || a.astra === "sauparna") return false;
+    if (a.astra === "naga") return !this.books.has("naga_head");
+    return stampKeyOf(a) !== null;
+  }
 
   /** Astra arrows whose shaft the arrow layer draws under this layer's dressing (Agneyastra's burning head). */
   drawsShaft = (a: Arrow): boolean => this.books.ready && a.astra === "agneya";
@@ -206,6 +259,8 @@ export class AstraLayer {
       this.fx = view.astraFx;
     }
     this.clock += dt;
+    this.calm = view.astraFx.calm;
+    view.astraFx.smokeDrawn = this.books.ready;
     if (this.books.ready) {
       for (const e of view.astraFx.active) {
         if (this.seen.has(e)) continue;
@@ -221,6 +276,7 @@ export class AstraLayer {
     this.followArrows(view.sim.arrows);
     this.drawSerpents(view);
     this.flyGarudas(view.sim.arrows, dt);
+    this.flyStamped(view.sim.arrows);
     for (const f of this.fires) f.age += dt;
     this.fires = this.fires.filter((f) => f.age < f.life);
     this.updateSheets(dt);
@@ -241,6 +297,7 @@ export class AstraLayer {
       column: columnTexture(),
       glow: glowTexture(),
       ring: ringTexture(),
+      chakra: chakraTexture(),
     });
   }
 
@@ -268,7 +325,9 @@ export class AstraLayer {
 
   /** A glow (or ring) centred at (x, y), added, growing and spinning. */
   private bloom(texture: Texture, x: number, y: number, w: number, h: number, tint: number, o: Partial<Omit<Sheet, "sprite" | "age">>): void {
-    this.sheet(texture, x, y, w, h, { tiling: false, blend: "add", tint, grow: o.grow ?? 1, spin: o.spin ?? 0, ...o });
+    // Reduce flashes: big blooms (that light much of the screen) are kept soft.
+    const dim = this.calm && Math.max(w, h) * (o.grow ?? 1) > 300 ? 0.35 : 1;
+    this.sheet(texture, x, y, w, h, { tiling: false, blend: "add", tint, grow: o.grow ?? 1, spin: o.spin ?? 0, ...o, alpha: (o.alpha ?? 1) * dim });
   }
 
   private updateSheets(dt: number): void {
@@ -301,6 +360,8 @@ export class AstraLayer {
     this.clear();
     this.view.destroy({ children: true });
     if (this.textures) for (const t of Object.values(this.textures)) t.destroy(true);
+    for (const st of this.stamps.values()) st?.source.destroy();
+    this.stamps.clear();
   }
 
   /** Light from what this layer draws: fires on the ground. */
@@ -327,6 +388,8 @@ export class AstraLayer {
     this.serpentBodies.clear();
     for (const g of this.garudas.values()) g.core.destroy();
     this.garudas.clear();
+    for (const f of this.flying.values()) this.dropFlying(f);
+    this.flying.clear();
   }
 
   private later(delay: number, run: () => void): void {
@@ -335,6 +398,25 @@ export class AstraLayer {
 
   /** Start an effect's GPU look; false to leave it to the overlay. */
   private start(e: Effect, air: Atmosphere): boolean {
+    if (e.phase === "counter" && e.kind === "ring" && e.astra !== "prajna" && e.astra !== "sauparna") {
+      this.clash(e);
+      return true;
+    }
+    if (e.astra === "narayana" && e.kind === "glory") {
+      this.narayanaChakra(e);
+      return true;
+    }
+    if (e.astra === "brahma" && e.kind === "brahma") {
+      this.brahmaBurst(e, air);
+      return true;
+    }
+    if (e.astra === "brahma" && e.kind === "ring" && e.phase === "loose") {
+      // At the bow: a corona swelling round the arrow as it leaves.
+      const t = this.tex();
+      this.bloom(t.glow, e.x, e.y, 160, 160, 0xfff6dc, { life: 1, fadeIn: 0.05, fadeOut: 0.8, grow: 2.2 });
+      this.bloom(t.ring, e.x, e.y, 60, 60, 0xffe08a, { life: 1, fadeIn: 0.02, fadeOut: 0.8, grow: 6 });
+      return true;
+    }
     if (e.astra === "agneya" && e.phase === "burst" && e.kind === "fireball") {
       this.agneyaBurst(e.x, e.y, air);
       return true;
@@ -417,7 +499,185 @@ export class AstraLayer {
       this.bloom(this.tex().glow, e.x, e.y, 60, 60, 0xffe08a, { life: 0.5, fadeOut: 0.4, grow: 2 });
       return true;
     }
-    return false;
+    return this.generic(e);
+  }
+
+  /**
+   * What no astra above has a look of its own for: a ring of its light, a
+   * glow, or a fireball in its colour (Narayana's burning discs landing).
+   */
+  private generic(e: Effect): boolean {
+    const t = this.tex();
+    const tint = new Color(e.color).toNumber();
+    switch (e.kind) {
+      case "ring":
+        this.bloom(t.ring, e.x, e.y, 40, 40, tint, { life: e.dur, fadeIn: 0.02, fadeOut: e.dur * 0.7, grow: 4 });
+        this.bloom(t.glow, e.x, e.y, 60, 60, tint, { life: e.dur * 0.7, fadeIn: 0.02, fadeOut: e.dur * 0.5, grow: 1.6, alpha: 0.7 });
+        return true;
+      case "fireball": {
+        const scale = 0.25 + 0.45 * e.dur;
+        this.books.play("fireball_fire", e.x, e.y + 8, { scale, blend: "add", tint, speed: 1.3 });
+        if (e.y >= GROUND_Y - 4) {
+          this.books.play("flame_fire", e.x, GROUND_Y + 8, { scale: 0.28, squash: 0.8, blend: "add", life: 1.4, fadeIn: 0.1, fadeOut: 0.8, alpha: 0.75, tint });
+        }
+        return true;
+      }
+      default:
+        this.bloom(t.glow, e.x, e.y, 120, 120, tint, { life: e.dur, fadeIn: 0.05, fadeOut: e.dur * 0.6, grow: 1.5, alpha: 0.8 });
+        return true;
+    }
+  }
+
+  /**
+   * A counter-astra meets the astra it answers: a flare in each one's
+   * colour, the air thrown back, and (where water or wind meets fire) a
+   * cloud of steam. AstraFx adds one ring per side of the clash.
+   */
+  private clash(e: Effect): void {
+    const t = this.tex();
+    const own = e.color === ASTRA[e.astra!].glow;
+    const id = own ? e.astra! : (e.against ?? e.astra!);
+    const tint = new Color(ASTRA[id].color).toNumber();
+    this.bloom(t.glow, e.x, e.y, 180, 180, tint, { life: 0.8, fadeIn: 0.02, fadeOut: 0.7, grow: own ? 1.6 : 2.1 });
+    this.bloom(t.ring, e.x, e.y, 50, 50, tint, { life: e.dur, fadeIn: 0.02, fadeOut: e.dur * 0.7, grow: own ? 6 : 8 });
+    if (own) {
+      // A streak across the clash, the two powers' meeting line.
+      this.bloom(t.glow, e.x, e.y, 420, 26, 0xffffff, { life: 0.5, fadeIn: 0.02, fadeOut: 0.45, grow: 1.5, alpha: 0.8 });
+      this.shock.add(e.x, e.y, e.against === "brahma" ? 600 : 260, 0.7, e.against === "brahma" ? 18 : 10);
+      return;
+    }
+    if (e.astra === "agneya" || e.against === "agneya") {
+      // Steam: fire meeting its answer.
+      this.books.play("mist_smoke", e.x, e.y + 30, { scale: 0.8, tint: 0xeef4ff, alpha: 0.85, speed: 0.8 });
+      this.later(0.15, () => this.books.play("smoke_smoke", e.x + 10, e.y + 50, { scale: 0.45, tint: 0xf0f4f8, alpha: 0.7, fadeIn: 0.2, fadeOut: 1, speed: 1.4 }));
+    }
+  }
+
+  /**
+   * Narayanastra: at the bow, a chakra forming; at the strike, the great
+   * chakra wheeling in the sky over its target, raining the burning discs.
+   * (Its light, like the fireballs' and Brahmastra's, is AstraFx's.)
+   */
+  private narayanaChakra(e: Effect): void {
+    const t = this.tex();
+    const sky = e.dur > 2;
+    const size = sky ? 120 : 50;
+    // The great chakra hangs a little below where AstraFx puts its glory, clear of the HUD.
+    e = sky ? { ...e, y: e.y + 40 } : e;
+    const timing = { life: e.dur, fadeIn: sky ? 0.35 : 0.05, fadeOut: sky ? 0.8 : 0.5, grow: sky ? 1.25 : 1.8, spin: sky ? 5 : 14 };
+    this.bloom(t.glow, e.x, e.y, size * 2.2, size * 2.2, 0xffb21a, { life: e.dur, fadeIn: 0.3, fadeOut: 0.8, grow: 1.2, alpha: 0.45 });
+    // Solid gold, so it reads against a bright sky as well as a dark one; then its shine added.
+    this.sheet(t.chakra, e.x, e.y, size, size, { tiling: false, tint: 0xf0a020, ...timing });
+    this.bloom(t.chakra, e.x, e.y, size, size, 0xffe8a0, { ...timing, alpha: 0.6 });
+  }
+
+  /**
+   * Brahmastra lands: a pillar of light from the sky, a corona, a fireball
+   * of white and gold, the ground thrown up in dust, and a shockwave
+   * rolling over the whole field. (Its white-out is AstraFx's flash, capped.)
+   */
+  private brahmaBurst(e: Effect, air: Atmosphere): void {
+    const t = this.tex();
+    const b = this.books;
+    const top = -40;
+    const h = GROUND_Y + 20 - top;
+    this.sheet(t.column, e.x - 90, top, 180, h, { tiling: false, blend: "add", tint: 0xffe8b0, life: e.dur, fadeIn: 0.05, fadeOut: 1.4 });
+    this.sheet(t.column, e.x - 26, top, 52, h, { tiling: false, blend: "add", tint: 0xffffff, life: e.dur * 0.8, fadeIn: 0.05, fadeOut: 1 });
+    this.bloom(t.glow, e.x, e.y, 360, 360, 0xfff6dc, { life: 1.4, fadeIn: 0.03, fadeOut: 1.1, grow: 1.8 });
+    // The shockwave: a flattened ring racing out across the ground.
+    this.bloom(t.ring, e.x, GROUND_Y, 80, 36, 0xfff0c8, { life: 1.8, fadeIn: 0.02, fadeOut: 1.2, grow: 32 });
+    this.shock.add(e.x, e.y, 900, 1.6, 22);
+    b.play("fireball_smoke", e.x, e.y + 20, { scale: 1.6, tint: air.smoke, fadeOut: 0.8 });
+    b.play("fireball_fire", e.x, e.y + 20, { scale: 1.4, blend: "add", tint: 0xfff0d0 });
+    for (const dir of [-1, 1]) {
+      b.play("dust_smoke", e.x + dir * 40, GROUND_Y + 14, { scale: 1.2, tint: air.dust.colour, alpha: 0.9, flipX: dir < 0 });
+    }
+  }
+
+  /**
+   * Astra arrows shown by their painted look, cycling its frames and turned
+   * to their flight; Brahmastra's inside a corona; Narayana's discs spinning.
+   */
+  private flyStamped(arrows: readonly Arrow[]): void {
+    if (!this.books.ready) return;
+    const alive = new Set<number>();
+    const t = this.tex();
+    for (const a of arrows) {
+      const disc = a.from === "narayana" && !a.astra;
+      if (!disc && !this.stamped(a)) continue;
+      const key: StampKey | "disc" = disc ? "disc" : stampKeyOf(a)!;
+      let f = this.flying.get(a.id);
+      if (!f) {
+        if (key === "disc") {
+          const sprite = new Sprite(t.chakra);
+          sprite.anchor.set(0.5);
+          sprite.width = sprite.height = 30;
+          sprite.tint = 0xffd36b;
+          sprite.blendMode = "add";
+          const glow = new Sprite(t.glow);
+          glow.anchor.set(0.5);
+          glow.width = glow.height = 64;
+          glow.tint = 0xff9a2a;
+          glow.blendMode = "add";
+          this.view.addChild(glow, sprite);
+          f = { sprite, key, glow };
+        } else {
+          if (!this.stamps.has(key)) this.stamps.set(key, paintStamp(key));
+          const st = this.stamps.get(key);
+          if (!st) continue;
+          const sprite = new Sprite(st.frames[0]);
+          sprite.anchor.set(STAMP_TIP.x / STAMP_W, STAMP_TIP.y / STAMP_H);
+          f = { sprite, key };
+          if (key === "brahma") {
+            // A corona round the head, breathing, and a ring of light turning slowly.
+            const glow = new Sprite(t.glow);
+            glow.anchor.set(0.5);
+            glow.tint = 0xfff6dc;
+            glow.blendMode = "add";
+            const ring = new Sprite(t.ring);
+            ring.anchor.set(0.5);
+            ring.tint = 0xffe08a;
+            ring.blendMode = "add";
+            this.view.addChild(glow, ring);
+            Object.assign(f, { glow, ring });
+          }
+          this.view.addChild(sprite);
+        }
+        this.flying.set(a.id, f);
+      }
+      alive.add(a.id);
+      f.sprite.position.set(a.x, a.y);
+      if (f.key === "disc") {
+        f.sprite.rotation = this.clock * 18;
+        f.glow!.position.set(a.x, a.y);
+        f.glow!.alpha = 0.7 + 0.3 * Math.sin(this.clock * 30 + a.id);
+        continue;
+      }
+      const st = this.stamps.get(f.key);
+      if (st) f.sprite.texture = st.frames[Math.floor((this.clock / STAMP_LOOP) * STAMP_FRAMES) % STAMP_FRAMES];
+      f.sprite.rotation = Math.atan2(a.vy, a.vx);
+      if (f.glow && f.ring) {
+        const breath = 1 + 0.12 * Math.sin(this.clock * 7);
+        f.glow.position.set(a.x, a.y);
+        f.glow.width = f.glow.height = 220 * breath;
+        f.glow.alpha = this.calm ? 0.35 : 0.8;
+        f.ring.position.set(a.x, a.y);
+        f.ring.width = f.ring.height = 130 * breath;
+        f.ring.rotation = this.clock * 0.8;
+        f.ring.alpha = 0.6;
+      }
+    }
+    for (const [id, f] of this.flying) {
+      if (alive.has(id)) continue;
+      this.dropFlying(f);
+      this.flying.delete(id);
+    }
+  }
+
+  private dropFlying(f: { sprite: Sprite; glow?: Sprite; ring?: Sprite }): void {
+    f.sprite.destroy();
+    f.glow?.destroy();
+    f.ring?.destroy();
   }
 
   /** Prajnastra: a pulse of clarity, and (meeting the trance) a crystalline shatter. */

@@ -57,6 +57,8 @@ export interface DuelOptions {
   realArt?: boolean;
   /** Preview another time of day (?light=). */
   light?: TimeOfDay;
+  /** Soften screen flashes and shaking (a player setting; on by default for prefers-reduced-motion). */
+  reduceFlashes?: boolean;
 }
 
 /** Drag this far (logical px) for a full draw. */
@@ -566,6 +568,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   return {
     configure(next) {
       options = { ...options, ...next };
+      astraFx?.setCalm(!!options.reduceFlashes);
     },
 
     setMove(dir) {
@@ -604,6 +607,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       ai = new AiArcher(sim, "enemy", difficulty, rng, opponentKit(options.slot ?? duel.slot, difficulty.astras));
       fx = new Fx(rng);
       astraFx = new AstraFx(fx, rng);
+      astraFx.setCalm(!!options.reduceFlashes);
       used = {};
       selected = null;
       inv = null;
@@ -716,7 +720,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
 
   /** This frame's camera: shake on impacts; slow push-in on the defeated archer. */
   function cameraNow(): Camera {
-    const quake = Math.max(shake, astraFx.shake);
+    const quake = Math.max(shake, astraFx.shake) * (options.reduceFlashes ? 0.3 : 1);
     const cam: Camera = { dx: 0, dy: 0, zoom: 1, fx: 0, fy: 0 };
     if (quake > 0) {
       cam.dx = (Math.random() - 0.5) * quake;

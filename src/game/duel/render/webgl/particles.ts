@@ -6,7 +6,7 @@ import type { Atlas } from "./atlas";
 export class ParticleLayer {
   readonly view = new Container();
   private readonly squares = new Pool(squareTexture());
-  private readonly clouds = new Pool(circleTexture());
+  private readonly clouds = new Pool(puffTexture());
   private readonly lights = new Pool(circleTexture(), "add");
   private readonly colors = new Map<string, { tint: number; alpha: number }>();
   /** Rendered sprites for particle kinds, once the fx atlas is in. */
@@ -51,7 +51,8 @@ export class ParticleLayer {
         continue;
       }
       const pool = p.glow ? this.lights : p.grow ? this.clouds : this.squares;
-      pool.next(p.x, p.y, p.size, c.tint, alpha);
+      // Puffs fade to nothing at their edge: drawn larger to cover what a disc did.
+      pool.next(p.x, p.y, p.grow ? p.size * 1.5 : p.size, c.tint, alpha);
     }
     for (const pool of all) pool.end();
   }
@@ -176,6 +177,20 @@ function squareTexture(): Texture {
   const g = c.getContext("2d")!;
   g.fillStyle = "#fff";
   g.fillRect(0, 0, 4, 4);
+  return Texture.from(c);
+}
+
+/** A soft puff of smoke or dust: dense at the centre, fading to nothing at the edge. */
+function puffTexture(): Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.45, "rgba(255,255,255,0.75)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
   return Texture.from(c);
 }
 

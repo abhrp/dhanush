@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRng } from "../../engine/rng";
 import { Fx } from "../fx";
 import type { Arrow } from "../sim";
-import { AstraFx } from "./astras";
+import { AstraFx, CALM_FLASH, MAX_FLASH } from "./astras";
 
 const arrow = (over: Partial<Arrow>): Arrow => ({ id: 1, side: "player", x: 100, y: 300, vx: 0, vy: 0, ...over }) as Arrow;
 
@@ -30,5 +30,49 @@ describe("astra lights", () => {
     expect(Math.max(...a.lights([]).map((l) => l.intensity))).toBeLessThan(bright);
     a.update(5);
     expect(a.lights([])).toEqual([]);
+  });
+});
+
+describe("screen flashes", () => {
+  /** How much of the screen the flashes cover now (0–1), read off a recording context. */
+  function coverage(a: AstraFx): number {
+    let covered = 0;
+    const g = { globalAlpha: 1, fillStyle: "", fillRect: () => {} };
+    g.fillRect = () => {
+      covered += g.globalAlpha * (1 - covered);
+    };
+    a.renderScreen(g as unknown as CanvasRenderingContext2D, 100, 100);
+    return covered;
+  }
+
+  const target = { side: "enemy", x: 700 } as Parameters<AstraFx["burst"]>[3];
+
+  it("never quite whites out the field, even for Brahmastra's stacked flashes", () => {
+    const rng = createRng(1);
+    const a = new AstraFx(new Fx(rng), rng);
+    a.burst("brahma", 600, 400, target, true);
+    a.countered("prajna", "brahma", 600, 300);
+    expect(coverage(a)).toBeGreaterThan(0.5);
+    expect(coverage(a)).toBeLessThanOrEqual(MAX_FLASH + 1e-9);
+  });
+
+  it("keeps every flash a soft tint with Reduce flashes on, including ones already showing", () => {
+    const rng = createRng(1);
+    const a = new AstraFx(new Fx(rng), rng);
+    a.burst("brahma", 600, 400, target, true);
+    a.setCalm(true);
+    expect(coverage(a)).toBeLessThanOrEqual(CALM_FLASH + 1e-9);
+    a.split(500, 300);
+    expect(coverage(a)).toBeLessThanOrEqual(CALM_FLASH + 1e-9);
+    expect(a.calm).toBe(true);
+  });
+
+  it("marks a counter's effects with the astra it answered", () => {
+    const rng = createRng(1);
+    const a = new AstraFx(new Fx(rng), rng);
+    a.countered("varuna", "agneya", 600, 300);
+    const rings = a.active.filter((e) => e.kind === "ring");
+    expect(rings.length).toBe(2);
+    expect(rings.every((e) => e.astra === "varuna" && e.phase === "counter" && e.against === "agneya")).toBe(true);
   });
 });
