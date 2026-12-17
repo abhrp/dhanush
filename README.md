@@ -85,6 +85,7 @@ Rendered art goes from Blender to the screen through scripts in `tools/`:
 2. **Pack** (`npm run pack -- <renders> <out> [--ktx2]`): trims frames, packs them with MaxRects into pages shared by every pass, writes PNG + WebP (and KTX2 with `--ktx2`) and a validated manifest (`src/game/assets/manifest.ts`).
 3. **Load** (`loadAtlas` in the WebGL renderer): KTX2 if present (transcoded on the GPU's format, with mipmaps), else WebP, through the asset loader so the spinner shows progress.
 4. **Check** (`npm run budgets`, in CI): first-load JS, site size, and every atlas (valid, complete, within budget).
+5. **Smoke test** (`BASE_PATH=/dhanush npm run build && BASE_PATH=/dhanush npm run smoke`, in CI): the built site, served under its base path as GitHub Pages serves it, opened in headless Chrome (WebGL on SwiftShader); the first rendered-art duel must start with no failed requests and with its atlas pages loaded. CI builds every commit with a base path, so a path that works only at `/` fails before it deploys. Game code passes site paths (`/atlases/…`) to the asset loader, which adds the base path itself.
 
 **Art sets** (`src/game/data/art.ts`): which archers have rendered art, part by part (banner, horses, wheel, archer, charioteer, chariot, arms), and each duel's time of day. Rendered art is used only when both archers in a duel have a set, so a duel never mixes looks; any part without art is drawn with the canvas art. The WebGL renderer builds each chariot as an actor of these parts (`webgl/actor.ts`), and Begin downloads the duel's atlases behind the spinner. The first duel with art is Arjuna vs Susharma (Arjuna's journey, duel 1); `?art=0` shows it with the drawn look. Each charioteer sits behind a thin guard along the front rail: an arrow landing there glances off in a spark rather than lodging, and arrows lodged in an archer are drawn behind his charioteer. Every asset's source and licence is listed in [CREDITS.md](CREDITS.md).
 
@@ -181,6 +182,7 @@ scripts/bench.mjs         # renderer benchmark (npm run bench)
 tools/
   pack/                   # sprite packer (npm run pack)
   budget/                 # size budgets on ./out (npm run budgets)
+  smoke/                  # headless-Chrome smoke test of ./out under its base path (npm run smoke)
   blender/                # render scripts; test chariot (npm run art:test-chariot)
 ```
 

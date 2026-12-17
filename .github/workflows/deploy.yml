@@ -41,15 +41,32 @@ jobs:
         if: env.DEPLOY == 'true'
         uses: actions/configure-pages@v6
 
+      # Pages' base path when deploying ("/<repo>" for project sites, "" for user
+      # sites and custom domains); "/<repo>" otherwise, so the smoke test below
+      # serves every build under a base path, as Pages does.
+      - name: Base path
+        id: base
+        run: |
+          if [ "$DEPLOY" = "true" ]; then echo "path=$PAGES_BASE" >> "$GITHUB_OUTPUT"
+          else echo "path=/${REPO#*/}" >> "$GITHUB_OUTPUT"; fi
+        env:
+          PAGES_BASE: ${{ steps.pages.outputs.base_path }}
+          REPO: ${{ github.repository }}
+
       - name: Build static export
         run: npm run build
         env:
-          # "/<repo>" for project sites, "" for user sites and custom domains.
-          # Empty on non-deploy builds, which is fine for a build check.
-          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          BASE_PATH: ${{ steps.base.outputs.path }}
 
       # Download and size budgets (first-load JS, site size, atlases).
       - run: npm run budgets
+
+      # The built site under its base path in headless Chrome: the first
+      # rendered-art duel must load with no failed requests and with its art.
+      - name: Smoke test
+        run: npm run smoke
+        env:
+          BASE_PATH: ${{ steps.base.outputs.path }}
 
       - name: Upload site
         if: env.DEPLOY == 'true'
