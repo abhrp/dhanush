@@ -97,7 +97,18 @@ export const ENVIRONMENTS: Partial<Record<TimeOfDay, string>> = {
 const LIGHT: Record<string, TimeOfDay> = {
   "arjuna:1": "dusk", // Susharma's sworn band draws Arjuna away to the south
   "arjuna:6": "dusk", // Jayadratha, before the sun sets
+  "arjuna:9": "dusk", // Bhishma falls as the tenth day ends
+  "arjuna:10": "dusk", // Karna, in the afternoon of the seventeenth day
   "karna:9": "night", // Ghatotkacha, the night battle
+  "karna:10": "dusk",
+  "bhishma:1": "dusk", // Shweta falls at the close of the first day
+  "bhishma:7": "storm", // Ghatotkacha's illusions darken the sky
+  "bhishma:10": "dusk",
+  "drona:3": "dawn", // Virata and Drupada fall at daybreak on the fifteenth day, after the night battle
+  "drona:4": "dawn",
+  "drona:5": "night", // Satyaki, in the night battle of the fourteenth
+  "abhimanyu:1": "dawn", // the thirteenth day: into the Chakravyuha at sunrise
+  "abhimanyu:10": "dusk", // and fallen in it before evening
 };
 
 /** How a duel is staged: its light, and the art for each side (null: canvas art). */
