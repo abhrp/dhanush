@@ -39,13 +39,13 @@ const norm = (v: Vec3): Vec3 => {
 };
 
 export const LIGHTS: Record<TimeOfDay, LightRig> = {
-  // Low sun on the left (east), early and pale gold; a cool, pale sky.
+  // Low sun ahead on the left (east), early and pale gold; a cool, pale sky.
   dawn: {
     sky: [0.86, 0.87, 0.95],
     ground: [0.48, 0.44, 0.47],
-    key: { dir: norm([-0.75, 0.3, 0.2]), colour: [0.8, 0.6, 0.42] },
+    key: { dir: norm([-0.7, 0.3, -0.3]), colour: [0.8, 0.6, 0.42] },
     rim: [0.2, 0.16, 0.14],
-    shadow: { drop: -0.2, skew: 0.9, alpha: 0.45, contact: 0.35 },
+    shadow: { drop: 0.25, skew: 0.9, alpha: 0.45, contact: 0.35 },
   },
   // High white sun from the front: strong top light, warm bounce from the dust.
   noon: {
@@ -64,13 +64,21 @@ export const LIGHTS: Record<TimeOfDay, LightRig> = {
     rim: [0.32, 0.18, 0.09],
     shadow: { drop: 0.3, skew: -0.9, alpha: 0.6, contact: 0.4 },
   },
-  // Moonlight: dim and blue, a cool rim so the archers still read.
+  // Moonlight from the moon ahead on the left: dim and blue, a cool rim so the archers still read.
   night: {
     sky: [0.32, 0.38, 0.58],
     ground: [0.14, 0.14, 0.2],
-    key: { dir: norm([-0.4, 0.6, 0.4]), colour: [0.22, 0.28, 0.45] },
+    key: { dir: norm([-0.45, 0.6, -0.3]), colour: [0.22, 0.28, 0.45] },
     rim: [0.3, 0.38, 0.62],
-    shadow: { drop: -0.15, skew: 0.4, alpha: 0.22, contact: 0.25 },
+    shadow: { drop: 0.15, skew: 0.4, alpha: 0.22, contact: 0.25 },
+  },
+  // Under storm cloud: flat, grey-blue light from above, hardly a shadow.
+  storm: {
+    sky: [0.46, 0.5, 0.58],
+    ground: [0.2, 0.2, 0.23],
+    key: { dir: norm([0.1, 0.9, 0.2]), colour: [0.12, 0.12, 0.13] },
+    rim: [0.12, 0.13, 0.16],
+    shadow: { drop: -0.05, skew: -0.1, alpha: 0.12, contact: 0.3 },
   },
 };
 

@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "name": "env-night",
+ "scale": 2,
+ "passes": [
+  "beauty"
+ ],
+ "pages": [
+  {
+   "w": 1988,
+   "h": 1148,
+   "files": {
+    "beauty": {
+     "bytes": {
+      "webp": 43966,
+      "ktx2": 137195
+     },
+     "webp": "env-night-0.webp",
+     "ktx2": "env-night-0.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "backdrop": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 1984,
+   "h": 1144,
+   "ox": 0,
+   "oy": 0,
+   "sw": 1984,
+   "sh": 1144,
+   "pivot": [
+    32,
+    32
+   ]
+  }
+ },
+ "animations": {}
+}

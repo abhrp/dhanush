@@ -19,6 +19,42 @@ export const SOURCES = {
     url: `${PH}/HDRIs/hdr/1k/belfast_sunset_puresky_1k.hdr`,
     md5: "38890f597727936a44d17a97f7f73354",
   },
+  // dawn sky (Poly Haven, CC0)
+  "kloppenheim_06_puresky_8k.hdr": {
+    url: `${PH}/HDRIs/hdr/8k/kloppenheim_06_puresky_8k.hdr`,
+    md5: "4e853a7134635b333c1bde6d1019f452",
+  },
+  "kloppenheim_06_puresky_1k.hdr": {
+    url: `${PH}/HDRIs/hdr/1k/kloppenheim_06_puresky_1k.hdr`,
+    md5: "995d68b1656f26452572645c0ffe898b",
+  },
+  // noon sky (Poly Haven, CC0)
+  "kloofendal_48d_partly_cloudy_puresky_8k.hdr": {
+    url: `${PH}/HDRIs/hdr/8k/kloofendal_48d_partly_cloudy_puresky_8k.hdr`,
+    md5: "28091ec4839b564f57f780c316d6e9fd",
+  },
+  "kloofendal_48d_partly_cloudy_puresky_1k.hdr": {
+    url: `${PH}/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr`,
+    md5: "c69498687e876bf68d2a8b8a62234eb9",
+  },
+  // night sky (Poly Haven, CC0)
+  "qwantani_night_puresky_8k.hdr": {
+    url: `${PH}/HDRIs/hdr/8k/qwantani_night_puresky_8k.hdr`,
+    md5: "e4a895652cdee48aab9ab157d22d9884",
+  },
+  "qwantani_night_puresky_1k.hdr": {
+    url: `${PH}/HDRIs/hdr/1k/qwantani_night_puresky_1k.hdr`,
+    md5: "e8691211295e505f77c8c3bdcf3055d9",
+  },
+  // storm sky (Poly Haven, CC0)
+  "kloppenheim_07_puresky_8k.hdr": {
+    url: `${PH}/HDRIs/hdr/8k/kloppenheim_07_puresky_8k.hdr`,
+    md5: "975c3c5f9346078471b8fd88440ff2c0",
+  },
+  "kloppenheim_07_puresky_1k.hdr": {
+    url: `${PH}/HDRIs/hdr/1k/kloppenheim_07_puresky_1k.hdr`,
+    md5: "63a735ad768ed8564fa19a19368ae2f4",
+  },
   "gravelly_sand_diff_4k.jpg": {
     url: `${PH}/Textures/jpg/4k/gravelly_sand/gravelly_sand_diff_4k.jpg`,
     md5: "56d8d8ab93b40651f9ccab7c52b01582",

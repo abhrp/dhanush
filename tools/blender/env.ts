@@ -13,14 +13,24 @@ import { ensureSources, type SourceName } from "./sources.ts";
 
 const ENVS: Record<string, { script: string; sources: SourceName[] }> = {
   dusk: {
-    script: "tools/blender/env_dusk.py",
-    sources: [
-      "belfast_sunset_puresky_16k.hdr",
-      "belfast_sunset_puresky_1k.hdr",
-      "gravelly_sand_diff_4k.jpg",
-      "gravelly_sand_nor_gl_4k.jpg",
-      "gravelly_sand_rough_4k.jpg",
-    ],
+    script: "tools/blender/env_scene.py",
+    sources: ["belfast_sunset_puresky_16k.hdr", "belfast_sunset_puresky_1k.hdr", "gravelly_sand_diff_4k.jpg", "gravelly_sand_nor_gl_4k.jpg", "gravelly_sand_rough_4k.jpg"],
+  },
+  dawn: {
+    script: "tools/blender/env_scene.py",
+    sources: ["kloppenheim_06_puresky_8k.hdr", "kloppenheim_06_puresky_1k.hdr", "gravelly_sand_diff_4k.jpg", "gravelly_sand_nor_gl_4k.jpg", "gravelly_sand_rough_4k.jpg"],
+  },
+  noon: {
+    script: "tools/blender/env_scene.py",
+    sources: ["kloofendal_48d_partly_cloudy_puresky_8k.hdr", "kloofendal_48d_partly_cloudy_puresky_1k.hdr", "gravelly_sand_diff_4k.jpg", "gravelly_sand_nor_gl_4k.jpg", "gravelly_sand_rough_4k.jpg"],
+  },
+  night: {
+    script: "tools/blender/env_scene.py",
+    sources: ["qwantani_night_puresky_8k.hdr", "qwantani_night_puresky_1k.hdr", "gravelly_sand_diff_4k.jpg", "gravelly_sand_nor_gl_4k.jpg", "gravelly_sand_rough_4k.jpg"],
+  },
+  storm: {
+    script: "tools/blender/env_scene.py",
+    sources: ["kloppenheim_07_puresky_8k.hdr", "kloppenheim_07_puresky_1k.hdr", "gravelly_sand_diff_4k.jpg", "gravelly_sand_nor_gl_4k.jpg", "gravelly_sand_rough_4k.jpg"],
   },
 };
 
@@ -36,7 +46,7 @@ console.log("1/3 sources…");
 const src = await ensureSources(env.sources);
 rmSync(work, { recursive: true, force: true });
 console.log("2/3 rendering…");
-blender(["-b", "--factory-startup", "-P", env.script, "--", src, join(work, "renders"), ...rest]);
+blender(["-b", "--factory-startup", "-P", env.script, "--", src, join(work, "renders"), "--time", time, ...rest]);
 const ktx = hasKtx();
 console.log(`3/3 packing${ktx ? " (with KTX2)" : ""}…`);
 rmSync(out, { recursive: true, force: true });

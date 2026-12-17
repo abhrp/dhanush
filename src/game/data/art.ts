@@ -2,7 +2,7 @@ import type { ArcherId } from "./archers";
 import type { DuelDef } from "./duels";
 
 /** Lighting presets for the field (plan §5.4). They follow the war day and the narration. */
-export const TIMES_OF_DAY = ["dawn", "noon", "dusk", "night"] as const;
+export const TIMES_OF_DAY = ["dawn", "noon", "dusk", "night", "storm"] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 export const isTimeOfDay = (s: string | null): s is TimeOfDay => (TIMES_OF_DAY as readonly (string | null)[]).includes(s);
 
@@ -33,7 +33,11 @@ export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = {
 
 /** The rendered backdrop (sky, hills, armies, ground) for each time of day that has one. */
 export const ENVIRONMENTS: Partial<Record<TimeOfDay, string>> = {
+  dawn: "env-dawn",
+  noon: "env-noon",
   dusk: "env-dusk",
+  night: "env-night",
+  storm: "env-storm",
 };
 
 /** Time of day by duel ("hero:slot"), where the epic or the narration sets it. Default noon. */

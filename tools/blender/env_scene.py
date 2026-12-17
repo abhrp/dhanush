@@ -1,11 +1,13 @@
 """
-Kurukshetra at dusk: the backdrop behind the duel, rendered as one image.
+Kurukshetra at one time of day: the backdrop behind the duel, rendered as one image.
 
-  blender -b --factory-startup -P tools/blender/env_dusk.py -- <sources dir> <out dir> [--samples 160] [--scale 2]
+  blender -b --factory-startup -P tools/blender/env_scene.py -- <sources dir> <out dir> [--time dusk] [--samples 160] [--scale 2]
 
-Sources (CC0, Poly Haven; fetched by tools/blender/env.ts):
-  belfast_sunset_puresky_16k.hdr, belfast_sunset_puresky_1k.hdr (to find the sun)
-  gravelly_sand_{diff,nor_gl,rough}_4k.jpg
+Sources (CC0, Poly Haven; fetched by tools/blender/env.ts): the time's
+pure-sky HDRI at full size and at 1k (to find the sun), and
+gravelly_sand_{diff,nor_gl,rough}_4k.jpg. Each time of day (PRESETS) sets
+the sky, where its sun or moon sits (to match the game's light rigs in
+src/game/duel/render/lights.ts), the haze, the fill light and the exposure.
 
 Layout matches the game's stage (src/game/duel/layout.ts): 960×540 logical
 px plus a 16 px margin on every side for camera shake, rendered at --scale
@@ -36,6 +38,27 @@ def opt(name, default):
 
 SAMPLES = opt("samples", 160)
 SCALE = opt("scale", 2.0)
+TIME = opt("time", "dusk")
+
+# yaw: where the sun (the HDRI's brightest point) sits, in degrees right of
+# straight ahead (180: behind the camera). haze: the colour distance fades
+# to. glow: a soft sun from behind the camera (energy, colour) lighting the
+# field. warm: the dust's tint. tint (optional): multiplies the sky (night: cools a
+# light-polluted sky to moonlight).
+PRESETS = {
+    "dusk": {"sky": "belfast_sunset_puresky", "sky_res": "16k", "yaw": 0.0, "haze": (1.0, 0.56, 0.32),
+             "glow": (1.6, (1.0, 0.72, 0.62)), "warm": (1.12, 0.86, 0.66), "exposure": -3.0},
+    "dawn": {"sky": "kloppenheim_06_puresky", "sky_res": "8k", "yaw": -22.0, "haze": (0.86, 0.74, 0.66),
+             "glow": (1.2, (0.86, 0.86, 0.98)), "warm": (1.05, 0.9, 0.78), "exposure": -2.0},
+    "noon": {"sky": "kloofendal_48d_partly_cloudy_puresky", "sky_res": "8k", "yaw": 180.0, "haze": (0.78, 0.82, 0.9),
+             "glow": (2.2, (1.0, 0.97, 0.92)), "warm": (1.1, 0.92, 0.76), "exposure": -1.6},
+    "night": {"sky": "qwantani_night_puresky", "sky_res": "8k", "yaw": -18.0, "haze": (0.1, 0.12, 0.2),
+              "glow": (0.12, (0.55, 0.65, 0.95)), "warm": (0.9, 0.9, 1.0), "exposure": -3.0,
+              "tint": (0.55, 0.72, 1.25)},
+    "storm": {"sky": "kloppenheim_07_puresky", "sky_res": "8k", "yaw": 0.0, "haze": (0.36, 0.38, 0.44),
+              "glow": (0.5, (0.75, 0.8, 0.9)), "warm": (0.95, 0.9, 0.85), "exposure": -3.2},
+}
+P = PRESETS[TIME]
 
 STAGE_W, STAGE_H, MARGIN = 960, 540, 16
 HORIZON_Y, GROUND_Y = 360, 470
@@ -87,13 +110,13 @@ def find_sun(path):
     return u, v
 
 
-u, v = find_sun(os.path.join(SRC, "belfast_sunset_puresky_1k.hdr"))
+u, v = find_sun(os.path.join(SRC, f"{P['sky']}_1k.hdr"))
 # Cycles' equirectangular lookup: u = 0.5 - atan2(d.y, d.x) / 2π
 sun_dir_angle = (0.5 - u) * 2 * math.pi
 sun_elev = (v - 0.5) * math.pi
 print(f"sun at u={u:.3f} v={v:.3f}: azimuth {math.degrees(sun_dir_angle):.1f}°, elevation {math.degrees(sun_elev):.1f}°")
 
-world = bpy.data.worlds.new("dusk")
+world = bpy.data.worlds.new(TIME)
 scene.world = world
 world.use_nodes = True
 wn = world.node_tree.nodes
@@ -102,19 +125,25 @@ wn.clear()
 tc = wn.new("ShaderNodeTexCoord")
 mp = wn.new("ShaderNodeMapping")
 # Rotate lookups so the forward view (+Y, angle 90°) samples the sun's direction.
-YAW = math.radians(opt("yaw", 0.0))  # art direction: turn the sky (+ moves the sun right)
+YAW = math.radians(opt("yaw", P["yaw"]))  # art direction: turn the sky (+ moves the sun right)
 mp.inputs["Rotation"].default_value = (0, 0, sun_dir_angle - math.pi / 2 + YAW)
 env = wn.new("ShaderNodeTexEnvironment")
-env.image = bpy.data.images.load(os.path.join(SRC, "belfast_sunset_puresky_16k.hdr"))
+env.image = bpy.data.images.load(os.path.join(SRC, f"{P['sky']}_{P['sky_res']}.hdr"))
 bg = wn.new("ShaderNodeBackground")
 bg.inputs["Strength"].default_value = 1.0
 wout = wn.new("ShaderNodeOutputWorld")
 wl.new(tc.outputs["Generated"], mp.inputs["Vector"])
 wl.new(mp.outputs["Vector"], env.inputs["Vector"])
-wl.new(env.outputs["Color"], bg.inputs["Color"])
+tint = wn.new("ShaderNodeMix")
+tint.data_type = "RGBA"
+tint.blend_type = "MULTIPLY"
+tint.inputs["Factor"].default_value = 1.0
+tint.inputs[7].default_value = (*P.get("tint", (1.0, 1.0, 1.0)), 1)
+wl.new(env.outputs["Color"], tint.inputs[6])
+wl.new(tint.outputs[2], bg.inputs["Color"])
 wl.new(bg.outputs["Background"], wout.inputs["Surface"])
 
-HAZE = (1.0, 0.56, 0.32)  # warm dusk haze, toward the sun
+HAZE = P["haze"]
 
 
 def hazy_material(name, build_surface, haze_dist, haze_strength=1.0):
@@ -251,7 +280,7 @@ def ground_surface(n, l):
     warm.data_type = "RGBA"
     warm.blend_type = "MULTIPLY"
     warm.inputs["Factor"].default_value = 1.0
-    warm.inputs[7].default_value = (1.12, 0.86, 0.66, 1)  # sun-baked, reddish dust
+    warm.inputs[7].default_value = (*P["warm"], 1)  # sun-baked, reddish dust
     l.new(base, warm.inputs[6])
 
     bsdf = n.new("ShaderNodeBsdfPrincipled")
@@ -452,10 +481,10 @@ def army(name, sx0, sx1, facing):
 army("pandavas", -10, 330, 1)  # Arjuna's side (left)
 army("kauravas", 630, 970, -1)
 
-# ── Afterglow: the eastern sky behind the camera lights the field softly ──
+# ── Fill: the sky behind the camera lights the field softly ──
 glow = bpy.data.lights.new("afterglow", "SUN")
-glow.energy = 1.6
-glow.color = (1.0, 0.72, 0.62)
+glow.energy = P["glow"][0]
+glow.color = P["glow"][1]
 glow.angle = math.radians(20)
 glow_obj = bpy.data.objects.new("afterglow", glow)
 scene.collection.objects.link(glow_obj)
@@ -473,7 +502,7 @@ r.image_settings.color_mode = "RGB"
 r.image_settings.color_depth = "8"
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
-scene.view_settings.exposure = opt("exposure", -3.0)
+scene.view_settings.exposure = opt("exposure", P["exposure"])
 scene.cycles.samples = SAMPLES
 scene.cycles.use_denoising = True
 try:

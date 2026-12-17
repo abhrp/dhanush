@@ -29,6 +29,8 @@ export const GRADES: Record<TimeOfDay, Grade> = {
   dusk: { lift: [0.022, 0.006, 0.04], gain: [1.05, 0.99, 0.9], gamma: 0.97, contrast: 1.1, saturation: 1.08 },
   // Moonlight: cool, low saturation, deep blue shadows.
   night: { lift: [0.0, 0.012, 0.04], gain: [0.82, 0.9, 1.04], gamma: 1.05, contrast: 1.08, saturation: 0.72 },
+  // Storm-dark: heavy, cool and drained, the highlights kept hard.
+  storm: { lift: [0.006, 0.01, 0.022], gain: [0.9, 0.94, 1.0], gamma: 1.04, contrast: 1.14, saturation: 0.62 },
 };
 
 const PIVOT = 0.45;
