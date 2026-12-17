@@ -1,0 +1,57 @@
+{
+ "version": 1,
+ "name": "sarathi-shikhandi",
+ "scale": 2,
+ "passes": [
+  "beauty",
+  "normal"
+ ],
+ "pages": [
+  {
+   "w": 108,
+   "h": 96,
+   "files": {
+    "beauty": {
+     "bytes": {
+      "webp": 3108,
+      "ktx2": 4702
+     },
+     "webp": "sarathi-shikhandi-0.webp",
+     "ktx2": "sarathi-shikhandi-0.ktx2"
+    },
+    "normal": {
+     "bytes": {
+      "webp": 8890,
+      "ktx2": 7937
+     },
+     "webp": "sarathi-shikhandi-0.normal.webp",
+     "ktx2": "sarathi-shikhandi-0.normal.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "body": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 101,
+   "h": 90,
+   "ox": 20,
+   "oy": 7,
+   "sw": 128,
+   "sh": 104,
+   "pivot": [
+    -6.9,
+    240
+   ],
+   "anchors": {
+    "reins": [
+     83.1,
+     81
+    ]
+   }
+  }
+ },
+ "animations": {}
+}

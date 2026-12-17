@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ART_SETS, atlasUrl, coatFor, HORSE_COATS, RENDERED_ARCHERS, sceneAtlases, sceneOf } from "./art";
+import { ARCHERS } from "./archers";
+import { ART_SETS, atlasUrl, coatFor, HORSE_COATS, RENDERED_ARCHERS, SHALYA, sceneAtlases, sceneOf } from "./art";
 import { JOURNEYS } from "./duels";
 
 describe("sceneOf", () => {
@@ -20,8 +21,8 @@ describe("sceneOf", () => {
     expect(sceneOf(karnaNight, true).light).toBe("night");
     for (const duel of Object.values(JOURNEYS).flat()) {
       const scene = sceneOf(duel, true);
-      expect(scene.art?.player).toBe(ART_SETS[duel.player]);
-      expect(scene.art?.enemy).toBe(ART_SETS[duel.opponent]);
+      expect(scene.art?.player.archer).toBe(ART_SETS[duel.player]?.archer);
+      expect(scene.art?.enemy.archer).toBe(ART_SETS[duel.opponent]?.archer);
       expect(scene.env).not.toBeNull();
       expect(sceneOf(duel, false).art).toBeNull();
     }
@@ -44,9 +45,26 @@ describe("rendered roster", () => {
       const set = ART_SETS[id]!;
       expect(set.archer).toBe(`archer-${id}`);
       expect(HORSE_COATS.map(([a]) => a)).toContain(set.horses);
-      expect(set.charioteer).toBe(id === "arjuna" ? "sarathi-krishna" : "sarathi");
+      expect(set.charioteer).toBe(id === "arjuna" ? "sarathi-krishna" : `sarathi-${id}`);
     }
     expect(coatFor("#f2efe6")).toBe("horse-white");
     expect(coatFor("#6b4226")).toBe("horse-bay");
+  });
+
+  it("has Shalya drive Karna against Arjuna, and only then", () => {
+    const vsKarna = JOURNEYS.arjuna.find((d) => d.opponent === "karna")!;
+    const vsArjuna = JOURNEYS.karna.find((d) => d.opponent === "arjuna")!;
+    expect(sceneOf(vsKarna, true).art?.enemy.charioteer).toBe(SHALYA);
+    expect(sceneOf(vsKarna, true).art?.player.charioteer).toBe("sarathi-krishna");
+    expect(sceneOf(vsArjuna, true).art?.player.charioteer).toBe(SHALYA);
+    const other = JOURNEYS.karna.find((d) => d.opponent !== "arjuna")!;
+    expect(sceneOf(other, true).art?.player.charioteer).toBe("sarathi-karna");
+    expect(ART_SETS.karna?.charioteer).toBe("sarathi-karna");
+  });
+
+  it("gives every archer the rendered coat nearest his horses' colour", () => {
+    expect(coatFor("#f2efe6")).toBe("horse-white");
+    expect(coatFor(ARCHERS.ghatotkacha.horse)).toBe("horse-black");
+    expect(new Set(Object.values(ART_SETS).map((s) => s.horses)).size).toBeGreaterThanOrEqual(5);
   });
 });

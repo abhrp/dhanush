@@ -1,0 +1,57 @@
+{
+ "version": 1,
+ "name": "sarathi-king-shalya",
+ "scale": 2,
+ "passes": [
+  "beauty",
+  "normal"
+ ],
+ "pages": [
+  {
+   "w": 104,
+   "h": 108,
+   "files": {
+    "beauty": {
+     "bytes": {
+      "webp": 3432,
+      "ktx2": 5111
+     },
+     "webp": "sarathi-king-shalya-0.webp",
+     "ktx2": "sarathi-king-shalya-0.ktx2"
+    },
+    "normal": {
+     "bytes": {
+      "webp": 9152,
+      "ktx2": 8226
+     },
+     "webp": "sarathi-king-shalya-0.normal.webp",
+     "ktx2": "sarathi-king-shalya-0.normal.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "body": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 100,
+   "h": 103,
+   "ox": 17,
+   "oy": 8,
+   "sw": 124,
+   "sh": 118,
+   "pivot": [
+    -10.6,
+    254
+   ],
+   "anchors": {
+    "reins": [
+     79.4,
+     95
+    ]
+   }
+  }
+ },
+ "animations": {}
+}

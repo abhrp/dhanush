@@ -35,7 +35,11 @@ export const PORTRAITS: ReadonlySet<ArcherId> = new Set(RENDERED_ARCHERS);
 /** Horse coats with a rendered team (tools/blender/horse.py --coat), as [atlas, coat colour]. */
 export const HORSE_COATS: readonly (readonly [string, string])[] = [
   ["horse-white", "#f2efe6"],
-  ["horse-bay", "#7b4a2a"],
+  ["horse-grey", "#a6a39c"],
+  ["horse-dun", "#c4a574"],
+  ["horse-chestnut", "#9b5a30"],
+  ["horse-bay", "#6e4a30"],
+  ["horse-black", "#2e2b28"],
 ];
 
 /** The rendered team nearest an archer's horse colour (archers.ts). */
@@ -54,11 +58,16 @@ export function coatFor(colour: string): string {
 
 /**
  * Who drives each archer's chariot in the rendered art (plan §5.3a):
- * Krishna for Arjuna (§3.1); every other archer an unnamed sarathi.
+ * Krishna for Arjuna (§3.1); every other archer his own sarathi in his
+ * livery (Sumitra for Abhimanyu, Indrasena for Yudhishthira; looks.ts),
+ * and Shalya for Karna when he meets Arjuna (see sceneOf).
  */
 export function charioteerOf(id: ArcherId): string {
-  return id === "arjuna" ? "sarathi-krishna" : "sarathi";
+  return id === "arjuna" ? "sarathi-krishna" : `sarathi-${id}`;
 }
+
+/** Shalya, king of Madra, who drove Karna's chariot against Arjuna on the seventeenth day. */
+export const SHALYA = "sarathi-king-shalya";
 
 export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
   RENDERED_ARCHERS.map((id) => [
@@ -107,7 +116,9 @@ export function sceneOf(duel: DuelDef, realArt: boolean, lightOverride?: TimeOfD
   const player = ART_SETS[duel.player];
   const enemy = ART_SETS[duel.opponent];
   const light = lightOverride ?? LIGHT[`${duel.player}:${duel.slot}`] ?? "noon";
-  const art = realArt && player && enemy ? { player, enemy } : null;
+  let art = realArt && player && enemy ? { player, enemy } : null;
+  if (art && duel.player === "karna" && duel.opponent === "arjuna") art = { ...art, player: { ...art.player, charioteer: SHALYA } };
+  if (art && duel.player === "arjuna" && duel.opponent === "karna") art = { ...art, enemy: { ...art.enemy, charioteer: SHALYA } };
   return { light, art, env: art ? (ENVIRONMENTS[light] ?? null) : null };
 }
 

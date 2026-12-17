@@ -167,13 +167,16 @@ else:
     wrap.node_tree.links.new(bump.outputs["Normal"], wrap.node_tree.nodes["Principled BSDF"].inputs["Normal"])
     turban = human.lathe("turban", profile, centre + Vector((0, 0, -0.01)), sx, sy, wrap, dress)
     worn.append(turban)
+# A short beard grown out of the face along the jaw, cheeks and lip (as on the archers; MPFB has none).
+beard = []
 if LOOK["beard"]:
-    # A short trimmed beard from the jaw (as on the archers; MPFB has none).
     face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
-    chin = Vector((centre.x, min(p.y for p in face) + 0.035, min(p.z for p in face) + 0.035))
-    beard_mat = kit.cloth("beard", srgb(LOOK["hair_colour"] or "#1c120c"), roughness=0.7)
-    worn.append(human.lathe("beard", [(0.98, 0.03), (1.0, 0.0), (0.88, -0.03), (0.6, -0.055), (0.25, -0.07), (0.02, -0.075)],
-                            chin, sx * 0.62, sy * 0.5, beard_mat, dress))
+    jaw_z = min(p.z for p in face)
+    lip_z = jaw_z + 0.26 * (top - jaw_z)
+    grown = {i for i, b in enumerate(bones)
+             if b in {"head", "neck_01"} and jaw_z - 0.02 <= rest[i].z <= lip_z and rest[i].y < centre.y + sy * 0.15}
+    human.vertex_group(body, "dress.beard", grown)
+    beard.append(human.shell(body, "beard", "dress.beard", 0.008, 0.012, kit.strands("beard", srgb(LOOK["hair_colour"] or "#1c120c"))))
 for o in worn:
     human.skin_to_bone(o, arm, "head")
 
@@ -233,11 +236,11 @@ pivot = empty("pivot.body")
 
 # Cut off below the rail: the car hides him there.
 RAIL_Z = 0.72
-for o in [body, dhoti, shawl, *extras.values(), *worn, *jewels]:
+for o in [body, dhoti, shawl, *beard, *extras.values(), *worn, *jewels]:
     human.cut_below(o, RAIL_Z)
 
 c = kit.part("body", scene)
-for o in [body, dhoti, shawl, *extras.values(), *worn, *jewels, whip, *lash, reins, pivot, arm, hand_l, hand_r, pole_l, pole_r]:
+for o in [body, dhoti, shawl, *beard, *extras.values(), *worn, *jewels, whip, *lash, reins, pivot, arm, hand_l, hand_r, pole_l, pole_r]:
     if o.name not in c.objects:
         c.objects.link(o)
 for lc in bpy.context.view_layer.layer_collection.children:

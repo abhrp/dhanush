@@ -37,7 +37,6 @@ const SETS: Record<string, { script: string; sources?: SourceName[]; args?: stri
   ...Object.fromEntries(
     Object.entries(charioteerLooks()).map(([name, look]) => [name, { script: "tools/blender/sarathi.py", args: ["--who", "sarathi", "--look", JSON.stringify(look)] }]),
   ),
-  sarathi: { script: "tools/blender/sarathi.py", args: ["--who", "sarathi"] },
   fx: { script: "tools/blender/fx.py" },
 };
 

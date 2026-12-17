@@ -231,3 +231,27 @@ def dusk_rig(scene):
     sun("rim_left", 3.5, (1.0, 0.62, 0.32), (math.radians(-70), 0, math.radians(-60)))
     sun("rim_right", 3.5, (1.0, 0.62, 0.32), (math.radians(-70), 0, math.radians(60)))
     sun("top", 0.45, (0.85, 0.75, 0.9), (0, 0, 0), angle=40)
+
+
+def strands(name, colour):
+    """Hair for the modelled beard and knot: fine streaks of lighter and darker strands, combed downward."""
+    m = cloth(name, colour, roughness=0.55)
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type, wave.bands_direction = "BANDS", "X"
+    wave.inputs["Scale"].default_value = 60
+    wave.inputs["Distortion"].default_value = 6
+    wave.inputs["Detail"].default_value = 4
+    ramp = nt.nodes.new("ShaderNodeMix")
+    ramp.data_type = "RGBA"
+    ramp.blend_type = "MULTIPLY"
+    ramp.inputs["Factor"].default_value = 0.45
+    ramp.inputs["A"].default_value = (*colour[:3], 1)
+    nt.links.new(wave.outputs["Fac"], ramp.inputs["B"])
+    nt.links.new(ramp.outputs["Result"], bsdf.inputs["Base Color"])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.6
+    nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    return m

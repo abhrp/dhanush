@@ -1,6 +1,6 @@
 {
  "version": 1,
- "name": "sarathi",
+ "name": "sarathi-kritavarma",
  "scale": 2,
  "passes": [
   "beauty",
@@ -8,24 +8,24 @@
  ],
  "pages": [
   {
-   "w": 104,
+   "w": 108,
    "h": 96,
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3186,
-      "ktx2": 4713
+      "webp": 3252,
+      "ktx2": 4752
      },
-     "webp": "sarathi-0.webp",
-     "ktx2": "sarathi-0.ktx2"
+     "webp": "sarathi-kritavarma-0.webp",
+     "ktx2": "sarathi-kritavarma-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 8908,
-      "ktx2": 7890
+      "webp": 8976,
+      "ktx2": 7937
      },
-     "webp": "sarathi-0.normal.webp",
-     "ktx2": "sarathi-0.normal.ktx2"
+     "webp": "sarathi-kritavarma-0.normal.webp",
+     "ktx2": "sarathi-kritavarma-0.normal.ktx2"
     }
    }
   }
@@ -35,20 +35,20 @@
    "page": 0,
    "x": 2,
    "y": 2,
-   "w": 100,
+   "w": 101,
    "h": 91,
    "ox": 18,
-   "oy": 7,
+   "oy": 8,
    "sw": 126,
-   "sh": 105,
+   "sh": 106,
    "pivot": [
-    -9.2,
-    241
+    -9,
+    242
    ],
    "anchors": {
     "reins": [
-     80.8,
-     82
+     81,
+     83
     ]
    }
   }

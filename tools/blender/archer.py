@@ -179,31 +179,7 @@ def girth(points, z, dz=0.02):
 
 
 centre, sx, sy = girth(head_pts + hair_pts, ring_z)
-def strands(name, hexstr):
-    """Hair for the modelled beard and knot: fine streaks of lighter and darker strands, combed downward."""
-    m = kit.cloth(name, srgb(hexstr), roughness=0.55)
-    nt = m.node_tree
-    bsdf = nt.nodes["Principled BSDF"]
-    wave = nt.nodes.new("ShaderNodeTexWave")
-    wave.wave_type, wave.bands_direction = "BANDS", "X"
-    wave.inputs["Scale"].default_value = 60
-    wave.inputs["Distortion"].default_value = 6
-    wave.inputs["Detail"].default_value = 4
-    ramp = nt.nodes.new("ShaderNodeMix")
-    ramp.data_type = "RGBA"
-    ramp.blend_type = "MULTIPLY"
-    ramp.inputs["Factor"].default_value = 0.45
-    ramp.inputs["A"].default_value = (*srgb(hexstr), 1)
-    nt.links.new(wave.outputs["Fac"], ramp.inputs["B"])
-    nt.links.new(ramp.outputs["Result"], bsdf.inputs["Base Color"])
-    bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.6
-    nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
-    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    return m
-
-
-hair_mat = strands("hair_tied", LOOK["hair_colour"] or "#1c120c")
+hair_mat = kit.strands("hair_tied", srgb(LOOK["hair_colour"] or "#1c120c"))
 CROWNS = {
     # Arjuna's kirita: a tall tiered crown with a finial.
     "kirita": [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.94, 0.055), (1.0, 0.08), (0.84, 0.095), (0.9, 0.125),

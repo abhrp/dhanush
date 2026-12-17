@@ -102,8 +102,8 @@ export function lookOf(id: ArcherId): Record<string, unknown> {
  * §3.1). The named ones: Shalya, who drives Karna in his duels with Arjuna
  * (with Shalya's own build and crown), Sumitra (Abhimanyu's, young) and
  * Indrasena (Yudhishthira's, in royal livery). Everyone else's sarathi is
- * one of four unnamed men, in his archer's livery: a cream dhoti, a shawl
- * in the archer's robe colour and a turban in his trim.
+ * one of four unnamed men, in his archer's livery: a cream dhoti, a turban
+ * in the archer's robe colour and a shawl in his trim.
  */
 const SARATHI_HEADS = [
   { build: { age: 0.6, muscle: 0.55, weight: 0.5, proportions: 0.6, height: 0.5 }, skin: "middleage", hair: "short02" },
@@ -112,7 +112,7 @@ const SARATHI_HEADS = [
   { build: { age: 0.5, muscle: 0.62, weight: 0.6, proportions: 0.65, height: 0.52 }, skin: "middleage", hair: "short04" },
 ] as const;
 
-/** Every charioteer atlas but Krishna's: `sarathi-<archer>` for each archer's own, and `sarathi-shalya`. */
+/** Every charioteer atlas but Krishna's: `sarathi-<archer>` for each archer's own, and `sarathi-king-shalya`. */
 export function charioteerLooks(): Record<string, Record<string, unknown>> {
   const out: Record<string, Record<string, unknown>> = {};
   const person = (head: (typeof SARATHI_HEADS)[number]) => ({
@@ -125,13 +125,13 @@ export function charioteerLooks(): Record<string, Record<string, unknown>> {
   ids.forEach((id, i) => {
     const a = ARCHERS[id];
     let head: (typeof SARATHI_HEADS)[number] = SARATHI_HEADS[i % SARATHI_HEADS.length];
-    let turban = a.trim;
+    let turban = a.robe;
     if (id === "abhimanyu") head = SARATHI_HEADS[1]; // Sumitra, young as his master
     if (id === "yudhishthira") turban = "#d4a017"; // Indrasena, in the king's gold
-    out[`sarathi-${id}`] = { ...person(head), cloth: "#e9e0cc", shawl: a.robe, turban, headwear: "turban" };
+    out[`sarathi-${id}`] = { ...person(head), cloth: "#e9e0cc", shawl: a.trim, turban, headwear: "turban" };
   });
   const shalya = ARCHERS.shalya;
-  out["sarathi-shalya"] = {
+  out["sarathi-king-shalya"] = {
     phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: { asian: 0.5, caucasian: 0.3, african: 0.2 }, ...BUILDS.king },
     skin: "middleage_asian_male",
     hair: "short02",

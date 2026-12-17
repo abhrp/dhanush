@@ -1,0 +1,57 @@
+{
+ "version": 1,
+ "name": "sarathi-bhagadatta",
+ "scale": 2,
+ "passes": [
+  "beauty",
+  "normal"
+ ],
+ "pages": [
+  {
+   "w": 104,
+   "h": 96,
+   "files": {
+    "beauty": {
+     "bytes": {
+      "webp": 3178,
+      "ktx2": 4703
+     },
+     "webp": "sarathi-bhagadatta-0.webp",
+     "ktx2": "sarathi-bhagadatta-0.ktx2"
+    },
+    "normal": {
+     "bytes": {
+      "webp": 8740,
+      "ktx2": 7879
+     },
+     "webp": "sarathi-bhagadatta-0.normal.webp",
+     "ktx2": "sarathi-bhagadatta-0.normal.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "body": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 99,
+   "h": 90,
+   "ox": 17,
+   "oy": 7,
+   "sw": 124,
+   "sh": 104,
+   "pivot": [
+    -10.8,
+    240.1
+   ],
+   "anchors": {
+    "reins": [
+     79.2,
+     81.1
+    ]
+   }
+  }
+ },
+ "animations": {}
+}
