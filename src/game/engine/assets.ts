@@ -7,9 +7,15 @@
  * Pages (/<repo>/).
  *
  *   loadImage(asset("/sprites/player.png"))
+ *
+ * The AssetLoader (and everything built on it: atlases, music, samples,
+ * narration) adds the base path itself: give it site paths ("/atlases/…"),
+ * never asset() output.
  */
 export function asset(path: string): string {
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  // Already prefixed: leave it (a doubled base path 404s on GitHub Pages).
+  if (base && (path === base || path.startsWith(`${base}/`))) return path;
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 

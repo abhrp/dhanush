@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AssetLoader } from "../engine/loader";
 import type { AtlasManifest } from "./manifest";
+import { atlasUrl } from "../data/art";
 import { atlasLoadItems, pageFiles } from "./pages";
 
 const manifest = (): AtlasManifest => ({
@@ -45,5 +46,21 @@ describe("atlasLoadItems", () => {
     const bad = { ...manifest(), version: 99 };
     const loader = new AssetLoader(async () => new Response(JSON.stringify(bad)));
     await expect(atlasLoadItems(["/a/t.json"], loader)).rejects.toThrow(/Bad atlas/);
+  });
+});
+
+describe("atlas loading under a base path (as on GitHub Pages)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("requests the manifest and its pages with the base path once", async () => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_PATH", "/dhanush");
+    const asked: string[] = [];
+    const loader = new AssetLoader(async (u) => {
+      asked.push(u);
+      return new Response(JSON.stringify(manifest()));
+    });
+    const items = await atlasLoadItems([atlasUrl("t")], loader);
+    await loader.loadAll(items);
+    expect(asked).toEqual(["/dhanush/atlases/t/t.json", "/dhanush/atlases/t/t-0.ktx2"]);
   });
 });

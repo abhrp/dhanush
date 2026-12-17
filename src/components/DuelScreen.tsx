@@ -22,7 +22,6 @@ import { HITS_TO_WIN } from "@/game/duel/sim";
 import { AudioEngine } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
 import { Music } from "@/game/engine/music";
-import { asset } from "@/game/engine/assets";
 import { AssetLoader, type LoadItem } from "@/game/engine/loader";
 import { load, save } from "@/game/engine/storage";
 import styles from "./DuelScreen.module.css";
@@ -218,7 +217,7 @@ export default function DuelScreen() {
       if (!r) return;
       if (disposed) return r.destroy();
       const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
-      r.setAtlasLoader((name) => loadAtlas(asset(atlasUrl(name)), loaderRef.current ?? new AssetLoader()));
+      r.setAtlasLoader((name) => loadAtlas(atlasUrl(name), loaderRef.current ?? new AssetLoader()));
       game.setRenderer(r);
       webglRef.current = r;
       setWebgl(true);
@@ -227,7 +226,7 @@ export default function DuelScreen() {
       const atlasName = q.get("atlas");
       if (atlasName && /^[a-z0-9-]+$/.test(atlasName)) {
         const pass = q.get("pass") === "normal" ? "normal" : "beauty";
-        loadAtlas(asset(`/atlases/${atlasName}/${atlasName}.json`), loaderRef.current ?? new AssetLoader(), "ktx2", undefined, ["beauty", pass])
+        loadAtlas(`/atlases/${atlasName}/${atlasName}.json`, loaderRef.current ?? new AssetLoader(), "ktx2", undefined, ["beauty", pass])
           .then((atlas) => (disposed ? atlas.destroy() : r.showTestAtlas(atlas, pass)))
           .catch((e: unknown) => console.warn(`Atlas ${atlasName}:`, e));
       }
@@ -274,7 +273,7 @@ export default function DuelScreen() {
       __webgl: () => webglRef.current,
       __loadAtlas: async (url: string, format?: "ktx2" | "webp" | "png") => {
         const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
-        const atlas = await loadAtlas(asset(url), loaderRef.current ?? new AssetLoader(), format);
+        const atlas = await loadAtlas(url, loaderRef.current ?? new AssetLoader(), format);
         const names = Object.keys(atlas.manifest.frames);
         const t = atlas.frame(names[0]);
         const out = { frames: names.length, format: t.source.format, size: [t.source.pixelWidth, t.source.pixelHeight], mips: t.source.mipLevelCount, orig: [t.orig.width, t.orig.height], anchor: [t.defaultAnchor?.x, t.defaultAnchor?.y] };
@@ -419,7 +418,7 @@ export default function DuelScreen() {
       // Rendered art (WebGL only): the duel's atlas pages.
       const lvl = at ?? levelRef.current;
       const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art);
-      const atlases = webglRef.current ? sceneAtlases(scene).map((n) => asset(atlasUrl(n))) : [];
+      const atlases = webglRef.current ? sceneAtlases(scene).map(atlasUrl) : [];
       if (!loader || (music.length === 0 && atlases.length === 0)) return begin(at);
       const ticket = ++loadTicket.current;
       const live = () => loadTicket.current === ticket;

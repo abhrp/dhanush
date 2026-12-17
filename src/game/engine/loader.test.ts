@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AssetLoader, type LoadProgress } from "./loader";
 
 /** A response whose body arrives in chunks. */
@@ -40,5 +40,20 @@ describe("AssetLoader", () => {
     await expect(loader.fetch("/d.bin")).rejects.toThrow("503");
     fail = false;
     expect((await loader.fetch("/d.bin")).byteLength).toBe(5);
+  });
+});
+
+describe("AssetLoader under a base path (as on GitHub Pages)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("requests each site path with the base path exactly once", async () => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_PATH", "/dhanush");
+    const asked: string[] = [];
+    const loader = new AssetLoader(async (u) => {
+      asked.push(u);
+      return chunked([4]);
+    });
+    await loader.fetch("/atlases/fx/fx.json");
+    expect(asked).toEqual(["/dhanush/atlases/fx/fx.json"]);
   });
 });
