@@ -576,7 +576,11 @@ export default function DuelScreen() {
           const data = (await ctx.startRendering()).getChannelData(0);
           let sum = 0;
           let n = 0;
-          for (const x of data) if (Math.abs(x) > 0.00316) (sum += x * x), n++;
+          for (const x of data) {
+            if (Math.abs(x) <= 0.00316) continue;
+            sum += x * x;
+            n++;
+          }
           out[name] = { dB: n ? Math.round(10 * Math.log10(sum / n) * 10) / 10 : -120, recorded };
         }
         return out;
