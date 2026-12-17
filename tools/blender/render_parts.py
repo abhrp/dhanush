@@ -122,6 +122,8 @@ def bounds(c, frames):
         deps = bpy.context.evaluated_depsgraph_get()
         for o in objects_of(c):
             ev = o.evaluated_get(deps)
+            if o.type == "MESH" and not len(ev.data.vertices):
+                continue  # wholly cut away (e.g. below a chariot rail)
             for corner in ev.bound_box:
                 w = ev.matrix_world @ Vector(corner)
                 x0, x1 = min(x0, w.x), max(x1, w.x)

@@ -47,6 +47,9 @@ function frameSprite(atlas: Atlas, name: string): Sprite {
  * little out of step. The pole runs
  * between the second and third.
  */
+/** Where a horse's bit is, from its sprite's pivot (measured from the renders). */
+const BIT = { x: 74, y: -62 };
+
 const TEAM = [
   { x: 113, y: -15, shade: 0x6e6461, lag: 0.18 },
   { x: 110, y: -10, shade: 0x8d8380, lag: 0.06 },
@@ -116,6 +119,12 @@ export class ChariotActor {
   /** Rendered ratha parts, once its atlas has loaded. */
   private ratha: { wheel: Sprite; blur: Sprite } | null = null;
   private pennant: Pennant | null = null;
+  /**
+   * The charioteer, drawn over the car and any arrows stuck in it, under the
+   * archer's arms. He is never hit (no hit zone), and nothing is drawn on him.
+   */
+  private readonly charioteer = new Container();
+  private sarathi: { hands: { x: number; y: number }; reins: Graphics } | null = null;
   /** The rendered archer: arms, head and bow by aim (frames, with their anchors), and the live string. */
   private archer: { aim: Sprite; frames: Texture[]; anchors: AimAnchors[]; string: Graphics } | null = null;
   /** Arrows stuck in the chariot (local space) and in the body (leaning with it). */
@@ -142,8 +151,9 @@ export class ChariotActor {
       parts.wheel.view,
       lean.archer,
       parts.chariot.view,
-      lean.arms,
       this.chariotArrows,
+      this.charioteer,
+      lean.arms,
       lean.wounds,
     );
   }
@@ -201,6 +211,7 @@ export class ChariotActor {
       parts.wheel.paint(res, (g) => fighterParts.wheel(g, f));
       parts.chariot.paint(res, (g) => fighterParts.chariot(g, look), true);
     }
+    if (this.buildCharioteer()) this.drive(f, time);
     if (this.buildArcher()) {
       this.aim(f, pose, look);
       parts.archer.hideCanvas();
@@ -234,6 +245,39 @@ export class ChariotActor {
     parts.banner.art.addChild(frameSprite(atlas, "staff"));
     this.ratha = { wheel, blur };
     return this.ratha;
+  }
+
+  /** The charioteer, once his atlas is in: seated at the front, the reins from his hands to each horse. */
+  private buildCharioteer(): boolean {
+    if (this.sarathi) return true;
+    const atlas = this.atlasFor("charioteer");
+    if (!atlas) return false;
+    const { manifest } = atlas;
+    const fr = manifest.frames.body;
+    const a = fr.anchors?.reins ?? fr.pivot;
+    const reins = new Graphics();
+    this.charioteer.addChild(frameSprite(atlas, "body"), reins);
+    this.sarathi = { hands: { x: (a[0] - fr.pivot[0]) / manifest.scale, y: (a[1] - fr.pivot[1]) / manifest.scale }, reins };
+    return true;
+  }
+
+  /** He rides the car's jolts; the reins run to the bits, a little slack. */
+  private drive(f: Fighter, time: number): void {
+    const s = this.sarathi!;
+    const speed = Math.abs(f.vx);
+    const jolt = speed > 15 ? Math.sin(time * (6 + speed / 20)) * Math.min(1, speed / 120) : 0;
+    this.charioteer.position.set(0, jolt);
+    const g = s.reins.clear();
+    const hx = s.hands.x;
+    const hy = s.hands.y;
+    // Two reins in his hands: one to the near pair's bits, one to the far pair's.
+    for (const [i, h] of [TEAM[3], TEAM[1]].entries()) {
+      const bx = h.x + BIT.x;
+      const by = h.y + BIT.y - jolt; // in the charioteer's (jolting) frame
+      const sag = 4 - i - Math.min(2, speed / 80);
+      g.moveTo(hx, hy).quadraticCurveTo((hx + bx) / 2, (hy + by) / 2 + sag, bx, by);
+    }
+    g.stroke({ width: 1.2, color: 0x24130a });
   }
 
   /**

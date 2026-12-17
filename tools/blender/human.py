@@ -265,3 +265,27 @@ def key_pose(arm, frame, bones=None):
     for b in arm.pose.bones:
         if bones is None or b.name in bones:
             b.keyframe_insert("rotation_quaternion", frame=frame)
+
+
+def cut_below(obj, z_world):
+    """Delete what is below a world height, after posing (a geometry-nodes modifier, last in the stack)."""
+    m = obj.matrix_world
+    z_local = (z_world - m[2][3]) / m[2][2]  # the rig only turns about Z and scales evenly
+    tree = bpy.data.node_groups.new(f"cut.{obj.name}", "GeometryNodeTree")
+    tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    n, l = tree.nodes, tree.links
+    gi, go = n.new("NodeGroupInput"), n.new("NodeGroupOutput")
+    pos, sep = n.new("GeometryNodeInputPosition"), n.new("ShaderNodeSeparateXYZ")
+    cmp_ = n.new("FunctionNodeCompare")
+    cmp_.data_type, cmp_.operation = "FLOAT", "LESS_THAN"
+    cmp_.inputs[1].default_value = z_local
+    delete = n.new("GeometryNodeDeleteGeometry")
+    l.new(pos.outputs["Position"], sep.inputs["Vector"])
+    l.new(sep.outputs["Z"], cmp_.inputs[0])
+    l.new(gi.outputs[0], delete.inputs["Geometry"])
+    l.new(cmp_.outputs["Result"], delete.inputs["Selection"])
+    l.new(delete.outputs["Geometry"], go.inputs[0])
+    mod = obj.modifiers.new("cut", "NODES")
+    mod.node_group = tree
+    return obj

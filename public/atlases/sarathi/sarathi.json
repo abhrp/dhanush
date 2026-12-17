@@ -1,0 +1,61 @@
+{
+ "version": 1,
+ "name": "sarathi",
+ "scale": 2,
+ "passes": [
+  "beauty",
+  "normal"
+ ],
+ "pages": [
+  {
+   "w": 104,
+   "h": 96,
+   "files": {
+    "beauty": {
+     "png": "sarathi-0.png",
+     "bytes": {
+      "png": 14042,
+      "webp": 3762,
+      "ktx2": 4861
+     },
+     "webp": "sarathi-0.webp",
+     "ktx2": "sarathi-0.ktx2"
+    },
+    "normal": {
+     "png": "sarathi-0.normal.png",
+     "bytes": {
+      "png": 14561,
+      "webp": 8908,
+      "ktx2": 7890
+     },
+     "webp": "sarathi-0.normal.webp",
+     "ktx2": "sarathi-0.normal.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "body": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 100,
+   "h": 91,
+   "ox": 18,
+   "oy": 7,
+   "sw": 126,
+   "sh": 105,
+   "pivot": [
+    -9.2,
+    241
+   ],
+   "anchors": {
+    "reins": [
+     80.8,
+     82
+    ]
+   }
+  }
+ },
+ "animations": {}
+}

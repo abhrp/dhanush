@@ -25,8 +25,8 @@ export type ArtSet = Partial<Record<ArtPart, string>>;
  * duel have a set, so a duel never mixes the two looks.
  */
 export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = {
-  arjuna: { chariot: "ratha", wheel: "ratha", banner: "banners", horses: "horse-white", archer: "archer-arjuna", arms: "archer-arjuna" },
-  susharma: { chariot: "ratha", wheel: "ratha", banner: "banners", horses: "horse-bay", archer: "archer-susharma", arms: "archer-susharma" },
+  arjuna: { chariot: "ratha", wheel: "ratha", banner: "banners", horses: "horse-white", archer: "archer-arjuna", arms: "archer-arjuna", charioteer: "sarathi-krishna" },
+  susharma: { chariot: "ratha", wheel: "ratha", banner: "banners", horses: "horse-bay", archer: "archer-susharma", arms: "archer-susharma", charioteer: "sarathi" },
 };
 
 /** The rendered backdrop (sky, hills, armies, ground) for each time of day that has one. */

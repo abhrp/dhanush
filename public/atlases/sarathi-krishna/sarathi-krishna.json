@@ -1,0 +1,61 @@
+{
+ "version": 1,
+ "name": "sarathi-krishna",
+ "scale": 2,
+ "passes": [
+  "beauty",
+  "normal"
+ ],
+ "pages": [
+  {
+   "w": 112,
+   "h": 140,
+   "files": {
+    "beauty": {
+     "png": "sarathi-krishna-0.png",
+     "bytes": {
+      "png": 16611,
+      "webp": 4766,
+      "ktx2": 6049
+     },
+     "webp": "sarathi-krishna-0.webp",
+     "ktx2": "sarathi-krishna-0.ktx2"
+    },
+    "normal": {
+     "png": "sarathi-krishna-0.normal.png",
+     "bytes": {
+      "png": 17258,
+      "webp": 11132,
+      "ktx2": 9769
+     },
+     "webp": "sarathi-krishna-0.normal.webp",
+     "ktx2": "sarathi-krishna-0.normal.ktx2"
+    }
+   }
+  }
+ ],
+ "frames": {
+  "body": {
+   "page": 0,
+   "x": 2,
+   "y": 2,
+   "w": 106,
+   "h": 133,
+   "ox": 12,
+   "oy": 8,
+   "sw": 126,
+   "sh": 148,
+   "pivot": [
+    -9.3,
+    284
+   ],
+   "anchors": {
+    "reins": [
+     80.7,
+     125
+    ]
+   }
+  }
+ },
+ "animations": {}
+}
