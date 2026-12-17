@@ -8,5 +8,6 @@ https://creativecommons.org/licenses/by/4.0/
 Licensed under Creative Commons: By Attribution 4.0 License
 https://creativecommons.org/licenses/by/4.0/
 
-Changes: transcoded from the original MP3 to 96 kbps AAC (dhaka.m4a,
-clash-defiant.m4a). The music is otherwise unmodified.
+Changes: transcoded from the original MP3 to 96 kbps AAC, then to 48 kbps
+HE-AAC (dhaka.m4a, clash-defiant.m4a) to halve the download. The music is
+otherwise unmodified.

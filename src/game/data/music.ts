@@ -5,7 +5,7 @@ export type TrackName = "narration" | "battle";
 /**
  * Background score. Both pieces are by Kevin MacLeod (incompetech.com),
  * licensed under Creative Commons: By Attribution 4.0
- * (https://creativecommons.org/licenses/by/4.0/), transcoded to AAC.
+ * (https://creativecommons.org/licenses/by/4.0/), transcoded to 48 kbps HE-AAC.
  * See public/music/CREDITS.txt.
  */
 export const TRACKS: Record<TrackName, Track> = {

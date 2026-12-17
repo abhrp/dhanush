@@ -201,5 +201,5 @@ Background score by Kevin MacLeod ([incompetech.com](https://incompetech.com)), 
 - "Dhaka" (sarod, dilruba, drone): narration, menus and results
 - "Clash Defiant" (choir, war horn, brass, drums): duels
 
-Both were transcoded from MP3 to 96 kbps AAC (`public/music/`); see `public/music/CREDITS.txt`. The ♫ button turns the music off; 🔊 mutes everything.
+Both were transcoded from MP3 to AAC and then to 48 kbps HE-AAC (`public/music/`, 3.8 MB for both); the duel never waits for the battle score, which streams in and fades in once decoded; see `public/music/CREDITS.txt`. The ♫ button turns the music off; 🔊 mutes everything.
 

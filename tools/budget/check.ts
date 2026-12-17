@@ -8,6 +8,8 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
 import { checkBudgets, type SiteFile } from "../../src/game/assets/budgets.ts";
+import { sceneAtlases, sceneOf } from "../../src/game/data/art.ts";
+import { JOURNEYS } from "../../src/game/data/duels.ts";
 
 const OUT = process.argv[2] ?? "out";
 if (!existsSync(join(OUT, "index.html"))) {
@@ -34,7 +36,14 @@ const atlases = files
   .filter((f) => f.path.startsWith("atlases/") && f.path.endsWith(".json"))
   .map((f) => ({ path: f.path, manifest: JSON.parse(readFileSync(join(OUT, f.path), "utf8")) as unknown }));
 
-const report = checkBudgets(files, firstLoadJs, atlases);
+// Begin waits for the first rendered-art duel's atlases and the recorded sounds (the music streams).
+const firstArtDuel = Object.values(JOURNEYS).flat().find((d) => sceneOf(d, true).art);
+const beginWait = firstArtDuel && {
+  atlases: sceneAtlases(sceneOf(firstArtDuel, true)),
+  files: files.filter((f) => f.path.startsWith("sfx/")).map((f) => f.path),
+};
+
+const report = checkBudgets(files, firstLoadJs, atlases, beginWait);
 console.log(report.lines.join("\n"));
 if (report.failures.length) {
   console.error(`\nBudget broken:\n  ${report.failures.join("\n  ")}`);

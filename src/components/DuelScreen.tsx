@@ -411,15 +411,16 @@ export default function DuelScreen() {
       const loader = loaderRef.current;
       const ctx = audioRef.current?.musicOutput?.ctx;
       if (ctx) void samplesRef.current?.load(ctx);
-      const music: LoadItem[] = [
-        ...(load("music", true) ? [{ path: TRACKS.battle.file }] : []),
-        ...(samplesRef.current?.paths ?? []).map((path) => ({ path })),
-      ];
+      // The duel waits for its sounds (small), not for the score: the battle
+      // music streams in behind the spinner or during the duel and fades in
+      // once it is decoded (it is several MB, most of the wait otherwise).
+      if (load("music", true)) musicRef.current?.preload("battle");
+      const sounds: LoadItem[] = (samplesRef.current?.paths ?? []).map((path) => ({ path }));
       // Rendered art (WebGL only): the duel's atlas pages.
       const lvl = at ?? levelRef.current;
       const scene = sceneOf(JOURNEYS[heroRef.current][lvl - 1], urlOverrides().art);
       const atlases = webglRef.current ? sceneAtlases(scene).map(atlasUrl) : [];
-      if (!loader || (music.length === 0 && atlases.length === 0)) return begin(at);
+      if (!loader || (sounds.length === 0 && atlases.length === 0)) return begin(at);
       const ticket = ++loadTicket.current;
       const live = () => loadTicket.current === ticket;
       let shownAt = 0;
@@ -439,7 +440,7 @@ export default function DuelScreen() {
       };
       atlasLoadItems(atlases, loader)
         .then((pages) =>
-          loader.loadAll([...music, ...pages], (p) => {
+          loader.loadAll([...sounds, ...pages], (p) => {
             if (live()) setLoading((l) => l && { ...l, progress: p.total ? p.loaded / p.total : null });
           }),
         )

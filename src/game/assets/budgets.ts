@@ -16,6 +16,8 @@ export const BUDGETS = {
   atlasSet: 6 * MB,
   /** One atlas page side, px. */
   atlasPageSide: 4096,
+  /** What Begin waits for before the first rendered-art duel: its drawn atlas pages and the sounds (not the music, which streams). */
+  beginWait: 4 * MB,
 } as const;
 
 export interface SiteFile {
@@ -38,6 +40,8 @@ export function checkBudgets(
   files: readonly SiteFile[],
   firstLoadJs: readonly { path: string; gzip: number }[],
   atlases: readonly { path: string; manifest: unknown }[],
+  /** The first art duel: the atlases it draws (by name) and the other files Begin waits for (site paths). */
+  beginWait?: { atlases: readonly string[]; files: readonly string[] },
 ): BudgetReport {
   const lines: string[] = [];
   const failures: string[] = [];
@@ -78,6 +82,23 @@ export function checkBudgets(
       }
     }
     row(`atlas ${m.name}`, preferred, BUDGETS.atlasSet);
+  }
+
+  if (beginWait) {
+    let bytes = 0;
+    for (const name of beginWait.atlases) {
+      const m = atlases.find((a) => (a.manifest as AtlasManifest)?.name === name)?.manifest as AtlasManifest | undefined;
+      if (!m) {
+        failures.push(`first duel: atlas ${name} not built`);
+        continue;
+      }
+      for (const page of m.pages) {
+        const f = page.files.beauty;
+        if (f) bytes += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png;
+      }
+    }
+    for (const p of beginWait.files) bytes += sizes.get(p) ?? 0;
+    row("first duel: Begin waits for", bytes, BUDGETS.beginWait);
   }
   return { lines, failures };
 }
