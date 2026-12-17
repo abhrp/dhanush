@@ -30,7 +30,7 @@ import kit  # noqa: E402
 out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-kit.dusk_rig(scene)
+kit.actor_rig(scene)
 
 WOOD = kit.wood("teak", (0.2, 0.09, 0.04))
 DARK = kit.wood("dark_wood", (0.11, 0.05, 0.025), grain_scale=9)

@@ -43,7 +43,7 @@ COAT = argv[argv.index("--coat") + 1] if "--coat" in argv else "white"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-kit.dusk_rig(scene)
+kit.actor_rig(scene)
 
 # ── Append the horse (objects and its packed images; no scripts run) ───────
 path = os.path.join(SRC, "riggedHorse.blend")

@@ -5,9 +5,12 @@ const luma = ([r, g, b]: readonly number[]) => 0.2126 * r + 0.7152 * g + 0.0722 
 const FACING: Vec3 = [0, 0, 1];
 
 describe("light rigs", () => {
-  it("keep a camera-facing surface near its baked light at dusk (the light the sprites were rendered in)", () => {
-    expect(luma(lightAt(LIGHTS.dusk, FACING))).toBeGreaterThan(0.9);
-    expect(luma(lightAt(LIGHTS.dusk, FACING))).toBeLessThan(1.1);
+  it("show a camera-facing surface near its albedo at noon, and warmer than that at dusk", () => {
+    const noon = lightAt(LIGHTS.noon, FACING);
+    expect(luma(noon)).toBeGreaterThan(0.9);
+    expect(luma(noon)).toBeLessThan(1.15);
+    const dusk = lightAt(LIGHTS.dusk, FACING);
+    expect(dusk[0]).toBeGreaterThan(dusk[2]);
   });
 
   it("light what faces the sun more than what faces away", () => {

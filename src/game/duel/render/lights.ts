@@ -7,10 +7,10 @@ import type { TimeOfDay } from "@/game/data/art";
  * mirrored, so its normals' x is flipped before lighting: one sun lights
  * both chariots from the same side of the field.
  *
- * A light is a multiplier on the sprite's colour. The sprites carry soft,
- * baked light already, so a surface facing the camera gets about 1 at dusk
- * (the light the sprites were rendered in) and the rig adds where the sun
- * and sky fall, and takes away where they don't.
+ * A light is a multiplier on the sprite's colour. The sprites are rendered
+ * under an even, neutral light (tools/blender/kit.py: neutral_rig), so a
+ * camera-facing surface shows close to its albedo, and all the colour and
+ * direction of the time of day comes from here.
  */
 export type RGB = readonly [number, number, number];
 export type Vec3 = readonly [number, number, number];
@@ -32,33 +32,34 @@ const norm = (v: Vec3): Vec3 => {
 };
 
 export const LIGHTS: Record<TimeOfDay, LightRig> = {
-  // Low sun ahead of the player, a little behind the field: warm side and rim light, pale cool sky.
+  // Low sun on the left (east), early and pale gold; a cool, pale sky.
   dawn: {
-    sky: [0.98, 1.0, 1.06],
-    ground: [0.8, 0.76, 0.78],
-    key: { dir: norm([0.75, 0.3, 0.2]), colour: [0.42, 0.3, 0.2] },
-    rim: [0.18, 0.15, 0.14],
+    sky: [0.86, 0.87, 0.95],
+    ground: [0.48, 0.44, 0.47],
+    key: { dir: norm([-0.75, 0.3, 0.2]), colour: [0.8, 0.6, 0.42] },
+    rim: [0.2, 0.16, 0.14],
   },
-  // High, white sun from the front: strong top light, warm bounce from the dust.
+  // High white sun from the front: strong top light, warm bounce from the dust.
   noon: {
-    sky: [1.04, 1.04, 1.06],
-    ground: [0.84, 0.78, 0.7],
-    key: { dir: norm([0.25, 0.85, 0.45]), colour: [0.32, 0.31, 0.28] },
-    rim: [0.08, 0.08, 0.08],
+    sky: [0.96, 0.96, 0.99],
+    ground: [0.55, 0.5, 0.45],
+    key: { dir: norm([0.25, 0.85, 0.45]), colour: [0.38, 0.37, 0.34] },
+    rim: [0.05, 0.05, 0.05],
   },
-  // The sun low behind the field: afterglow in front, amber rims on the edges.
+  // The sun low on the right, behind the field (where the backdrop has it): a rose afterglow
+  // on what faces the viewer, a violet sky above, warm sun and rims on the edges.
   dusk: {
-    sky: [1.04, 0.99, 1.06],
-    ground: [0.92, 0.84, 0.84],
-    key: { dir: norm([0.5, 0.25, -0.45]), colour: [0.5, 0.3, 0.15] },
-    rim: [0.22, 0.13, 0.08],
+    sky: [0.94, 0.8, 0.8],
+    ground: [0.44, 0.33, 0.3],
+    key: { dir: norm([0.6, 0.25, -0.5]), colour: [1.0, 0.58, 0.28] },
+    rim: [0.32, 0.18, 0.09],
   },
   // Moonlight: dim and blue, a cool rim so the archers still read.
   night: {
-    sky: [0.4, 0.46, 0.66],
-    ground: [0.2, 0.2, 0.28],
-    key: { dir: norm([-0.4, 0.6, 0.4]), colour: [0.2, 0.25, 0.4] },
-    rim: [0.25, 0.32, 0.55],
+    sky: [0.32, 0.38, 0.58],
+    ground: [0.14, 0.14, 0.2],
+    key: { dir: norm([-0.4, 0.6, 0.4]), colour: [0.22, 0.28, 0.45] },
+    rim: [0.3, 0.38, 0.62],
   },
 };
 

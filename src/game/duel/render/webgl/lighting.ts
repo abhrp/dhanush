@@ -9,7 +9,7 @@ import {
   UniformGroup,
   type Renderer,
 } from "pixi.js";
-import type { LightRig } from "../lights";
+import { lightAt, type LightRig } from "../lights";
 import { twin } from "./atlas";
 
 /**
@@ -45,6 +45,7 @@ uniform vec3 uGround;
 uniform vec3 uKeyDir;
 uniform vec3 uKeyColour;
 uniform vec3 uRim;
+uniform vec3 uBase;
 uniform float uStrength;
 uniform float uDebug;
 
@@ -54,13 +55,13 @@ void main() {
   vec4 nm = texture(uNormals, g / uScreen);
   if (uDebug > 0.5) { finalColor = vec4(nm.rgb, 1.0) * c.a; return; }
   // No normal here (nothing drawn, or a part without a normal map, drawn black): leave as is.
-  if (c.a <= 0.0 || nm.a < 0.5 || nm.b < 0.25) { finalColor = c; return; }
+  if (c.a <= 0.0 || nm.a < 0.5 || nm.b < 0.25) { finalColor = vec4(c.rgb * uBase, c.a); return; }
   vec3 n = normalize(nm.rgb / nm.a * 2.0 - 1.0);
   if ((g.x < uSplit ? uFlip.x : uFlip.y) > 0.5) n.x = -n.x;
   vec3 light = mix(uGround, uSky, n.y * 0.5 + 0.5)
     + uKeyColour * max(dot(n, uKeyDir), 0.0)
     + uRim * pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
-  finalColor = vec4(c.rgb * mix(vec3(1.0), light, uStrength), c.a);
+  finalColor = vec4(c.rgb * mix(uBase, light, uStrength), c.a);
 }
 `;
 
@@ -74,6 +75,8 @@ export class ActorLighting {
   /** The buffer's size and resolution (recreated when they change). */
   private bufferKey = "";
   private strength = 0;
+  /** The light on a camera-facing surface: the whole layer's tint while unlit (Low quality, or before the normal maps). */
+  private base = 0xffffff;
   private readonly transform = new Matrix();
   private readonly swapped: [Sprite, Sprite["texture"]][] = [];
   private readonly blacked: [Container, number][] = [];
@@ -90,6 +93,7 @@ export class ActorLighting {
       uKeyDir: { value: new Float32Array([0, 0, 1]), type: "vec3<f32>" },
       uKeyColour: { value: new Float32Array([0, 0, 0]), type: "vec3<f32>" },
       uRim: { value: new Float32Array([0, 0, 0]), type: "vec3<f32>" },
+      uBase: { value: new Float32Array([1, 1, 1]), type: "vec3<f32>" },
       uStrength: { value: 0, type: "f32" },
       uDebug: { value: 0, type: "f32" },
     });
@@ -108,6 +112,9 @@ export class ActorLighting {
     (u.uKeyDir as Float32Array).set(rig.key.dir);
     (u.uKeyColour as Float32Array).set(rig.key.colour);
     (u.uRim as Float32Array).set(rig.rim);
+    const b = lightAt(rig, [0, 0, 1]).map((v) => Math.min(1, v));
+    (u.uBase as Float32Array).set(b);
+    this.base = (Math.round(b[0] * 255) << 16) | (Math.round(b[1] * 255) << 8) | Math.round(b[2] * 255);
   }
 
   /**
@@ -119,6 +126,7 @@ export class ActorLighting {
    */
   update(layer: Container, layerToScreen: Matrix, split: number, flip: readonly [boolean, boolean], dt: number, on: boolean): void {
     // Swap in the normal maps (and black out what has none) for the buffer pass.
+    layer.tint = 0xffffff;
     let lit = 0;
     if (on) {
       const visit = (c: Container) => {
@@ -167,6 +175,8 @@ export class ActorLighting {
       u.uStrength = this.strength;
     }
     this.filter.enabled = this.strength > 0;
+    // Unlit: the time of day's light as a flat tint (the filter starts from the same colour as it fades in).
+    layer.tint = this.filter.enabled ? 0xffffff : this.base;
 
     for (const [s, t] of this.swapped) s.texture = t;
     for (const [c, tint] of this.blacked) c.tint = tint;

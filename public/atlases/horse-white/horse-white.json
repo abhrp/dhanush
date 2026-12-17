@@ -13,8 +13,8 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 696518,
-      "ktx2": 642891
+      "webp": 538448,
+      "ktx2": 589132
      },
      "webp": "horse-white-0.webp",
      "ktx2": "horse-white-0.ktx2"
@@ -35,8 +35,8 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 47098,
-      "ktx2": 55757
+      "webp": 37852,
+      "ktx2": 50966
      },
      "webp": "horse-white-1.webp",
      "ktx2": "horse-white-1.ktx2"

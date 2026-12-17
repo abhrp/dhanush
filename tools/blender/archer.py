@@ -66,7 +66,7 @@ LOOK = LOOKS[WHO]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-kit.dusk_rig(scene)
+kit.actor_rig(scene)
 dress = bpy.data.collections.new("dress")
 scene.collection.children.link(dress)
 

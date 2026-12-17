@@ -176,6 +176,34 @@ def empty(name, location, collection):
 
 
 # ── Light rig ───────────────────────────────────────────────────────────────
+def neutral_rig(scene):
+    """
+    Even, neutral light for actor sprites (G4): a white sky, whose occlusion
+    gives the soft contact shading, and a gentle frontal fill so forms still
+    read. A camera-facing surface comes out close to its albedo; the game
+    lights the sprites from their normal maps for each time of day
+    (src/game/duel/render/lights.ts), so nothing here is warm or directional.
+    """
+    world = bpy.data.worlds.new("rig_neutral")
+    scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (1.0, 1.0, 1.0, 1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
+    d = bpy.data.lights.new("front", "SUN")
+    d.energy = 1.2
+    d.color = (1.0, 1.0, 1.0)
+    d.angle = math.radians(60)
+    o = bpy.data.objects.new("front", d)
+    # From the camera side (Blender suns shine along -Z; 90° about X shines along +Y), a little above.
+    o.rotation_euler = (math.radians(75), 0, 0)
+    scene.collection.objects.link(o)
+
+
+def actor_rig(scene):
+    """The rig every actor set (archers, horses, ratha, charioteers) renders under."""
+    neutral_rig(scene)
+
+
 def dusk_rig(scene):
     """
     Dusk, symmetric so mirrored sprites stay right (until G4 lights sprites

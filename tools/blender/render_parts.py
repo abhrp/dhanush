@@ -23,7 +23,7 @@ Anchors of an animated part are written for every frame (they may move).
 
 An empty "pivot.<name>" in the collection sets the pivot (else the scene
 origin); empties "anchor.<name>.<anchor>" become anchors. Lights and the
-world come from the .blend (tools/blender/kit.py: dusk_rig). Writes
+world come from the .blend (tools/blender/kit.py: actor_rig). Writes
 pack.json with every frame's pivot and anchors.
 """
 import json
