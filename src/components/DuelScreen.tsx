@@ -200,7 +200,7 @@ export default function DuelScreen() {
       const atlasName = q.get("atlas");
       if (atlasName && /^[a-z0-9-]+$/.test(atlasName)) {
         const pass = q.get("pass") === "normal" ? "normal" : "beauty";
-        loadAtlas(asset(`/atlases/${atlasName}/${atlasName}.json`), loaderRef.current ?? new AssetLoader())
+        loadAtlas(asset(`/atlases/${atlasName}/${atlasName}.json`), loaderRef.current ?? new AssetLoader(), "ktx2", undefined, ["beauty", pass])
           .then((atlas) => (disposed ? atlas.destroy() : r.showTestAtlas(atlas, pass)))
           .catch((e: unknown) => console.warn(`Atlas ${atlasName}:`, e));
       }

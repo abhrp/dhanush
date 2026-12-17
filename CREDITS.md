@@ -19,6 +19,7 @@ Rendered sprites are made in Blender from the sources below.
 | --- | --- | --- | --- | --- |
 | Belfast Sunset (Pure Sky) HDRI | [Poly Haven](https://polyhaven.com/a/belfast_sunset_puresky) | Dimitrios Savva (photography), Jarod Guest (sky edits), Greg Zaal (processing) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Dusk sky and light (`env-dusk`) |
 | Hanuman, Kalighat painting (c. 1880), museum no. 1980.217 | [Cleveland Museum of Art](https://clevelandart.org/art/1980.217), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kalighat_painting,_19th_century_-_Hanuman_-_1980.217_-_Cleveland_Museum_of_Art.tif) | Unknown Kalighat painter | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Hanuman on Arjuna's banner (`banners`), cropped and set in a medallion |
+| "Rigged Horse" (the horse from Lyndon Daniels' Realtime Rancher pack, rigged) | [OpenGameArt](https://opengameart.org/content/rigged-horse) | Lyndon Daniels (model), rig by its OpenGameArt uploader | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | The chariot horses (`horse-white`, `horse-bay`): materials rebuilt, recoloured, made a little leggier, gallop, trot and idle keyed |
 | Gravelly Sand texture | [Poly Haven](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Ground of the field (`env-dusk`) |
 
 ## Tools whose output ships

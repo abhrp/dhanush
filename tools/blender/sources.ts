@@ -1,7 +1,7 @@
 /**
  * Third-party source files for the art (all CC0, see CREDITS.md), fetched
- * into .art/sources on first use and checked against their MD5 (as
- * published by Poly Haven's API).
+ * into .art/sources on first use and checked against their MD5 (Poly
+ * Haven's published sums; the others as first downloaded and reviewed).
  */
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, renameSync } from "node:fs";
@@ -36,6 +36,11 @@ export const SOURCES = {
     url:
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Kalighat_painting%2C_19th_century_-_Hanuman_-_1980.217_-_Cleveland_Museum_of_Art.tif/lossy-page1-960px-Kalighat_painting%2C_19th_century_-_Hanuman_-_1980.217_-_Cleveland_Museum_of_Art.tif.jpg",
     md5: "2d1308c5a7db8cbdd895f063ae465ca8",
+  },
+  "riggedHorse.blend": {
+    // "Rigged Horse" (Lyndon Daniels' Realtime Rancher horse, rigged), OpenGameArt, CC0.
+    url: "https://opengameart.org/sites/default/files/riggedHorse.blend",
+    md5: "35b028f5b4dabd9b6a953c7200b8698b",
   },
 } as const;
 

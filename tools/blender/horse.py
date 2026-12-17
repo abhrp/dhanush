@@ -1,0 +1,277 @@
+"""
+A chariot horse, animated, for tools/blender/render_parts.py.
+
+  blender -b --factory-startup -P tools/blender/horse.py -- <out.blend> <sources dir> --coat white|bay
+
+Source: "Rigged Horse" (OpenGameArt; the horse from Lyndon Daniels' Realtime
+Rancher pack, rigged; CC0). Appended from its .blend without running any of
+its scripts. Its 2012 materials lost their textures in modern Blender, so
+they are rebuilt here from the packed images (colour, normal, AO; hair).
+
+The horse faces -Y in its file; it is turned to face +X, scaled to the
+game (≈ 9.5 px per source unit: about 60 px at the withers) and stood on
+the ground (z = 0) with its body's centre at x = 0, which is its pivot.
+
+Animations (one part each, all of the same objects):
+  gallop  frames 1–12    transverse gallop, the body rocking
+  trot    frames 101–112 diagonal pairs
+  idle    frames 201–224 standing: head, ears and tail, a shift of weight
+Coats: white (Arjuna's horses) and bay (dark brown, black mane and tail).
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Matrix, Quaternion, Vector
+
+sys.path.append(os.path.dirname(__file__))
+import kit  # noqa: E402
+
+argv = sys.argv[sys.argv.index("--") + 1 :]
+OUT, SRC = argv[0], argv[1]
+COAT = argv[argv.index("--coat") + 1] if "--coat" in argv else "white"
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+kit.dusk_rig(scene)
+
+# ── Append the horse (objects and its packed images; no scripts run) ───────
+path = os.path.join(SRC, "riggedHorse.blend")
+NAMES = ["Armature", "Plane", "BezierCurve", "BezierCurve.005", "Sphere", "Sphere.002"]
+with bpy.data.libraries.load(path, link=False) as (src, dst):
+    dst.objects = [n for n in src.objects if n in NAMES]
+    dst.images = [n for n in src.images if n.startswith(("HorseMain", "Hair12", "eye_texture"))]
+objs = {o.name: o for o in dst.objects}
+for o in objs.values():
+    scene.collection.objects.link(o)
+img = {i.name: i for i in dst.images}
+arm, body = objs["Armature"], objs["Plane"]
+mane, tail = objs["BezierCurve"], objs["BezierCurve.005"]  # (named the other way round in the file)
+eyes = [objs["Sphere"], objs["Sphere.002"]]
+
+
+# ── Materials ───────────────────────────────────────────────────────────────
+def coat_adjust(n, l, colour_out, hair=False):
+    """Recolour the chestnut source to the coat."""
+    hsv = n.new("ShaderNodeHueSaturation")
+    l.new(colour_out, hsv.inputs["Color"])
+    if COAT == "white":
+        # Keep the texture's detail as light shading over a white coat.
+        hsv.inputs["Saturation"].default_value = 0.0
+        hsv.inputs["Value"].default_value = 2.2
+        mix = n.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MIX"
+        mix.inputs["Factor"].default_value = 0.4 if not hair else 0.55
+        mix.inputs[6].default_value = (0.9, 0.88, 0.83, 1) if not hair else (0.93, 0.92, 0.88, 1)
+        l.new(hsv.outputs["Color"], mix.inputs[7])
+        return mix.outputs[2]
+    # bay: deep brown body, black mane and tail
+    hsv.inputs["Hue"].default_value = 0.49
+    hsv.inputs["Saturation"].default_value = 1.0
+    hsv.inputs["Value"].default_value = 0.62 if not hair else 0.16
+    return hsv.outputs["Color"]
+
+
+def textured(name, colour_img, normal_img=None, ao_img=None, hair=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    n, l = nt.nodes, nt.links
+    p = n["Principled BSDF"]
+    uv = n.new("ShaderNodeUVMap")
+    uv.uv_map = "UVTex"
+
+    def tex(image, data=False):
+        t = n.new("ShaderNodeTexImage")
+        t.image = image
+        image.colorspace_settings.name = "Non-Color" if data else "sRGB"
+        l.new(uv.outputs["UV"], t.inputs["Vector"])
+        return t
+
+    c = tex(colour_img)
+    colour = c.outputs["Color"]
+    if ao_img:
+        ao = tex(ao_img, data=True)
+        mul = n.new("ShaderNodeMix")
+        mul.data_type = "RGBA"
+        mul.blend_type = "MULTIPLY"
+        mul.inputs["Factor"].default_value = 0.8
+        l.new(colour, mul.inputs[6])
+        l.new(ao.outputs["Color"], mul.inputs[7])
+        colour = mul.outputs[2]
+    l.new(coat_adjust(n, l, colour, hair), p.inputs["Base Color"])
+    p.inputs["Roughness"].default_value = 0.55 if not hair else 0.7
+    p.inputs["Sheen Weight"].default_value = 0.3
+    if normal_img:
+        nm = n.new("ShaderNodeNormalMap")
+        nm.uv_map = "UVTex"
+        l.new(tex(normal_img, data=True).outputs["Color"], nm.inputs["Color"])
+        l.new(nm.outputs["Normal"], p.inputs["Normal"])
+    if hair:
+        l.new(c.outputs["Alpha"], p.inputs["Alpha"])
+    return m
+
+
+def set_material(obj, mat):
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+
+set_material(body, textured("horse_coat", img["HorseMain4k00.png"], img["HorseMain4k00Norm00.p"], img["HorseMain4k00AO00.png"]))
+hair = textured("horse_hair", img["Hair12Main2k.png"], img["Hair12Main2kNorm.png"], hair=True)
+set_material(tail, hair)
+set_material(mane, hair)
+eye = kit.plain("horse_eye", (0.02, 0.012, 0.008), roughness=0.15)
+for e in eyes:
+    set_material(e, eye)
+
+
+# ── Attach the loose meshes to the bones they belong to ───────────────────
+def keep_parent(obj, parent):
+    """Parent, keeping the object where it is in the world."""
+    bpy.context.view_layer.update()
+    mw = obj.matrix_world.copy()
+    obj.parent = parent
+    obj.matrix_parent_inverse = parent.matrix_world.inverted()
+    bpy.context.view_layer.update()
+    obj.matrix_world = mw
+
+
+# Everything hangs off one root (at the origin for now), so it can be turned and scaled as one.
+root = bpy.data.objects.new("horse_root", None)
+scene.collection.objects.link(root)
+keep_parent(arm, root)
+keep_parent(body, root)
+
+
+def skin_to_bone(obj, bone):
+    """Deform a loose mesh wholly with one bone (a robust stand-in for bone parenting)."""
+    keep_parent(obj, arm)
+    g = obj.vertex_groups.new(name=bone)
+    g.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+    mod = obj.modifiers.new("rig", "ARMATURE")
+    mod.object = arm
+
+
+skin_to_bone(mane, "Bone.001")
+skin_to_bone(tail, "Bone.003")
+for e in eyes:
+    skin_to_bone(e, "Bone.002")
+
+# ── Turn, scale and stand on the ground ────────────────────────────────────
+S = 0.095  # BU per source unit (≈ 9.5 px)
+HOOF_Z = -4.86
+CENTRE_Y = 0.5  # middle of the body, between the legs
+root.rotation_euler = (0, 0, math.pi / 2)  # -Y (its head) → +X
+LEGGY = 1.08  # a lighter, longer-legged build than the draft horse in the file
+root.scale = (S, S, S * LEGGY)
+root.location = (CENTRE_Y * S, 0, -HOOF_Z * S * LEGGY)
+bpy.context.view_layer.update()
+
+# ── Animation ───────────────────────────────────────────────────────────────
+pb = arm.pose.bones
+for b in pb:
+    b.rotation_mode = "QUATERNION"
+
+
+def swing(bone, degrees):
+    """Rotate a bone about the horse's lateral axis (armature X); + swings toward the tail."""
+    m = arm.data.bones[bone].matrix_local.to_3x3()
+    q = Quaternion((1, 0, 0), math.radians(degrees)).to_matrix()
+    pb[bone].rotation_quaternion = (m.inverted() @ q @ m).to_quaternion()
+
+
+def turn(bone, degrees):
+    """Rotate a bone about the vertical (armature Z): a tail swish, a turn of the head."""
+    m = arm.data.bones[bone].matrix_local.to_3x3()
+    q = Quaternion((0, 0, 1), math.radians(degrees)).to_matrix()
+    pb[bone].rotation_quaternion = (m.inverted() @ q @ m).to_quaternion()
+
+
+LEGS = {
+    # name: (upper, middle, lower, fore?)
+    "fore_l": ("Bone_L", "Bone_L.001", "Bone_L.002", True),
+    "fore_r": ("Bone_R", "Bone_R.001", "Bone_R.002", True),
+    "hind_l": ("Bone_L.003", "Bone_L.004", "Bone_L.005", False),
+    "hind_r": ("Bone_R.003", "Bone_R.004", "Bone_R.005", False),
+}
+
+
+def leg(name, s, reach, stance, lift):
+    """Pose one leg at cycle position s (0–1, its own phase): stance sweeps back, swing folds and reaches forward."""
+    upper, mid, lower, fore = LEGS[name]
+    if s < stance:
+        k = s / stance
+        a = reach * (1 - 2 * k)  # forward → back, hoof on the ground
+        fold = 0.0
+    else:
+        k = (s - stance) / (1 - stance)
+        a = -reach * math.cos(math.pi * k)  # back → forward
+        fold = math.sin(math.pi * k)
+    swing(upper, -a)
+    if fore:
+        swing(mid, fold * lift * 1.1)  # knee folds the foreleg back
+        swing(lower, fold * lift * 0.5)
+    else:
+        swing(mid, -fold * lift * 0.55)  # stifle and hock
+        swing(lower, fold * lift * 0.9)
+
+
+def key_all(frame):
+    for b in pb:
+        b.keyframe_insert("rotation_quaternion", frame=frame)
+    arm.keyframe_insert("location", frame=frame)
+
+
+REST = arm.location.copy()
+
+
+def gait(start, frames, phases, reach, stance, lift, bob, pitch):
+    for i in range(frames):
+        t = i / frames
+        for b in pb:
+            b.rotation_quaternion = (1, 0, 0, 0)
+        for name, ph in phases.items():
+            leg(name, (t - ph) % 1.0, reach, stance, lift)
+        swing("Bone", pitch * math.sin(2 * math.pi * t))
+        swing("Bone.001", -pitch * 1.6 * math.sin(2 * math.pi * t + 0.6))
+        swing("Bone.003", -8 + 6 * math.sin(2 * math.pi * t))  # tail carried, flowing
+        arm.location = REST + Vector((0, 0, bob * math.cos(4 * math.pi * t)))
+        key_all(start + i)
+
+
+gait(1, 12, {"hind_l": 0.0, "hind_r": 0.1, "fore_l": 0.42, "fore_r": 0.52}, reach=30, stance=0.38, lift=70, bob=0.18, pitch=5)
+gait(101, 12, {"hind_l": 0.0, "fore_r": 0.0, "hind_r": 0.5, "fore_l": 0.5}, reach=17, stance=0.5, lift=55, bob=0.12, pitch=1.5)
+
+for i in range(24):
+    t = i / 24
+    for b in pb:
+        b.rotation_quaternion = (1, 0, 0, 0)
+    swing("Bone.001", 4 * math.sin(2 * math.pi * t))  # head nods
+    swing("Bone.002", 3 * math.sin(2 * math.pi * t + 1))
+    turn("Bone.003", 12 * math.sin(2 * math.pi * t))  # tail swish
+    swing("Bone_R.003", 3 * (0.5 + 0.5 * math.sin(2 * math.pi * t)))  # weight shifts off a hind leg
+    arm.location = REST + Vector((0, 0, 0.04 * math.sin(4 * math.pi * t)))  # breathing
+    key_all(201 + i)
+
+action = arm.animation_data.action
+for fc in getattr(action, "fcurves", []):
+    for kp in fc.keyframe_points:
+        kp.interpolation = "LINEAR"
+
+# ── Parts ───────────────────────────────────────────────────────────────────
+for name, (a, b, fps) in {"gallop": (1, 12, 20), "trot": (101, 112, 16), "idle": (201, 224, 12)}.items():
+    c = kit.part(name, scene)
+    for o in (arm, body, tail, mane, *eyes):
+        c.objects.link(o)
+    c["frames"] = [a, b]
+    c["fps"] = fps
+    kit.empty(f"pivot.{name}", (0, 0, 0), c)
+for o in (arm, body, tail, mane, *eyes):
+    if o.name in scene.collection.objects:
+        scene.collection.objects.unlink(o)
+
+bpy.ops.wm.save_as_mainfile(filepath=OUT)
+print("saved", OUT, "coat", COAT)

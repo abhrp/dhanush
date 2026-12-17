@@ -12,8 +12,10 @@ import { pack } from "../pack/pack.ts";
 import { blender, hasKtx } from "./blender.ts";
 import { ensureSources, type SourceName } from "./sources.ts";
 
-const SETS: Record<string, { script: string; sources?: SourceName[] }> = {
+const SETS: Record<string, { script: string; sources?: SourceName[]; args?: string[] }> = {
   ratha: { script: "tools/blender/ratha.py" },
+  "horse-white": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "white"] },
+  "horse-bay": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "bay"] },
 };
 
 const [name = "", ...rest] = process.argv.slice(2);
@@ -28,7 +30,7 @@ rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 const blend = join(work, `${name}.blend`);
 console.log("1/3 building…");
-blender(["-b", "--factory-startup", "-P", set.script, "--", blend, ...(src ? [src] : [])]);
+blender(["-b", "--factory-startup", "-P", set.script, "--", blend, ...(src ? [src] : []), ...(set.args ?? [])]);
 console.log("2/3 rendering parts…");
 blender(["-b", blend, "-P", "tools/blender/render_parts.py", "--", join(work, "renders"), ...rest]);
 const ktx = hasKtx();

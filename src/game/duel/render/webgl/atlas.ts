@@ -2,7 +2,7 @@ import { Assets, ImageSource, Rectangle, Texture, setKTXTranscoderPath, type Tex
 import "pixi.js/ktx2";
 import { frameGeometry } from "@/game/assets/frames";
 import type { AtlasManifest, Pass } from "@/game/assets/manifest";
-import { fetchManifest, pageFiles, type PageFormat } from "@/game/assets/pages";
+import { DRAWN_PASSES, fetchManifest, pageFiles, type PageFormat } from "@/game/assets/pages";
 import { asset } from "@/game/engine/assets";
 import type { AssetLoader } from "@/game/engine/loader";
 
@@ -30,17 +30,19 @@ function useLocalTranscoder(): void {
 }
 
 /**
- * Load an atlas: manifest first (validated), then every page of every pass
- * through the shared asset loader, so the loading spinner sees real bytes.
+ * Load an atlas: manifest first (validated), then the pages of `passes`
+ * (by default those the game draws) through the shared asset loader, so the
+ * loading spinner sees real bytes.
  */
 export async function loadAtlas(
   manifestUrl: string,
   loader: AssetLoader,
   format: PageFormat = "ktx2",
   onProgress?: (fraction: number) => void,
+  passes: readonly Pass[] = DRAWN_PASSES,
 ): Promise<Atlas> {
   const manifest = await fetchManifest(manifestUrl, loader);
-  const items = pageFiles(manifest, manifestUrl, format);
+  const items = pageFiles(manifest, manifestUrl, format, passes);
   await loader.loadAll(items, (p) => onProgress?.(p.total ? p.loaded / p.total : 0));
 
   const sources = new Map<string, TextureSource>();

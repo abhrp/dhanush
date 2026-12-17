@@ -16,11 +16,22 @@ export interface PageFile {
   bytes?: number;
 }
 
-/** The files to download for an atlas, in the preferred format where the atlas has it. */
-export function pageFiles(manifest: AtlasManifest, manifestUrl: string, format: PageFormat = "ktx2"): PageFile[] {
+/**
+ * The passes the game draws today: beauty only. Normal maps are packed for
+ * live lighting (G4) but not downloaded until something uses them.
+ */
+export const DRAWN_PASSES: readonly Pass[] = ["beauty"];
+
+/** The files to download for an atlas's `passes`, in the preferred format where the atlas has it. */
+export function pageFiles(
+  manifest: AtlasManifest,
+  manifestUrl: string,
+  format: PageFormat = "ktx2",
+  passes: readonly Pass[] = DRAWN_PASSES,
+): PageFile[] {
   const base = manifestUrl.slice(0, manifestUrl.lastIndexOf("/") + 1);
   return manifest.pages.flatMap((page, i) =>
-    manifest.passes.map((pass) => {
+    manifest.passes.filter((p) => passes.includes(p)).map((pass) => {
       const f = page.files[pass]!;
       const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : format !== "png" && f.webp ? "webp" : "png";
       return { page: i, pass, kind, path: base + f[kind]!, bytes: f.bytes[kind] };
