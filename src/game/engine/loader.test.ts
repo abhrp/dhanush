@@ -53,7 +53,7 @@ describe("AssetLoader under a base path (as on GitHub Pages)", () => {
       asked.push(u);
       return chunked([4]);
     });
-    await loader.fetch("/atlases/fx/fx.json");
-    expect(asked).toEqual(["/dhanush/atlases/fx/fx.json"]);
+    await loader.fetch("/atlases/none/none.json");
+    expect(asked).toEqual(["/dhanush/atlases/none/none.json"]);
   });
 });

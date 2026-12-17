@@ -562,6 +562,18 @@ export default function DuelScreen() {
 
   const won = result?.winner === "player";
 
+  // Production: a service worker keeps the game's versioned files for good
+  // (public/sw.js), so a repeat visit loads them at once. ?nosw removes it.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    if (new URLSearchParams(window.location.search).has("nosw")) {
+      void navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => void r.unregister()));
+      void caches?.keys().then((ks) => ks.forEach((k) => void caches.delete(k)));
+      return;
+    }
+    navigator.serviceWorker.register(asset("/sw.js"), { scope: asset("/") }).catch(() => {});
+  }, []);
+
   // While the introduction is read (or heard), fetch what Begin will wait for:
   // the duel's atlas pages, the recorded sounds and the KTX2 transcoder. The
   // loader shares each file, so Begin picks up whatever is in flight or done
