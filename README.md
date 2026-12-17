@@ -196,7 +196,7 @@ In development, `window.__renderSfx("shoot")` renders a sound effect offline and
 
 ## Music
 
-Original score for Dhanush, supplied by the project author:
+Music made for Dhanush, generated with Google Gemini from the project author's prompts:
 
 - the intro screen theme (`public/music/narration.m4a`): narration, menus and results
 - the gameplay theme (`public/music/battle.m4a`): duels

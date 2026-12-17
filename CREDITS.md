@@ -8,8 +8,8 @@ An asset not listed here was made for this project.
 
 | Asset | Author | Licence | Changes |
 | --- | --- | --- | --- |
-| Intro screen theme (`public/music/narration.m4a`) | Supplied by the project author | Original score for Dhanush | Cut to loop seamlessly; 48 kbps HE-AAC |
-| Gameplay theme (`public/music/battle.m4a`) | Supplied by the project author | Original score for Dhanush | Cut to loop seamlessly; 48 kbps HE-AAC |
+| Intro screen theme (`public/music/narration.m4a`) | Generated with Google Gemini from the project author's prompt | Made for Dhanush (AI-generated) | Cut to loop seamlessly; 48 kbps HE-AAC |
+| Gameplay theme (`public/music/battle.m4a`) | Generated with Google Gemini from the project author's prompt | Made for Dhanush (AI-generated) | Cut to loop seamlessly; 48 kbps HE-AAC |
 
 ## Art
 

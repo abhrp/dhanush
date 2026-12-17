@@ -3,10 +3,10 @@ import type { Track } from "../engine/music";
 export type TrackName = "narration" | "battle";
 
 /**
- * Background score: the original score for Dhanush, supplied by the project
- * author (see public/music/CREDITS.txt). Each piece is cut to loop without a
- * seam (its fade-out crossfaded into its opening) and encoded as 48 kbps
- * HE-AAC.
+ * Background score made for Dhanush, generated with Google Gemini from the
+ * project author's prompts (see public/music/CREDITS.txt). Each piece is
+ * cut to loop without a seam (its fade-out crossfaded into its opening) and
+ * encoded as 48 kbps HE-AAC.
  */
 export const TRACKS: Record<TrackName, Track> = {
   /** Sanjaya's telling, menus and results. */
@@ -16,4 +16,4 @@ export const TRACKS: Record<TrackName, Track> = {
 };
 
 /** Shown on the results screen. */
-export const MUSIC_CREDIT = "Music: original score for Dhanush.";
+export const MUSIC_CREDIT = "Music generated with Google Gemini for Dhanush.";

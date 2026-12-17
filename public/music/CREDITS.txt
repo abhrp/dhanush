@@ -1,7 +1,8 @@
 Background music
 
 narration.m4a (intro screen, narration, menus and results) and battle.m4a
-(the duel): original score for Dhanush, supplied by the project author.
+(the duel): music made for Dhanush, generated with Google Gemini from the
+project author's prompts (AI-generated).
 
 Changes: the trailing silence of each piece was cut and its fade-out
 crossfaded into its opening, so it loops without a seam; lowered 1 dB and
