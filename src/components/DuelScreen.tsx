@@ -18,6 +18,7 @@ import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
+import { FieldBed } from "@/game/duel/ambience";
 import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
@@ -124,6 +125,7 @@ export default function DuelScreen() {
   const [spoken, setSpoken] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const hoofbeatsRef = useRef<Hoofbeats | null>(null);
+  const bedRef = useRef<FieldBed | null>(null);
   const loaderRef = useRef<AssetLoader | null>(null);
   /** The pending duel start while its assets load (null when none). */
   const [loading, setLoading] = useState<{
@@ -172,6 +174,9 @@ export default function DuelScreen() {
     samplesRef.current = samples;
     const hoofbeats = new Hoofbeats(samples);
     hoofbeatsRef.current = hoofbeats;
+    // The field's ambience and each chariot's wheels, synthesized.
+    const bed = new FieldBed();
+    bedRef.current = bed;
     const sound: SoundSink = {
       play(name, pan) {
         const o = audio.output;
@@ -183,6 +188,11 @@ export default function DuelScreen() {
       hooves(side, speed, pan) {
         const ctx = audio.musicOutput?.ctx;
         if (ctx) hoofbeats.update(side, audio.isMuted ? 0 : speed, pan, ctx, audio.output?.out ?? null);
+        if (ctx) bed.wheels(side, audio.isMuted ? 0 : speed, pan, ctx);
+      },
+      field(light, wind) {
+        const ctx = audio.musicOutput?.ctx;
+        if (ctx) bed.update(light, wind, ctx, audio.isMuted ? null : (audio.output?.out ?? null));
       },
     };
     const game = createDuelGame({ duel: JOURNEYS.arjuna[0], sound, blood: savedBlood, reduceFlashes: savedCalm });
@@ -207,6 +217,7 @@ export default function DuelScreen() {
           }
           engine.pause();
           audio.stopAll(0.4); // let the death call fade, not cut
+          bed.stop(audio.musicOutput?.ctx); // its sources end with the round's bus
           setResult({ winner: e.winner, stats: e.stats });
           setStatus("over");
         }
@@ -226,6 +237,8 @@ export default function DuelScreen() {
       audioRef.current = null;
       musicRef.current = null;
       hoofbeatsRef.current?.stop();
+      bedRef.current?.stop();
+      bedRef.current = null;
       narratorRef.current?.stop();
       narratorRef.current = null;
       hoofbeatsRef.current = null;

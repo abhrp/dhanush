@@ -684,6 +684,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       for (const f of Object.values(sim.fighters)) {
         options.sound?.hooves?.(f.side, silenced ? 0 : Math.abs(f.vx), ((f.x / STAGE_W) * 2 - 1) * 0.7);
       }
+      options.sound?.field?.(scene.light, sim.air.wind);
       shake = Math.max(0, shake - dt * 30);
       flash = Math.max(0, flash - dt * 2.5);
 

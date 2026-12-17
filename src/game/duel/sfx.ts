@@ -1,3 +1,4 @@
+import type { TimeOfDay } from "../data/art";
 /**
  * Synthesized sound effects (Web Audio). No audio files: everything is
  * built from oscillators and filtered noise, so it works offline and on
@@ -38,6 +39,8 @@ export interface SoundSink {
   play(name: SoundName, pan?: number): void;
   /** A chariot's horses at this speed (px/s), every step (optional: recorded hoofbeats). */
   hooves?(side: "player" | "enemy", speed: number, pan: number): void;
+  /** The field's bed every step: the duel's time of day and the wind (px/s²) (optional, ambience.ts). */
+  field?(light: TimeOfDay, wind: number): void;
 }
 
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
