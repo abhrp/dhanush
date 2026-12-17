@@ -22,8 +22,10 @@ export function validateManifest(input: unknown): string[] {
     if (!(p.w > 0 && p.h > 0)) err(`page ${i}: bad size`);
     for (const pass of passes) {
       const f = p.files?.[pass];
-      if (!f || typeof f.png !== "string") err(`page ${i}: no ${pass} file`);
-      else if (!(f.bytes?.png > 0)) err(`page ${i}: ${pass} size unknown`);
+      // A page ships as WebP (and KTX2), or as PNG where there is no WebP.
+      const kind = !f ? undefined : typeof f.webp === "string" ? "webp" : typeof f.png === "string" ? "png" : undefined;
+      if (!f || !kind) err(`page ${i}: no ${pass} file`);
+      else if (!((f.bytes?.[kind] ?? 0) > 0)) err(`page ${i}: ${pass} size unknown`);
     }
   });
 

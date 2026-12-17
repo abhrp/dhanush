@@ -78,7 +78,7 @@ export function checkBudgets(
           if (actual === undefined) failures.push(`${path}: missing ${dir + file}`);
           else if (actual !== f.bytes[kind]) failures.push(`${path}: ${file} is ${actual} bytes, manifest says ${f.bytes[kind]}`);
         }
-        preferred += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png;
+        preferred += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png ?? 0;
       }
     }
     row(`atlas ${m.name}`, preferred, BUDGETS.atlasSet);
@@ -94,7 +94,7 @@ export function checkBudgets(
       }
       for (const page of m.pages) {
         const f = page.files.beauty;
-        if (f) bytes += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png;
+        if (f) bytes += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png ?? 0;
       }
     }
     for (const p of beginWait.files) bytes += sizes.get(p) ?? 0;

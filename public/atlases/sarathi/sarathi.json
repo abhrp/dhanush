@@ -12,9 +12,7 @@
    "h": 96,
    "files": {
     "beauty": {
-     "png": "sarathi-0.png",
      "bytes": {
-      "png": 14042,
       "webp": 3762,
       "ktx2": 4861
      },
@@ -22,9 +20,7 @@
      "ktx2": "sarathi-0.ktx2"
     },
     "normal": {
-     "png": "sarathi-0.normal.png",
      "bytes": {
-      "png": 14561,
       "webp": 8908,
       "ktx2": 7890
      },

@@ -10,7 +10,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 
@@ -21,7 +21,7 @@ const OUT = "src/game/data/asset-versions.json";
 
 /** The committed files under a folder (not local, gitignored ones such as the test atlas), so every checkout agrees. */
 function tracked(dir: string): string[] {
-  return execFileSync("git", ["ls-files", "-z", "--", dir], { encoding: "utf8" }).split("\0").filter(Boolean);
+  return execFileSync("git", ["ls-files", "-z", "--", dir], { encoding: "utf8" }).split("\0").filter((f) => f && existsSync(f));
 }
 
 const hash = (file: string) => createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 10);

@@ -33,8 +33,8 @@ export function pageFiles(
   return manifest.pages.flatMap((page, i) =>
     manifest.passes.filter((p) => passes.includes(p)).map((pass) => {
       const f = page.files[pass]!;
-      const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : format !== "png" && f.webp ? "webp" : "png";
-      return { page: i, pass, kind, path: base + f[kind]!, bytes: f.bytes[kind] };
+      const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : (format !== "png" || !f.png) && f.webp ? "webp" : "png";
+      return { page: i, pass, kind, path: base + f[kind]!, bytes: f.bytes[kind] ?? 0 };
     }),
   );
 }

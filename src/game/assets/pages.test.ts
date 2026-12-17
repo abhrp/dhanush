@@ -24,6 +24,14 @@ const manifest = (): AtlasManifest => ({
 });
 
 describe("pageFiles", () => {
+  it("serves WebP where a page ships no PNG, even when PNG is asked for", () => {
+    const m = manifest();
+    m.pages[0].files.beauty = { webp: "t-0.webp", ktx2: "t-0.ktx2", bytes: { webp: 20, ktx2: 10 } };
+    for (const format of ["webp", "png"] as const) {
+      expect(pageFiles(m, "/atlases/t/t.json", format, ["beauty"]).map((f) => [f.kind, f.path, f.bytes])).toEqual([["webp", "/atlases/t/t-0.webp", 20]]);
+    }
+  });
+
   it("picks the preferred format where the atlas has it, next to the manifest", () => {
     const m = manifest();
     expect(pageFiles(m, "/atlases/t/t.json", "ktx2", ["beauty", "normal"]).map((f) => [f.path, f.bytes])).toEqual([

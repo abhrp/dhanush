@@ -12,9 +12,7 @@
    "h": 1940,
    "files": {
     "beauty": {
-     "png": "horse-white-0.png",
      "bytes": {
-      "png": 4318131,
       "webp": 696518,
       "ktx2": 642891
      },
@@ -22,9 +20,7 @@
      "ktx2": "horse-white-0.ktx2"
     },
     "normal": {
-     "png": "horse-white-0.normal.png",
      "bytes": {
-      "png": 5333545,
       "webp": 2962740,
       "ktx2": 2271159
      },
@@ -38,9 +34,7 @@
    "h": 248,
    "files": {
     "beauty": {
-     "png": "horse-white-1.png",
      "bytes": {
-      "png": 299461,
       "webp": 47098,
       "ktx2": 55757
      },
@@ -48,9 +42,7 @@
      "ktx2": "horse-white-1.ktx2"
     },
     "normal": {
-     "png": "horse-white-1.normal.png",
      "bytes": {
-      "png": 400032,
       "webp": 208302,
       "ktx2": 173000
      },

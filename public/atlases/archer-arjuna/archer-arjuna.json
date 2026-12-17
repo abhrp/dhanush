@@ -12,9 +12,7 @@
    "h": 1868,
    "files": {
     "beauty": {
-     "png": "archer-arjuna-0.png",
      "bytes": {
-      "png": 801975,
       "webp": 232516,
       "ktx2": 176626
      },
@@ -22,9 +20,7 @@
      "ktx2": "archer-arjuna-0.ktx2"
     },
     "normal": {
-     "png": "archer-arjuna-0.normal.png",
      "bytes": {
-      "png": 783033,
       "webp": 486942,
       "ktx2": 397205
      },

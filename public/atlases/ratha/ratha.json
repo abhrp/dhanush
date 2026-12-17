@@ -12,9 +12,7 @@
    "h": 400,
    "files": {
     "beauty": {
-     "png": "ratha-0.png",
      "bytes": {
-      "png": 102957,
       "webp": 26752,
       "ktx2": 27655
      },
@@ -22,9 +20,7 @@
      "ktx2": "ratha-0.ktx2"
     },
     "normal": {
-     "png": "ratha-0.normal.png",
      "bytes": {
-      "png": 99986,
       "webp": 71982,
       "ktx2": 55112
      },

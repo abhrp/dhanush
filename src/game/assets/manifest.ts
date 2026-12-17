@@ -20,11 +20,12 @@ export interface AtlasPage {
 }
 
 export interface PageFiles {
-  png: string;
+  /** Only where there is no WebP (packed with --no-webp, or --png to keep both): every WebGL2 browser decodes WebP. */
+  png?: string;
   webp?: string;
   ktx2?: string;
   /** Sizes in bytes, for budgets and the loading spinner. */
-  bytes: { png: number; webp?: number; ktx2?: number };
+  bytes: { png?: number; webp?: number; ktx2?: number };
 }
 
 export interface AtlasFrame {

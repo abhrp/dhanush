@@ -12,9 +12,7 @@
    "h": 80,
    "files": {
     "beauty": {
-     "png": "fx-0.png",
      "bytes": {
-      "png": 36382,
       "webp": 14758,
       "ktx2": 13346
      },
@@ -22,9 +20,7 @@
      "ktx2": "fx-0.ktx2"
     },
     "normal": {
-     "png": "fx-0.normal.png",
      "bytes": {
-      "png": 12356,
       "webp": 10404,
       "ktx2": 17072
      },

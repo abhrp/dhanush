@@ -4,7 +4,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { alphaBox, ktxTool, pack } from "./pack.ts";
 
 const hasKtx = (() => {
@@ -38,7 +38,7 @@ describe("pack", () => {
       JSON.stringify({ scale: 2, pivots: { "*": [100, 150] }, animations: { run: { frames: "run/run_*", fps: 12, events: { hoof: [2, 5] } } } }),
     );
     const out = join(dir, "out");
-    const m = await pack({ input, out, name: "test", maxSize: 256, padding: 2 });
+    const m = await pack({ input, out, name: "test", maxSize: 256, padding: 2, png: true });
 
     expect(m.passes).toEqual(["beauty", "normal"]);
     expect(m.scale).toBe(2);
@@ -51,7 +51,7 @@ describe("pack", () => {
     expect(f.pivot).toEqual([100, 150]);
     for (const p of m.pages) {
       for (const pass of m.passes) {
-        expect(existsSync(join(out, p.files[pass]!.png))).toBe(true);
+        expect(existsSync(join(out, p.files[pass]!.png!))).toBe(true);
         expect(existsSync(join(out, p.files[pass]!.webp!))).toBe(true);
       }
     }
@@ -64,8 +64,21 @@ describe("pack", () => {
       const i = ((f.y + f.h / 2) * page.w + f.x + f.w / 2) * 4;
       return [data[i], data[i + 1], data[i + 2], data[i + 3]];
     };
-    expect(await at(page.files.beauty!.png)).toEqual([0xc0, 0x40, 0x20, 255]);
-    expect(await at(page.files.normal!.png)).toEqual([0x80, 0x80, 0xff, 255]);
+    expect(await at(page.files.beauty!.png!)).toEqual([0xc0, 0x40, 0x20, 255]);
+    expect(await at(page.files.normal!.png!)).toEqual([0x80, 0x80, 0xff, 255]);
+    // Lossless WebP keeps data passes exact.
+    expect(await at(page.files.normal!.webp!)).toEqual([0x80, 0x80, 0xff, 255]);
+
+    // By default PNG pages are not shipped beside WebP ones, and an earlier pack's are removed.
+    const lean = await pack({ input, out, name: "test", maxSize: 256, padding: 2 });
+    for (const p of lean.pages) {
+      for (const pass of lean.passes) {
+        expect(p.files[pass]!.png).toBeUndefined();
+        expect(p.files[pass]!.bytes.png).toBeUndefined();
+        expect(existsSync(join(out, p.files[pass]!.webp!))).toBe(true);
+      }
+    }
+    expect(readdirSync(out).filter((f) => f.endsWith(".png"))).toEqual([]);
   });
 
   // Needs KTX-Software's `ktx` (not installed in CI).

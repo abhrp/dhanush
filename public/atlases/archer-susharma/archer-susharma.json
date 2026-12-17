@@ -12,9 +12,7 @@
    "h": 1740,
    "files": {
     "beauty": {
-     "png": "archer-susharma-0.png",
      "bytes": {
-      "png": 725710,
       "webp": 201540,
       "ktx2": 159057
      },
@@ -22,9 +20,7 @@
      "ktx2": "archer-susharma-0.ktx2"
     },
     "normal": {
-     "png": "archer-susharma-0.normal.png",
      "bytes": {
-      "png": 726177,
       "webp": 438402,
       "ktx2": 361972
      },

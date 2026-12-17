@@ -30,6 +30,7 @@ import {
   type AtlasAnimation,
   type AtlasFrame,
   type AtlasManifest,
+  type PageFiles,
   type Pass,
 } from "../../src/game/assets/manifest.ts";
 import { validateManifest } from "../../src/game/assets/validate.ts";
@@ -61,6 +62,8 @@ export interface PackArgs {
   padding?: number;
   pot?: boolean;
   webp?: boolean;
+  /** Keep PNG pages beside the WebP ones (by default PNG is written only without WebP). */
+  png?: boolean;
   /** Also encode KTX2 (Basis Universal) pages with KTX-Software's `ktx`. */
   ktx2?: boolean;
 }
@@ -115,9 +118,13 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
       const base = `${name}-${pi}${PASS_SUFFIX[pass]}`;
       const img = sharp({ create: { width: page.w, height: page.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
         .composite(layers);
-      const png = await img.clone().png({ compressionLevel: 9, palette: false }).toBuffer();
-      writeFileSync(join(a.out, `${base}.png`), png);
-      const files = { png: `${base}.png`, bytes: { png: png.length } } as AtlasManifest["pages"][number]["files"][Pass] & object;
+      const files: PageFiles = { bytes: {} };
+      if (a.png || a.webp === false) {
+        const png = await img.clone().png({ compressionLevel: 9, palette: false }).toBuffer();
+        writeFileSync(join(a.out, `${base}.png`), png);
+        files.png = `${base}.png`;
+        files.bytes.png = png.length;
+      } else rmSync(join(a.out, `${base}.png`), { force: true }); // from an earlier pack
       if (a.webp !== false) {
         // Data passes (normals, masks) must stay exact: lossless WebP for them.
         const webp = await img.clone().webp(pass === "beauty" || pass === "emission" ? { quality: 90, alphaQuality: 100 } : { lossless: true }).toBuffer();
@@ -257,14 +264,14 @@ if (import.meta.main) {
   };
   const [input, out] = argv.filter((x, i) => !x.startsWith("--") && !argv[i - 1]?.match(/^--(name|max|padding)$/));
   if (!input || !out) {
-    console.error("Usage: node tools/pack/pack.ts <renders dir> <out dir> [--name set] [--max 2048] [--padding 2] [--pot] [--no-webp] [--ktx2]");
+    console.error("Usage: node tools/pack/pack.ts <renders dir> <out dir> [--name set] [--max 2048] [--padding 2] [--pot] [--no-webp] [--png] [--ktx2]");
     process.exit(1);
   }
   const m = await pack({
     input, out, name: flag("name"),
     maxSize: flag("max") ? Number(flag("max")) : undefined,
     padding: flag("padding") ? Number(flag("padding")) : undefined,
-    pot: argv.includes("--pot"), webp: !argv.includes("--no-webp"), ktx2: argv.includes("--ktx2"),
+    pot: argv.includes("--pot"), webp: !argv.includes("--no-webp"), png: argv.includes("--png"), ktx2: argv.includes("--ktx2"),
   });
   const sum = (k: "png" | "webp" | "ktx2") => m.pages.flatMap((p) => Object.values(p.files)).reduce((s, f) => s + (f?.bytes[k] ?? 0), 0);
   const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
