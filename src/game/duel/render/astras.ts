@@ -4,6 +4,7 @@ import { SCORCH_RGB, type Fx } from "../fx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf } from "../layout";
 import type { Arrow, Fighter } from "../sim";
 import { drawAstraArrow } from "./astraArrows";
+import { rgbOf, type PointLight } from "./lights";
 
 /*
  * Astra spectacle: fireballs, deluges, gales, blinding light, thunder and
@@ -559,6 +560,46 @@ export class AstraFx {
   }
 
   /** How dark the sky is (0–1) while a Brahmastra flies, for renderers. */
+  /**
+   * The lights the astras cast now (stage px): fire bursts and burning
+   * discs, lightning, the glory of the divine weapons, and every astra arrow
+   * in flight glowing in its colour. Brightest at the start, fading with age.
+   */
+  lights(arrows: readonly Arrow[]): PointLight[] {
+    const out: PointLight[] = [];
+    for (const e of this.effects) {
+      const k = 1 - e.age / e.dur;
+      const at = (radius: number, colour: string, intensity: number) =>
+        out.push({ x: e.x, y: e.y, radius, colour: rgbOf(colour), intensity: intensity * k });
+      switch (e.kind) {
+        case "fireball":
+          at(320, "#ff9a3a", 1.6);
+          break;
+        case "bolt":
+          at(420, "#cfe2ff", 2.2 * k); // a flash: falls off fast
+          break;
+        case "glory":
+        case "brahma":
+          at(480, "#ffe6a0", 1.4);
+          break;
+        case "rays":
+          at(300, "#fff0b0", 1.0);
+          break;
+        case "ring":
+          at(240, e.color, 0.9);
+          break;
+        case "venom":
+          at(180, "#3ddc84", 0.5);
+          break;
+      }
+    }
+    for (const a of arrows) {
+      const id = a.astra ?? a.from;
+      if (id) out.push({ x: a.x, y: a.y, radius: a.astra ? 190 : 120, colour: rgbOf(ASTRA[id].glow), intensity: a.astra ? 1.1 : 0.6 });
+    }
+    return out;
+  }
+
   get darkness(): number {
     return this.dim;
   }

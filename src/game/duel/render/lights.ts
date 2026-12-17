@@ -93,3 +93,36 @@ export function lightAt(rig: LightRig, n: Vec3): [number, number, number] {
     number,
   ];
 }
+
+/** A light in the world (stage px): fire, lightning, a torch. Lights the actors from their normals and glows on the field. */
+export interface PointLight {
+  x: number;
+  y: number;
+  /** Reach, px: the light falls to nothing there. */
+  radius: number;
+  colour: RGB;
+  intensity: number;
+}
+
+/** At most this many point lights shade the actors (the shader's array); the brightest win. */
+export const MAX_POINT_LIGHTS = 8;
+
+/** The lights that count this frame: the strongest few, by intensity × reach. */
+export function strongest(lights: readonly PointLight[], n = MAX_POINT_LIGHTS): PointLight[] {
+  return lights
+    .filter((l) => l.intensity > 0.01 && l.radius > 1)
+    .sort((a, b) => b.intensity * b.radius - a.intensity * a.radius)
+    .slice(0, n);
+}
+
+/** "#rrggbb" → 0–1 components. */
+export function rgbOf(hex: string): RGB {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** A torch's flicker (0.75–1), smooth and never repeating exactly. */
+export function flicker(time: number, seed: number): number {
+  const f = Math.sin(time * 9.1 + seed) * 0.5 + Math.sin(time * 14.3 + seed * 2.1) * 0.3 + Math.sin(time * 23.7 + seed * 3.7) * 0.2;
+  return 0.875 + 0.125 * f;
+}

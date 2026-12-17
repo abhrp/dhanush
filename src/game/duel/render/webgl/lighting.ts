@@ -9,7 +9,7 @@ import {
   UniformGroup,
   type Renderer,
 } from "pixi.js";
-import { lightAt, type LightRig } from "../lights";
+import { MAX_POINT_LIGHTS, lightAt, type LightRig, type PointLight } from "../lights";
 import { twin } from "./atlas";
 
 /**
@@ -48,20 +48,38 @@ uniform vec3 uRim;
 uniform vec3 uBase;
 uniform float uStrength;
 uniform float uDebug;
+// Point lights: x, y and reach in screen px, intensity; and colour.
+uniform highp vec4 uPoints[${MAX_POINT_LIGHTS}];
+uniform vec3 uPointColours[${MAX_POINT_LIGHTS}];
+uniform float uPointCount;
+
+vec3 points(vec3 n, vec2 g) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
+    if (float(i) >= uPointCount) break;
+    vec4 p = uPoints[i];
+    vec2 d = p.xy - g;
+    float att = max(0.0, 1.0 - length(d) / p.z);
+    vec3 l = normalize(vec3(d.x, -d.y, p.z * 0.25));
+    sum += uPointColours[i] * p.w * att * att * (max(dot(n, l), 0.0) * 0.7 + 0.3);
+  }
+  return sum;
+}
 
 void main() {
   vec4 c = texture(uTexture, vTextureCoord);
   vec2 g = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
   vec4 nm = texture(uNormals, g / uScreen);
   if (uDebug > 0.5) { finalColor = vec4(nm.rgb, 1.0) * c.a; return; }
-  // No normal here (nothing drawn, or a part without a normal map, drawn black): leave as is.
-  if (c.a <= 0.0 || nm.a < 0.5 || nm.b < 0.25) { finalColor = vec4(c.rgb * uBase, c.a); return; }
+  if (c.a <= 0.0) { finalColor = c; return; }
+  // No normal here (a part without a normal map, drawn black): the flat light, facing the camera.
+  if (nm.a < 0.5 || nm.b < 0.25) { finalColor = vec4(c.rgb * (uBase + points(vec3(0.0, 0.0, 1.0), g)), c.a); return; }
   vec3 n = normalize(nm.rgb / nm.a * 2.0 - 1.0);
   if ((g.x < uSplit ? uFlip.x : uFlip.y) > 0.5) n.x = -n.x;
   vec3 light = mix(uGround, uSky, n.y * 0.5 + 0.5)
     + uKeyColour * max(dot(n, uKeyDir), 0.0)
     + uRim * pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
-  finalColor = vec4(c.rgb * mix(uBase, light, uStrength), c.a);
+  finalColor = vec4(c.rgb * (mix(uBase, light, uStrength) + points(n, g)), c.a);
 }
 `;
 
@@ -96,12 +114,31 @@ export class ActorLighting {
       uBase: { value: new Float32Array([1, 1, 1]), type: "vec3<f32>" },
       uStrength: { value: 0, type: "f32" },
       uDebug: { value: 0, type: "f32" },
+      uPoints: { value: new Float32Array(4 * MAX_POINT_LIGHTS), type: "vec4<f32>", size: MAX_POINT_LIGHTS },
+      uPointColours: { value: new Float32Array(3 * MAX_POINT_LIGHTS), type: "vec3<f32>", size: MAX_POINT_LIGHTS },
+      uPointCount: { value: 0, type: "f32" },
     });
     this.filter = new Filter({
       glProgram: GlProgram.from({ vertex: defaultFilterVert, fragment: FRAGMENT, name: "actor-lighting" }),
       resources: { lightUniforms: this.uniforms, uNormals: RenderTexture.EMPTY.source },
     });
     this.filter.enabled = false;
+  }
+
+  /** This frame's point lights (already the strongest few), in world px, placed through `layerToScreen`. */
+  setPoints(lights: readonly PointLight[], layerToScreen: Matrix): void {
+    const u = this.uniforms.uniforms;
+    const pos = u.uPoints as Float32Array;
+    const col = u.uPointColours as Float32Array;
+    const scale = Math.hypot(layerToScreen.a, layerToScreen.b);
+    const n = Math.min(lights.length, MAX_POINT_LIGHTS);
+    for (let i = 0; i < n; i++) {
+      const l = lights[i];
+      const p = layerToScreen.apply({ x: l.x, y: l.y });
+      pos.set([p.x, p.y, l.radius * scale, l.intensity], i * 4);
+      col.set(l.colour, i * 3);
+    }
+    u.uPointCount = n;
   }
 
   /** Light for the scene's time of day. */

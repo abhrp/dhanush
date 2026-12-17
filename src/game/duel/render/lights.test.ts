@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIGHTS, lightAt, type Vec3 } from "./lights";
+import { LIGHTS, MAX_POINT_LIGHTS, flicker, lightAt, rgbOf, strongest, type Vec3 } from "./lights";
 
 const luma = ([r, g, b]: readonly number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const FACING: Vec3 = [0, 0, 1];
@@ -37,6 +37,23 @@ describe("light rigs", () => {
     for (const rig of Object.values(LIGHTS)) {
       expect(Math.sign(rig.shadow.skew)).toBe(-Math.sign(rig.key.dir[0]));
       expect(Math.sign(rig.shadow.drop)).toBe(-Math.sign(rig.key.dir[2]));
+    }
+  });
+
+  it("keeps the strongest point lights, at most eight", () => {
+    const l = (intensity: number, radius = 100) => ({ x: 0, y: 0, radius, colour: [1, 1, 1] as const, intensity });
+    const many = Array.from({ length: 12 }, (_, i) => l(i / 10));
+    const kept = strongest(many);
+    expect(kept).toHaveLength(MAX_POINT_LIGHTS);
+    expect(kept[0].intensity).toBeCloseTo(1.1);
+    expect(strongest([l(0), l(0.5, 0)])).toEqual([]);
+  });
+
+  it("reads colours and flickers torches within bounds", () => {
+    expect(rgbOf("#ff8000")).toEqual([1, 128 / 255, 0]);
+    for (let t = 0; t < 10; t += 0.37) {
+      expect(flicker(t, 1)).toBeGreaterThanOrEqual(0.75);
+      expect(flicker(t, 1)).toBeLessThanOrEqual(1);
     }
   });
 });
