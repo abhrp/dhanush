@@ -33,6 +33,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.append(os.path.dirname(__file__))
+import costume  # noqa: E402
 import human  # noqa: E402
 import kit  # noqa: E402
 
@@ -70,6 +71,8 @@ LOOK = json.loads(argv[argv.index("--look") + 1]) if "--look" in argv else LOOKS
 LOOK.setdefault("beard", None)
 LOOK.setdefault("gem", False)
 LOOK.setdefault("hair_colour", None)
+# The redesigned costume (docs/CHARACTER_PLAN.md): kavacha with shoulder guards, uttariya, haar, the new crowns.
+V2 = LOOK.get("costume") == 2
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -78,7 +81,7 @@ dress = bpy.data.collections.new("dress")
 scene.collection.children.link(dress)
 
 # ── The man ─────────────────────────────────────────────────────────────────
-body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"])
+body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"], targets=LOOK.get("targets"))
 human.tint_images(body, hsv=LOOK["tone"])
 rest = human.rest_positions(body)
 bones = human.dominant_bones(body, arm)
@@ -122,9 +125,23 @@ metal = METALS[LOOK["armour"]]()
 trim = kit.gold("trim_gold")
 robe = kit.cloth("robe", srgb(LOOK["robe"]))
 sash_mat = kit.cloth("sash", srgb(LOOK["trim"]), roughness=0.6)
-armour = human.shell(body, "armour", "dress.armour", 0.012, 0.008, metal)
+v2_body, v2_aim, v2_holdout = [], [], []
+skin_bones = costume.solid_bones(body, bones) if V2 else bones
+if V2:
+    kav_body, kav_aim = costume.kavacha(body, arm, rest, skin_bones, band, TORSO, metal, trim, dress, HEIGHT)
+    armour = kav_body[0]
+    v2_body += kav_body[1:]
+    v2_aim += kav_aim
+    v2_holdout.append(kav_body[4])  # the belt
+else:
+    armour = human.shell(body, "armour", "dress.armour", 0.012, 0.008, metal)
 sash = human.shell(body, "sash", "dress.sash", 0.022, 0.01, sash_mat)
-dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.03, 0.008, robe)
+dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.036 if V2 else 0.03, 0.008, robe)
+if V2:
+    v2_body += costume.dhoti_pleats(rest, skin_bones, robe, trim, arm, dress, HEIGHT)
+    drape = costume.uttariya(body, arm, rest, skin_bones, TORSO, kit.cloth("uttariya", srgb(LOOK.get("uttariya", LOOK["trim"])), roughness=0.7), dress, HEIGHT)
+    v2_body += drape
+    v2_holdout.append(drape[0])
 
 # Plates on the armour: horizontal bands in the bump.
 nt = metal.node_tree
@@ -136,6 +153,10 @@ bump = nt.nodes.new("ShaderNodeBump")
 bump.inputs["Strength"].default_value = 0.35
 nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
 nt.links.new(bump.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])
+if V2:  # a plate, not lamellar bands: engraved scrollwork instead
+    for n in (wave, bump):
+        nt.nodes.remove(n)
+    costume.filigree(metal, 60, 0.08)
 
 head_pts = [rest[i] for i, b in enumerate(bones) if b == "head"]
 hair = extras.get(LOOK["hair"])
@@ -192,7 +213,9 @@ CROWNS = {
     "helm": [(1.04, -0.03), (1.06, 0.01), (0.98, 0.06), (0.78, 0.11), (0.5, 0.145), (0.16, 0.16), (0.06, 0.2), (0.01, 0.23)],
 }
 crown_parts = []
-if LOOK["crown"] == "jata":
+if V2 and LOOK["crown"] in costume.TIERS:
+    crown_parts += costume.crown(LOOK["crown"], arm, centre, sx, sy, ring_z, dress, HEIGHT)
+elif LOOK["crown"] == "jata":
     # A brahmin warrior's jata: the hair gathered high in a knot, bound with a gold band.
     top_c = Vector((centre.x, centre.y + sy * 0.1, top - 0.03))
     knot = human.lathe("crown", [(0.62, 0.0), (0.66, 0.03), (0.6, 0.06), (0.44, 0.09), (0.22, 0.11), (0.04, 0.12)], top_c, sx, sy, hair_mat, dress)
@@ -211,7 +234,7 @@ if LOOK["gem"]:
     em = jewel.data.materials[0].node_tree.nodes["Principled BSDF"]
     em.inputs["Emission Color"].default_value = (0.75, 0.88, 1.0, 1)
     em.inputs["Emission Strength"].default_value = 3.0
-elif LOOK["crown"] in ("jata", "helm"):
+elif LOOK["crown"] in ("jata", "helm") or (V2 and LOOK["crown"] in costume.TIERS):
     jewel = None
 else:
     front = Vector((centre.x, centre.y - sy * 1.04, ring_z + 0.035))
@@ -238,9 +261,17 @@ if LOOK["beard"]:
         human.skin_to_bone(tail, arm, "head")
         beard.append(tail)
 
+if LOOK.get("moustache"):
+    beard += costume.moustache(body, arm, rest, skin_bones, hair_mat, HEIGHT)
 neck = human.bone_point(arm, "neck_01")
-necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
-human.skin_to_bone(necklace, arm, "spine_03")
+if V2:
+    haar = costume.haar(arm, rest, skin_bones, trim, dress, HEIGHT, pendant_mat=costume.jewel("pendant_ruby", (0.45, 0.02, 0.04)))
+    necklace = haar[0]
+    v2_body += haar[1:]
+    v2_aim += costume.kundala(arm, trim, costume.jewel("kundala_ruby", (0.45, 0.02, 0.04)), dress, HEIGHT)
+else:
+    necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
+    human.skin_to_bone(necklace, arm, "spine_03")
 for side, sgn in (("l", 1), ("r", -1)):
     a0, a1 = human.bone_point(arm, f"upperarm_{side}", 0), human.bone_point(arm, f"upperarm_{side}", 1)
     band_ = human.torus(f"armlet_{side}", a0.lerp(a1, 0.38), 0.05, 0.008, a1 - a0, trim, dress)
@@ -248,9 +279,10 @@ for side, sgn in (("l", 1), ("r", -1)):
     f0, f1 = human.bone_point(arm, f"lowerarm_{side}", 0), human.bone_point(arm, f"lowerarm_{side}", 1)
     cuff = human.torus(f"bracelet_{side}", f0.lerp(f1, 0.86), 0.034, 0.007, f1 - f0, trim, dress)
     human.skin_to_bone(cuff, arm, f"lowerarm_{side}")
-    ear = human.bone_point(arm, "head") + Vector((0.074 * sgn, 0.0, 0.0))
-    ring_ = human.torus(f"kundala_{side}", ear, 0.016, 0.004, (1, 0, 0), trim, dress)
-    human.skin_to_bone(ring_, arm, "head")
+    if not V2:
+        ear = human.bone_point(arm, "head") + Vector((0.074 * sgn, 0.0, 0.0))
+        ring_ = human.torus(f"kundala_{side}", ear, 0.016, 0.004, (1, 0, 0), trim, dress)
+        human.skin_to_bone(ring_, arm, "head")
 
 # Quiver on the back, over the right shoulder, with fletchings.
 leather = kit.plain("leather", (0.16, 0.07, 0.03), roughness=0.55)
@@ -418,18 +450,19 @@ for o in (wrist_l, wrist_r, *anchor.values(), *[b for b, _, _ in bows]):
 
 # ── Parts ───────────────────────────────────────────────────────────────────
 c_body = kit.part("body", scene)
-for o in (torso, armour, sash, dhoti, quiver, necklace, *[o for o in dress.objects if o.name.startswith("fletch")]):
+for o in (torso, armour, sash, dhoti, quiver, necklace, *v2_body, *[o for o in dress.objects if o.name.startswith("fletch")]):
     c_body.objects.link(o)
 c_body.objects.link(pivot_body)
 
 c_aim = kit.part("aim", scene)
-aim_objs = [upper, *crown_parts, *([jewel] if jewel else []), *beard, *extras.values(), *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "kundala", "bow"))]]
+aim_objs = [upper, *crown_parts, *([jewel] if jewel else []), *beard, *extras.values(), *v2_aim,
+            *[o for o in dress.objects if o.name.startswith(("armlet", "bracelet", "bow")) or (not V2 and o.name.startswith("kundala"))]]
 for o in aim_objs:
     c_aim.objects.link(o)
-for o in (torso, armour, sash, quiver):
+for o in (torso, armour, sash, quiver, *v2_holdout):
     if o.name not in c_aim.objects:
         c_aim.objects.link(o)
-c_aim["holdout"] = ",".join(o.name for o in (torso, armour, sash, quiver))
+c_aim["holdout"] = ",".join(o.name for o in (torso, armour, sash, quiver, *v2_holdout))
 c_aim["frames"] = [1, frame - 1]
 c_aim["fps"] = 1
 c_aim["loop"] = False

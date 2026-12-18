@@ -31,12 +31,14 @@ def mpfb():
     return HumanService
 
 
-def make_human(phenotype, skin, hair=None, eyebrows="eyebrow001", rig="game_engine"):
+def make_human(phenotype, skin, hair=None, eyebrows="eyebrow001", rig="game_engine", targets=None):
     """A rigged human from MPFB's system assets. Returns (body, rig, {asset: object})."""
     HumanService = mpfb()
     info = HumanService._create_default_human_info_dict()
     info["phenotype"] = phenotype
     info["rig"] = rig
+    # Face and body shaping beyond the phenotype: [{"target": "chin-width-incr", "value": 0.4}, ...]
+    info["targets"] = list(targets or [])
     info["eyes"] = "low-poly/low-poly.mhclo"
     info["eyebrows"] = f"{eyebrows}/{eyebrows}.mhclo" if eyebrows else ""
     info["eyelashes"] = ""
