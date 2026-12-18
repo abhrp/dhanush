@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3080,
-      "ktx2": 4645
+      "webp": 3038,
+      "ktx2": 4640
      },
      "webp": "sarathi-bhima-0.webp",
      "ktx2": "sarathi-bhima-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 8886,
-      "ktx2": 7851
+      "webp": 8864,
+      "ktx2": 7834
      },
      "webp": "sarathi-bhima-0.normal.webp",
      "ktx2": "sarathi-bhima-0.normal.ktx2"

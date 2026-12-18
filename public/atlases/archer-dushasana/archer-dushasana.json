@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 220146,
-      "ktx2": 172045
+      "webp": 220426,
+      "ktx2": 172456
      },
      "webp": "archer-dushasana-0.webp",
      "ktx2": "archer-dushasana-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 524654,
-      "ktx2": 409541
+      "webp": 521420,
+      "ktx2": 409322
      },
      "webp": "archer-dushasana-0.normal.webp",
      "ktx2": "archer-dushasana-0.normal.ktx2"

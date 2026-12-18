@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3938,
-      "ktx2": 5427
+      "webp": 3912,
+      "ktx2": 5444
      },
      "webp": "sarathi-king-shalya-0.webp",
      "ktx2": "sarathi-king-shalya-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 10930,
-      "ktx2": 8967
+      "webp": 10864,
+      "ktx2": 8948
      },
      "webp": "sarathi-king-shalya-0.normal.webp",
      "ktx2": "sarathi-king-shalya-0.normal.ktx2"

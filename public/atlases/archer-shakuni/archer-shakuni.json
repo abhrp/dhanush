@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 190110,
-      "ktx2": 152339
+      "webp": 189984,
+      "ktx2": 152150
      },
      "webp": "archer-shakuni-0.webp",
      "ktx2": "archer-shakuni-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 455732,
-      "ktx2": 350230
+      "webp": 455422,
+      "ktx2": 350026
      },
      "webp": "archer-shakuni-0.normal.webp",
      "ktx2": "archer-shakuni-0.normal.ktx2"

@@ -1394,8 +1394,8 @@ def full_beard(body, arm, rest, bones, H, mat, collection, length="short"):
         else:
             z_top = z_corner + (z_side - z_corner) * ((abs(th0) - th_m) / (th_max - th_m)) ** 0.85
         z_bot = (jaw_z - drop) + (z_side_bot - (jaw_z - drop)) * a ** (1.5 if longb else 2.0)
-        z_bot -= 0.006 * u * math.sin(7 * th0 + 1.3) * (1 - a)  # a ragged lower edge
-        col, r_max = [], 0.0
+        z_bot -= (0.006 if longb else 0.003) * u * math.sin(7 * th0 + 1.3) * (1 - a)  # a ragged lower edge
+        col, r_max, r_jaw = [], 0.0, 0.0
         for k in range(rows):
             s = k / (rows - 1)
             z = z_top + (z_bot - z_top) * s
@@ -1407,11 +1407,17 @@ def full_beard(body, arm, rest, bones, H, mat, collection, length="short"):
             if z >= jaw_z or r_max == 0.0:
                 r = (dist if dist is not None else r_max) + depth
                 r_max = max(r_max, r)
+                r_jaw = r  # the last row on the face: the jawline
             else:
                 # Below the jaw the beard hangs from it, keeping its fullness: not into the throat, nor out
-                # over the shoulders where the ray runs on.
-                hang = r_max * (1 - (0.18 if longb else 0.42) * ss(below) ** (1.6 if longb else 1.0))
-                r = max(min(dist, r_max) + depth if dist is not None else 0.0, hang)
+                # over the shoulders where the ray runs on. A long beard falls from its fullest; a short one
+                # tucks in under the jawline (from the cheekbone's width it stood out in a shelf).
+                if longb:
+                    hang = r_max * (1 - 0.18 * ss(below) ** 1.6)
+                    r = max(min(dist, r_max) + depth if dist is not None else 0.0, hang)
+                else:
+                    hang = r_jaw * (1 - 0.35 * ss(below))
+                    r = max(min(dist + depth, hang) if dist is not None else hang, hang * 0.8)
             r += 0.0018 * u * math.sin(31 * th + 2.0 * math.sin(z / u * 60)) * min(1.0, (z_top - z) / (0.02 * u))
             p = o + d * r
             if longb and z < jaw_z - 0.02 * u:  # over the chest, clear of the armour

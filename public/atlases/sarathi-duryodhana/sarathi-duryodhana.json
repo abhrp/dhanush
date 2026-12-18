@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3182,
-      "ktx2": 4765
+      "webp": 3178,
+      "ktx2": 4783
      },
      "webp": "sarathi-duryodhana-0.webp",
      "ktx2": "sarathi-duryodhana-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 8938,
-      "ktx2": 7886
+      "webp": 8842,
+      "ktx2": 7864
      },
      "webp": "sarathi-duryodhana-0.normal.webp",
      "ktx2": "sarathi-duryodhana-0.normal.ktx2"

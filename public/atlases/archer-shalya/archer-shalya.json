@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 214998,
-      "ktx2": 166550
+      "webp": 214744,
+      "ktx2": 166685
      },
      "webp": "archer-shalya-0.webp",
      "ktx2": "archer-shalya-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 546366,
-      "ktx2": 396838
+      "webp": 545266,
+      "ktx2": 396720
      },
      "webp": "archer-shalya-0.normal.webp",
      "ktx2": "archer-shalya-0.normal.ktx2"
