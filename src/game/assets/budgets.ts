@@ -21,9 +21,10 @@ export const BUDGETS = {
   beginWait: 4 * MB,
   /**
    * Everything one duel downloads for its art (every pass of its atlases, preferred format): plan G6.
-   * 8 MB since the character redesign, whose archers carry more detail (the user's call, C9).
+   * 8 MB since the character redesign, whose archers carry more detail (the user's call, C9);
+   * 10 MB for the death animation, an atlas per archer (the user's call, I7).
    */
-  perDuel: 8 * MB,
+  perDuel: 10 * MB,
 } as const;
 
 export interface SiteFile {
