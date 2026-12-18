@@ -5,7 +5,8 @@ import { GROUND_Y, type Side } from "../../layout";
 import { CHARIOT_MAX_SPEED, lodged, stuckFade, type Fighter, type StuckArrow } from "../../sim";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath, ArrowSprites } from "./arrows";
-import type { Atlas } from "./atlas";
+import { twin, type Atlas } from "./atlas";
+import { TeamMask, fallenIndex, standing } from "./teammask";
 import { aimFrame, aimGeometry, type AimAnchors } from "../aim";
 import { gaitFor, type Gait } from "../gait";
 import { CanvasLayer } from "./bridge";
@@ -59,6 +60,10 @@ const TEAM = [
   { x: 104, y: 0, scale: 1 },
 ];
 const NEAR = TEAM[3];
+
+/** A fallen horse goes down where it fell: it sinks and tips over FALL_TIME s, fading after FALL_HOLD s. */
+const FALL_TIME = 0.8;
+const FALL_HOLD = 0.3;
 
 /** One part: its rendered art when the set has it, else the canvas art. */
 class Part {
@@ -117,7 +122,17 @@ export class ChariotActor {
   };
   /** Far horses, the pole, near horses (inside the horses part). */
   private readonly team = { pole: new Container(), horses: new Container() };
-  private horses: { sprite: Sprite; frames: Record<Gait, Texture[]>; phase: number } | null = null;
+  private horses: {
+    sprite: Sprite;
+    frames: Record<Gait, Texture[]>;
+    phase: number;
+    /** The team as drawn: how many horses, and the mask that draws fewer than four. */
+    shown: number;
+    filter: TeamMask | null;
+    askedMask: boolean;
+    /** Horses going down, each alone (a copy of the team's frame, masked to it), fixed in the world. */
+    fallen: { sprite: Sprite; filter: TeamMask; at: number; x: number }[];
+  } | null = null;
   private lastTime = 0;
   /** Rendered ratha parts, once its atlas has loaded. */
   private ratha: { wheel: Sprite; blur: Sprite } | null = null;
@@ -203,9 +218,10 @@ export class ChariotActor {
     this.lastTime = time;
     if (this.buildHorses()) {
       this.driveHorses(Math.abs(f.vx), dt);
+      this.syncTeam(f, simTime);
       parts.horses.hideCanvas();
     } else {
-      parts.horses.paint(res, (g) => fighterParts.horses(g, look, time, pose, !ratha));
+      parts.horses.paint(res, (g) => fighterParts.horses(g, look, time, pose, !ratha, f.horses));
     }
     if (ratha) {
       // The wheel turns with the distance driven; at speed its spokes blur.
@@ -279,12 +295,19 @@ export class ChariotActor {
     const g = s.reins.clear();
     const hx = s.hands.x;
     const hy = s.hands.y;
-    // Two reins in his hands: one to the near pair's bits, one to the far pair's.
-    for (const [i, h] of [TEAM[3], TEAM[1]].entries()) {
-      const bx = h.x + BIT.x * h.scale;
-      const by = h.y + BIT.y * h.scale - jolt; // in the charioteer's (jolting) frame
-      const sag = 4 - i - Math.min(2, speed / 80);
-      g.moveTo(hx, hy).quadraticCurveTo((hx + bx) / 2, (hy + by) / 2 + sag, bx, by);
+    // Two reins in his hands: one to the near pair's bits, one to the far pair's; with horses
+    // fallen (far side first), to those still standing, and with none they hang slack.
+    const left = this.horses ? Math.max(0, Math.min(4, f.horses)) : 4;
+    if (left === 0) {
+      for (const [dx, dy] of [[16, 20], [22, 16]]) g.moveTo(hx, hy).quadraticCurveTo(hx + dx * 0.3, hy + dy, hx + dx, hy + dy * 0.8);
+    } else {
+      const far = TEAM[left >= 3 ? 1 : 4 - left];
+      for (const [i, h] of [TEAM[3], far].entries()) {
+        const bx = h.x + BIT.x * h.scale;
+        const by = h.y + BIT.y * h.scale - jolt; // in the charioteer's (jolting) frame
+        const sag = 4 - i - Math.min(2, speed / 80);
+        g.moveTo(hx, hy).quadraticCurveTo((hx + bx) / 2, (hy + by) / 2 + sag, bx, by);
+      }
     }
     g.stroke({ width: 1.2, color: 0x24130a });
   }
@@ -351,8 +374,65 @@ export class ChariotActor {
     sprite.scale.set(1 / atlas.manifest.scale);
     sprite.position.set(NEAR.x, NEAR.y);
     this.team.horses.addChild(sprite);
-    this.horses = { sprite, frames, phase: 0 };
+    this.horses = { sprite, frames, phase: 0, shown: 4, filter: null, askedMask: false, fallen: [] };
     return true;
+  }
+
+  /**
+   * Draw the horses still standing (I4, I6). The mask pass is fetched once
+   * the team is first struck (it is needed only if horses fall, four hits
+   * later); until it is in, the team is drawn whole.
+   */
+  private syncTeam(f: Fighter, simTime: number): void {
+    const h = this.horses!;
+    if (f.horseHits > 0 && !h.askedMask) {
+      h.askedMask = true;
+      void this.atlasFor("horses")?.loadPass("mask").catch(() => {});
+    }
+    const colour = h.sprite.texture;
+    const mask = twin(colour, "mask");
+    const left = Math.max(0, Math.min(4, f.horses));
+    if (left < h.shown && mask) {
+      for (let n = h.shown - 1; n >= left; n--) this.dropHorse(colour, mask, fallenIndex(n), f, simTime);
+    }
+    h.shown = left;
+    h.sprite.visible = left > 0;
+    if (left < 4 && mask) {
+      h.filter ??= new TeamMask(h.sprite, mask);
+      h.filter.set(mask, ...standing(left));
+      if (h.sprite.filters?.[0] !== h.filter) h.sprite.filters = [h.filter];
+    } else if (h.sprite.filters) h.sprite.filters = null;
+
+    for (const d of [...h.fallen]) {
+      const t = simTime - d.at;
+      if (t < 0 || t >= FALL_TIME) {
+        // Gone (or a new duel began): drop it.
+        h.fallen.splice(h.fallen.indexOf(d), 1);
+        d.sprite.destroy();
+        d.filter.destroy();
+        continue;
+      }
+      const k = t / FALL_TIME;
+      const ease = k * k;
+      // Fixed where it fell as the chariot drives on (the team's frame is mirrored for the enemy).
+      d.sprite.position.set(NEAR.x + (d.x - f.x) * f.facing, NEAR.y + 10 * ease);
+      d.sprite.rotation = 0.22 * ease; // its forelegs go: it pitches forward and down
+      d.sprite.alpha = t < FALL_HOLD ? 1 : 1 - (t - FALL_HOLD) / (FALL_TIME - FALL_HOLD);
+    }
+  }
+
+  /** Horse `index` (0 far … 3 near) goes down: a copy of this frame showing it alone, behind the team. */
+  private dropHorse(colour: Texture, mask: Texture, index: number, f: Fighter, simTime: number): void {
+    const h = this.horses!;
+    const sprite = new Sprite(colour);
+    sprite.anchor.copyFrom(h.sprite.anchor);
+    sprite.scale.copyFrom(h.sprite.scale);
+    sprite.position.copyFrom(h.sprite.position);
+    const filter = new TeamMask(sprite, mask);
+    filter.set(mask, index, index);
+    sprite.filters = [filter];
+    this.team.horses.addChildAt(sprite, 0);
+    h.fallen.push({ sprite, filter, at: simTime, x: f.x });
   }
 
   /** Advance the team through its gait at the chariot's speed. */

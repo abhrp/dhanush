@@ -26,6 +26,10 @@ Animations (one part each, all of the same objects):
   trot    frames 101–112 diagonal pairs
   idle    frames 201–224 standing: head, ears and tail, a shift of weight
 Coats: white (Arjuna's horses) and bay (dark brown, black mane and tail).
+
+Each horse's objects carry a "mask" property (which team sizes keep it), so
+render_parts.py also renders a mask pass: the game draws a smaller team from
+the same frames when horses fall.
 """
 import math
 import os
@@ -246,6 +250,13 @@ for dx, up, depth, size, phase, shade in TEAM:
         o.color = (shade, shade, shade, 1)
     horses.insert(-1, {"root": m[root], "arm": m[arm], "objs": [m[o] for o in (arm, body, tail, mane, *eyes)], "phase": phase})
 bpy.context.view_layer.update()
+
+# Which team sizes keep each horse, for the mask pass (render_parts.py): R with 3
+# horses left, G with 2, B with 1. Horses fall far side first (sim.ts I4), so the
+# far horse (index 0) is in none and the near one (3) in all three.
+for i, h in enumerate(horses):
+    for o in h["objs"]:
+        o["mask"] = (float(i >= 1), float(i >= 2), float(i >= 3))
 
 # ── Animation ───────────────────────────────────────────────────────────────
 # swing, turn, leg, key_all and gait act on `arm` / `pb` / `REST`, set for each horse in turn below.

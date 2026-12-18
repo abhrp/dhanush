@@ -19,6 +19,12 @@ properties on the collection:
           what is behind them (e.g. the torso, behind which the far arm
           passes): rendered as holes, left out of the bounds
 
+A part whose objects carry a "mask" custom property (an RGB triple) also
+gets a mask pass, <name>.mask.png: each object flat in its mask colour, raw,
+with the beauty pass's coverage (e.g. the horses: which team sizes keep
+each horse). --passes beauty,normal,mask renders only those passes (default
+all), e.g. to add a mask to renders made before it existed.
+
 Anchors of an animated part are written for every frame (they may move).
 
 An empty "pivot.<name>" in the collection sets the pivot (else the scene
@@ -45,6 +51,7 @@ def opt(name, default):
 SCALE = opt("scale", 2.0)
 SAMPLES = opt("samples", 64)
 ONLY = set(filter(None, opt("only", "").split(",")))
+PASSES = set(filter(None, opt("passes", "beauty,normal,mask").split(",")))
 scene = bpy.context.scene
 # A figure drawn bigger than life (scene["size"], e.g. a giant): rendered at more px per unit while the
 # manifest keeps SCALE, so the game (px / scale) shows him `size` times as big, anchors and all.
@@ -100,6 +107,22 @@ nt.links.new(xf.outputs["Vector"], ma.inputs[0])
 nt.links.new(ma.outputs["Vector"], em.inputs["Color"])
 nt.links.new(em.outputs["Emission"], mo.inputs["Surface"])
 
+# The mask pass: each object's "mask" property as a flat colour (black where it has none).
+mask_mat = bpy.data.materials.new("sprite_mask")
+mask_mat.use_nodes = True
+mt = mask_mat.node_tree
+mt.nodes.clear()
+attr = mt.nodes.new("ShaderNodeAttribute")
+attr.attribute_type, attr.attribute_name = "OBJECT", "mask"
+mem = mt.nodes.new("ShaderNodeEmission")
+mmo = mt.nodes.new("ShaderNodeOutputMaterial")
+mt.links.new(attr.outputs["Color"], mem.inputs["Color"])
+mt.links.new(mem.outputs["Emission"], mmo.inputs["Surface"])
+
+
+def has_mask(c):
+    return any("mask" in o for o in c.all_objects)
+
 
 def show_only(target):
     for child in layer.layer_collection.children:
@@ -134,21 +157,23 @@ def bounds(c, frames):
     return x0, z0, x1, z1
 
 
-def render(path, normals=True):
-    layer.material_override = None
-    scene.view_settings.view_transform = "Standard"
-    scene.cycles.samples = SAMPLES
-    scene.cycles.use_denoising = True
-    r.filepath = path + ".png"
-    bpy.ops.render.render(write_still=True)
-    if not normals:
-        return
-    layer.material_override = normal_mat
-    scene.view_settings.view_transform = "Raw"
-    scene.cycles.samples = 8
-    scene.cycles.use_denoising = False
-    r.filepath = path + ".normal.png"
-    bpy.ops.render.render(write_still=True)
+def render(path, normals=True, mask=False):
+    if "beauty" in PASSES:
+        layer.material_override = None
+        scene.view_settings.view_transform = "Standard"
+        scene.cycles.samples = SAMPLES
+        scene.cycles.use_denoising = True
+        r.filepath = path + ".png"
+        bpy.ops.render.render(write_still=True)
+    for name, mat, wanted in (("normal", normal_mat, normals), ("mask", mask_mat, mask)):
+        if not wanted or name not in PASSES:
+            continue
+        layer.material_override = mat
+        scene.view_settings.view_transform = "Raw"
+        scene.cycles.samples = 16 if name == "mask" else 8  # the mask's edges follow the beauty's coverage
+        scene.cycles.use_denoising = False
+        r.filepath = path + f".{name}.png"
+        bpy.ops.render.render(write_still=True)
     layer.material_override = None
 
 
@@ -196,10 +221,10 @@ for c in parts:
             scene.frame_set(f)
             if anchors:
                 meta["anchors"][f"{name}_{i + 1:04d}"] = anchors_now()
-            render(os.path.join(OUT, f"{name}_{i + 1:04d}"))
+            render(os.path.join(OUT, f"{name}_{i + 1:04d}"), mask=has_mask(c))
         meta["animations"][name] = {"frames": f"{name}_*", "fps": c.get("fps", 24), "loop": bool(c.get("loop", True))}
     else:
-        render(os.path.join(OUT, name))
+        render(os.path.join(OUT, name), mask=has_mask(c))
 
     if c.get("blur_deg"):
         # Rotational motion blur of the part's root (e.g. a spinning wheel) about its own origin.

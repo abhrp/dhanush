@@ -111,7 +111,7 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
         sources.flatMap((s, i) =>
           placed[i].page !== pi
             ? []
-            : [sharp(s.files[pass]!).extract({ left: s.tx, top: s.ty, width: s.tw, height: s.th }).png().toBuffer()
+            : [(pass === "mask" ? maskLayer(s) : sharp(s.files[pass]!).extract({ left: s.tx, top: s.ty, width: s.tw, height: s.th }).png().toBuffer())
                 .then((input) => ({ input, left: placed[i].x, top: placed[i].y }))],
         ),
       );
@@ -218,6 +218,58 @@ async function readSources(dir: string): Promise<Source[]> {
       return { name, files, sw: info.width, sh: info.height, ...box };
     }),
   );
+}
+
+/** A frame's mask pass, trimmed like the others and made exact with snapMask. */
+async function maskLayer(s: Source): Promise<Buffer> {
+  const box = { left: s.tx, top: s.ty, width: s.tw, height: s.th };
+  const [m, b] = await Promise.all(
+    [s.files.mask!, s.files.beauty!].map((f) => sharp(f).ensureAlpha().extract(box).raw().toBuffer()),
+  );
+  return sharp(snapMask(m, b, s.tw, s.th), { raw: { width: s.tw, height: s.th, channels: 4 } }).png().toBuffer();
+}
+
+/**
+ * A mask pass made exact: each channel is a flag (0 or 255), over exactly the
+ * beauty pass's coverage (opaque where the beauty has any alpha, clear
+ * elsewhere), so the game can test it at one half. Pixels the beauty covers
+ * but the mask render missed (antialiased edges) take the flags of the
+ * nearest pixel it has.
+ */
+export function snapMask(mask: Uint8Array, beauty: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h * 4);
+  const known = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (mask[i * 4 + 3] < 128 || beauty[i * 4 + 3] === 0) continue;
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = mask[i * 4 + c] >= 128 ? 255 : 0; // straight alpha
+    known[i] = 1;
+  }
+  // Grow the known flags outward, a ring at a time, into what the beauty covers.
+  for (let ring = 0, grew = true; grew && ring < 8; ring++) {
+    grew = false;
+    const next = known.slice();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (known[i] || beauty[i * 4 + 3] === 0) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h || !known[ny * w + nx]) continue;
+          out.copyWithin(i * 4, (ny * w + nx) * 4, (ny * w + nx) * 4 + 3);
+          next[i] = 1;
+          grew = true;
+          break;
+        }
+      }
+    }
+    known.set(next);
+  }
+  for (let i = 0; i < w * h; i++) {
+    if (beauty[i * 4 + 3] > 0) out[i * 4 + 3] = 255;
+    else out.fill(0, i * 4, i * 4 + 4);
+  }
+  return out;
 }
 
 /** Smallest box holding every pixel with alpha > 0 (1×1 for an empty frame). */

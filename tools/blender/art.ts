@@ -59,7 +59,11 @@ const ktx = hasKtx();
 console.log(`3/3 packing${ktx ? " (with KTX2)" : ""}…`);
 rmSync(out, { recursive: true, force: true });
 const m = await pack({ input: join(work, "renders"), out, name, ktx2: ktx });
-if (set.normalsOf) sharePass(out, name, "normal", set.normalsOf);
+if (set.normalsOf) {
+  // Pure geometry, the same for every coat: one set of files.
+  sharePass(out, name, "normal", set.normalsOf);
+  if (m.passes.includes("mask")) sharePass(out, name, "mask", set.normalsOf);
+}
 console.log(
   `done in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${Object.keys(m.frames).length} frames, ` +
     `${m.pages.map((p) => `${p.w}×${p.h}`).join(", ")} → ${out}/${name}.json`,

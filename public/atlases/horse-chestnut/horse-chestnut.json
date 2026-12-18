@@ -4,7 +4,8 @@
  "scale": 2,
  "passes": [
   "beauty",
-  "normal"
+  "normal",
+  "mask"
  ],
  "pages": [
   {
@@ -26,6 +27,14 @@
      },
      "webp": "../horse-white/horse-white-0.normal.webp",
      "ktx2": "../horse-white/horse-white-0.normal.ktx2"
+    },
+    "mask": {
+     "bytes": {
+      "webp": 70928,
+      "ktx2": 472773
+     },
+     "webp": "../horse-white/horse-white-0.mask.webp",
+     "ktx2": "../horse-white/horse-white-0.mask.ktx2"
     }
    }
   },
@@ -48,6 +57,14 @@
      },
      "webp": "../horse-white/horse-white-1.normal.webp",
      "ktx2": "../horse-white/horse-white-1.normal.ktx2"
+    },
+    "mask": {
+     "bytes": {
+      "webp": 4826,
+      "ktx2": 38092
+     },
+     "webp": "../horse-white/horse-white-1.mask.webp",
+     "ktx2": "../horse-white/horse-white-1.mask.ktx2"
     }
    }
   }

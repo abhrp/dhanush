@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
-import { alphaBox, ktxTool, pack } from "./pack.ts";
+import { alphaBox, ktxTool, pack, snapMask } from "./pack.ts";
 
 const hasKtx = (() => {
   try {
@@ -99,6 +99,18 @@ describe("pack", () => {
     expect(info(files.beauty!.ktx2!)).toMatch(/KTX_SS_BASIS_LZ/);
     expect(info(files.normal!.ktx2!)).toMatch(/KTX_SS_ZSTD/);
     expect(info(files.beauty!.ktx2!)).toMatch(/levelCount: [2-9]/);
+  });
+
+  it("snapMask makes flags exact over the beauty's coverage, filling edges the mask missed", () => {
+    // 4×1: the mask has a red pixel and a half-green one; the beauty covers the first three.
+    const mask = new Uint8Array([200, 0, 0, 255, 0, 140, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255]);
+    const beauty = new Uint8Array([9, 9, 9, 255, 9, 9, 9, 128, 9, 9, 9, 10, 0, 0, 0, 0]);
+    expect([...snapMask(mask, beauty, 4, 1)]).toEqual([
+      255, 0, 0, 255, // snapped
+      0, 255, 0, 255, // snapped, opaque where the beauty has any alpha
+      0, 255, 0, 255, // missed by the mask: its neighbour's flags
+      0, 0, 0, 0, // outside the beauty: clear
+    ]);
   });
 
   it("alphaBox finds the opaque bounds", () => {

@@ -354,6 +354,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         play("neigh", f.x + f.facing * 110);
         if (e.killed) {
           play("hitGround", f.x + f.facing * 110); // the heavy fall
+          fx.burst(f.x + f.facing * 120, GROUND_Y - 4, 16, ["rgba(200,160,110,0.8)", "rgba(160,120,80,0.7)"], {
+            dir: -Math.PI / 2, spread: 2.2, speed: 110, gravity: 200, size: 5, kind: "dust",
+          });
           shake = Math.max(shake, 4);
         }
       }

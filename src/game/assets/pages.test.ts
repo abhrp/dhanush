@@ -52,6 +52,15 @@ describe("auto format", () => {
     expect(kinds("ktx2")).toEqual(["ktx2", "ktx2"]); // a phone: everything compressed
   });
 
+  it("fetches masks like colour: small lossless WebP on a desktop, KTX2 on a phone", () => {
+    const m = manifest();
+    m.passes.push("mask");
+    m.pages[0].files.mask = { webp: "t-0.mask.webp", ktx2: "t-0.mask.ktx2", bytes: { webp: 7, ktx2: 47 } };
+    const kinds = (colour: "ktx2" | "webp") => pageFiles(m, "/atlases/t/t.json", "auto", ["mask"], colour).map((f) => f.kind);
+    expect(kinds("webp")).toEqual(["webp"]);
+    expect(kinds("ktx2")).toEqual(["ktx2"]);
+  });
+
   it("keeps KTX2 where there is no window to ask (build tools, tests)", () => {
     expect(colourFormat()).toBe("ktx2");
   });

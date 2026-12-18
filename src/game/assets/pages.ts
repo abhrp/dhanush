@@ -27,10 +27,15 @@ export function colourFormat(): PageFormat {
   return !touch && (memory === undefined || memory >= 4) ? "webp" : "ktx2";
 }
 
-/** The format to fetch a pass in: `format`, or for "auto" the device's choice for colour and KTX2 for data. */
+/**
+ * The format to fetch a pass in: `format`, or for "auto" the device's choice
+ * for colour and KTX2 for normal maps. Masks (flat flags) follow the colour
+ * choice: as lossless WebP they are about a seventh of their KTX2 size, and a
+ * phone keeps KTX2 for its GPU memory.
+ */
 export function formatFor(pass: Pass, format: PageFormat | "auto", colour: PageFormat = colourFormat()): PageFormat {
   if (format !== "auto") return format;
-  return COLOUR.has(pass) ? colour : "ktx2";
+  return COLOUR.has(pass) || pass === "mask" ? colour : "ktx2";
 }
 
 export interface PageFile {

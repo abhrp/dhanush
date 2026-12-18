@@ -76,9 +76,9 @@ export const fighterParts = {
   /** `staff`: also draw the staff (false when it is rendered art). */
   banner: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose, staff = true) =>
     drawBanner(g, look, time, p.stream, p.strength, staff),
-  /** `pole`: also draw the draught pole (false when it is rendered art). */
-  horses: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose, pole = true) =>
-    drawHorses(g, look, time, p.pace, pole),
+  /** `pole`: also draw the draught pole (false when it is rendered art); `team`: horses left (I4). */
+  horses: (g: CanvasRenderingContext2D, look: ArcherDef, time: number, p: FighterPose, pole = true, team = 4) =>
+    drawHorses(g, look, time, p.pace, pole, team),
   wheel: (g: CanvasRenderingContext2D, f: Fighter) => drawWheel(g, f.wheel * f.facing),
   archer: (g: CanvasRenderingContext2D, look: ArcherDef) => drawArcher(g, look),
   chariot: (g: CanvasRenderingContext2D, look: ArcherDef) => drawChariotBody(g, look),
@@ -108,7 +108,7 @@ export function drawFighter(
   g.translate(f.x, GROUND_Y);
   g.scale(f.facing, 1);
   fighterParts.banner(g, look, time, pose);
-  fighterParts.horses(g, look, time, pose);
+  fighterParts.horses(g, look, time, pose, true, f.horses);
   fighterParts.wheel(g, f);
   g.restore();
 
@@ -278,7 +278,8 @@ function drawHorse(
   g.restore();
 }
 
-function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, pace: number, pole = true): void {
+/** The canvas team is a pair: the far horse while two or more are left, the near one while any are. */
+function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, pace: number, pole = true, team = 4): void {
   if (pole) {
     g.strokeStyle = "#4a2c14";
     g.lineWidth = 4;
@@ -287,8 +288,8 @@ function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, 
     g.lineTo(140, -66);
     g.stroke();
   }
-  drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3, pace); // far horse
-  drawHorse(g, 104, -58, look.horse, time, 0, pace);
+  if (team >= 2) drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3, pace); // far horse
+  if (team >= 1) drawHorse(g, 104, -58, look.horse, time, 0, pace);
 }
 
 function drawWheel(g: CanvasRenderingContext2D, spin: number): void {
