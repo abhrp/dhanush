@@ -43,6 +43,7 @@ next-env.d.ts
 docs
 bench.json
 public/transcoders
+public/THIRD_PARTY_NOTICES.txt
 .art
 public/atlases/test-*
 .venv-tts
