@@ -1290,7 +1290,7 @@ def yajnopavita(arm, rest, bones, collection, H, over=0.062):
     return [obj]
 
 
-def eye_band(arm, rest, bones, H, collection, colour=(0.85, 0.78, 0.6)):
+def eye_band(arm, rest, bones, H, collection, colour=(0.5, 0.06, 0.05)):  # red: pale cloth read as white brows
     """
     Bhagadatta's band: so old his eyelids fell over his eyes, he bound them
     up with a cloth round his brow. A band of cloth over the brows, knotted

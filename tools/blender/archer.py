@@ -121,6 +121,8 @@ METALS = {
     "iron": lambda: kit.plain("armour_iron", (0.3, 0.31, 0.33), metallic=1.0, roughness=0.5),
     "silver": lambda: kit.plain("armour_silver", (0.8, 0.8, 0.78), metallic=1.0, roughness=0.32),
 }
+if V2:  # bronze read as gold under the warm lights: a deeper copper (the user's call, C9)
+    METALS["bronze"] = lambda: kit.plain("armour_bronze", (0.5, 0.2, 0.08), metallic=1.0, roughness=0.38)
 metal = METALS[LOOK["armour"]]()
 trim = kit.gold("trim_gold")
 robe = kit.cloth("robe", srgb(LOOK["robe"]))

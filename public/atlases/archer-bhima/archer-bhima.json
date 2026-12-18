@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 202016,
-      "ktx2": 164249
+      "webp": 202186,
+      "ktx2": 164125
      },
      "webp": "archer-bhima-0.webp",
      "ktx2": "archer-bhima-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 488888,
-      "ktx2": 388833
+      "webp": 488874,
+      "ktx2": 388828
      },
      "webp": "archer-bhima-0.normal.webp",
      "ktx2": "archer-bhima-0.normal.ktx2"
