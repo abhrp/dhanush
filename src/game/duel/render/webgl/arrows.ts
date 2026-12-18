@@ -1,5 +1,5 @@
 import { Color, Container, Graphics, Sprite, type Texture } from "pixi.js";
-import { MISS_SINK, stuckFade, type Arrow } from "../../sim";
+import { MISS_SINK, fellBounce, looseArrow, opponentOf, stuckFade, type Arrow } from "../../sim";
 import type { DuelView } from "../../view";
 import type { Atlas } from "./atlas";
 
@@ -44,9 +44,26 @@ export class ArrowLayer {
     for (const s of view.sim.stuck) {
       if (s.on !== "ground") continue;
       const k = stuckFade(s, view.sim.time);
+      if (s.fell) {
+        // Fell from an archer: lies flat, whole, in its shooter's colours.
+        const y = s.y - fellBounce(s, view.sim.time);
+        const fletch = view.looks[s.by ?? "player"].banner;
+        if (sp) sp.ground.add(s.dx, y, s.angle, fletch, false, k);
+        else arrowPath(g0, s.dx, y, s.angle, fletch, 38, 0, k);
+        continue;
+      }
       const y = s.y + (1 - k) * MISS_SINK; // settling into the earth as it fades
       if (sp) sp.ground.add(s.dx, y, s.angle, "#888888", true, k);
       else arrowPath(g0, s.dx, y, s.angle, "#888888", 38, 8, k);
+    }
+    // Arrows working loose from an archer, falling past the back of the car.
+    for (const s of view.sim.stuck) {
+      if (s.on === "ground" || s.zone !== "body") continue;
+      const p = looseArrow(s, view.sim.fighters[s.on], view.sim.time);
+      if (!p) continue;
+      const fletch = view.looks[opponentOf(s.on)].banner;
+      if (sp) sp.flying.add(p.x, p.y, p.angle, fletch, false);
+      else arrowPath(g, p.x, p.y, p.angle, fletch, 38, 0);
     }
     for (const a of view.sim.arrows) {
       if (a.from && !owns?.(a)) continue;

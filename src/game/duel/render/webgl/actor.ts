@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { ArcherDef } from "@/game/data/archers";
 import { FX_ATLAS, type ArtPart, type ArtSet } from "@/game/data/art";
 import { GROUND_Y, type Side } from "../../layout";
-import { CHARIOT_MAX_SPEED, stuckFade, type Fighter, type StuckArrow } from "../../sim";
+import { CHARIOT_MAX_SPEED, lodged, stuckFade, type Fighter, type StuckArrow } from "../../sim";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath, ArrowSprites } from "./arrows";
 import type { Atlas } from "./atlas";
@@ -407,6 +407,7 @@ export class ChariotActor {
         b.circle(lx, ly, 3.2).fill({ color: 0x6e080c, alpha: 0.9 });
         b.moveTo(lx, ly).lineTo(lx + 0.6, ly + drip).stroke({ width: 2, color: 0x6e080c, alpha: 0.8, cap: "round" });
       }
+      if (!lodged(s, f, simTime)) continue; // worked loose: the arrow layer draws it falling
       if (sp) sp.body.add(lx, ly, angle, shooter.banner, true);
       else arrowPath(b, lx, ly, angle, shooter.banner, 38, 7);
     }

@@ -4,8 +4,11 @@ import { createRng } from "../engine/rng";
 import { AiArcher, INTERCEPT_DRAW_STEPS } from "./ai";
 import { solveIntercept } from "./intercept";
 import { integrate, solveAim, velocityFromAngle } from "./ballistics";
-import { GROUND_Y, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
-import { CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, MISS_FADE, MISS_LINGER, NOCK_TIME, closestApproach, opponentOf, stuckFade, type SimEvent } from "./sim";
+import { GROUND_Y, LOCAL, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
+import {
+  ARROW_LODGE, CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, MISS_FADE, MISS_LINGER, NOCK_TIME,
+  closestApproach, dropTime, fellBounce, lodged, looseArrow, opponentOf, stuckFade, type SimEvent,
+} from "./sim";
 import { createWind, type Wind } from "./wind";
 
 const DT = 1 / 60;
@@ -72,19 +75,54 @@ describe("DuelSim", () => {
     expect(sim.stuck[0].on).toBe("enemy");
   });
 
-  it("arrows that miss linger, fade and are gone; arrows in the body stay", () => {
+  it("arrows that miss linger, fade and are gone", () => {
     const sim = new DuelSim();
-    sim.fire("player", perfectAngle("player", 900), 900);
-    runUntilQuiet(sim);
-    sim.fighters.player.nock = 0;
     sim.fire("player", -0.08, 1000); // into the chariot
     runUntilQuiet(sim);
     const miss = sim.stuck.find((s) => s.zone === "chariot")!;
     expect(stuckFade(miss, miss.at + MISS_LINGER * 0.9)).toBe(1);
     expect(stuckFade(miss, miss.at + MISS_LINGER + MISS_FADE / 2)).toBeCloseTo(0.5);
     for (let t = 0; t < MISS_LINGER + MISS_FADE + 0.1; t += DT) sim.step(DT);
-    expect(sim.stuck.map((s) => s.zone)).toEqual(["body"]);
-    expect(stuckFade(sim.stuck[0], sim.time + 100)).toBe(1);
+    expect(sim.stuck).toHaveLength(0);
+  });
+
+  it("an arrow in an archer works loose, falls behind the car, lies there and fades; the wound stays", () => {
+    const sim = new DuelSim();
+    sim.fire("player", perfectAngle("player", 900), 900);
+    runUntilQuiet(sim);
+    const wound = sim.stuck.find((s) => s.zone === "body")!;
+    const enemy = sim.fighters.enemy;
+    expect(lodged(wound, enemy, wound.at + ARROW_LODGE * 0.9)).toBe(true);
+    expect(lodged(wound, enemy, wound.at + ARROW_LODGE * 1.1)).toBe(false);
+    // Falling: from where it was lodged, down and toward the back of the car.
+    const mid = looseArrow(wound, enemy, wound.at + ARROW_LODGE + dropTime(wound) * 0.9)!;
+    expect(mid.y).toBeGreaterThan(wound.y);
+    expect((mid.x - enemy.x) * enemy.facing).toBeLessThan(wound.dx * enemy.facing);
+    // Landed: a ground arrow behind the wheel, lying flat, in the shooter's colours.
+    for (let t = 0; t < ARROW_LODGE + dropTime(wound) + 0.05; t += DT) sim.step(DT);
+    expect(wound.dropped).toBe(true);
+    expect(looseArrow(wound, enemy, sim.time)).toBeNull();
+    const fell = sim.stuck.find((s) => s.fell)!;
+    expect(fell.on).toBe("ground");
+    expect(fell.by).toBe("player");
+    expect(fell.y).toBeGreaterThanOrEqual(GROUND_Y);
+    expect((fell.dx - enemy.x) * enemy.facing).toBeLessThan(LOCAL.wheel.x - LOCAL.wheel.r);
+    expect(Math.abs(Math.sin(fell.angle))).toBeLessThan(0.1);
+    expect(fellBounce(fell, fell.at + 0.1)).toBeGreaterThan(0);
+    // It fades like a miss; the wound record stays (it still bleeds).
+    for (let t = 0; t < MISS_LINGER + MISS_FADE + 0.1; t += DT) sim.step(DT);
+    expect(sim.stuck.some((s) => s.fell)).toBe(false);
+    expect(sim.stuck).toContain(wound);
+  });
+
+  it("the arrow that decides the duel stays in the archer it felled", () => {
+    const sim = new DuelSim(1);
+    sim.fire("player", perfectAngle("player", 900), 900);
+    runUntilQuiet(sim);
+    for (let t = 0; t < 3; t += DT) sim.step(DT);
+    const last = sim.stuck.find((s) => s.zone === "body")!;
+    expect(lodged(last, sim.fighters.enemy, sim.time)).toBe(true);
+    expect(last.dropped).toBeFalsy();
   });
 
   it("enforces nock time between shots", () => {

@@ -1,4 +1,4 @@
-import { MISS_SINK, opponentOf, stuckFade } from "../sim";
+import { MISS_SINK, fellBounce, looseArrow, opponentOf, stuckFade } from "../sim";
 import { applyCamera, type DuelView } from "../view";
 import { drawBackground } from "./background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "./fighter";
@@ -19,7 +19,10 @@ export class FallbackRenderer implements WorldRenderer {
       if (s.on !== "ground") continue;
       const k = stuckFade(s, sim.time);
       g.globalAlpha = k;
-      drawArrowShape(g, s.dx, s.y + (1 - k) * MISS_SINK, s.angle, "#888", 38, 8);
+      if (s.fell) {
+        const fletch = looks[s.by ?? "player"].banner;
+        drawArrowShape(g, s.dx, s.y - fellBounce(s, sim.time), s.angle, fletch, 38, 0);
+      } else drawArrowShape(g, s.dx, s.y + (1 - k) * MISS_SINK, s.angle, "#888", 38, 8);
     }
     g.globalAlpha = 1;
     drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind, sim.time);
@@ -34,6 +37,11 @@ export class FallbackRenderer implements WorldRenderer {
       }
       g.globalAlpha = 1;
       drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time, view.blood !== "off");
+    }
+    for (const s of sim.stuck) {
+      if (s.on === "ground" || s.zone !== "body") continue;
+      const p = looseArrow(s, sim.fighters[s.on], sim.time);
+      if (p) drawArrowShape(g, p.x, p.y, p.angle, looks[opponentOf(s.on)].banner, 38, 0);
     }
     astraFx.renderUnder(g);
     for (const a of sim.arrows) {

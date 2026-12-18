@@ -38,6 +38,68 @@ export const MISS_FADE = 0.4;
 /** How far (px) a ground arrow sinks into the earth as it fades. */
 export const MISS_SINK = 4;
 
+/**
+ * An arrow in an archer's body stays ARROW_LODGE seconds (the hit and the
+ * recoil read), then works loose: it tips away, drops past the open back of
+ * the car and lands on the ground behind the wheel, where it lies and fades
+ * like a miss. The deciding arrow stays in the archer it felled.
+ */
+export const ARROW_LODGE = 0.3;
+const DROP_UP = 90; // px/s: it springs out a little as it works loose…
+const DROP_BACK = 110; // …and away toward the back of the car (clear of it by the ground)
+const DROP_GRAVITY = 900;
+/** How long a ground arrow that fell from an archer bounces, and how high (px). */
+export const FELL_BOUNCE = { time: 0.2, height: 5 };
+const FELL_Y = 2; // lies just below the ground line, in front of the stains
+
+/** The arrow that decided the duel stays in the archer it felled. */
+function decides(s: StuckArrow, f: Fighter): boolean {
+  return f.fallenAt !== null && s.at === f.fallenAt;
+}
+
+/** Seconds from working loose to landing, for a body arrow lodged at height `s.y`. */
+export function dropTime(s: StuckArrow): number {
+  const h = Math.max(0, GROUND_Y + FELL_Y - s.y);
+  return (DROP_UP + Math.sqrt(DROP_UP * DROP_UP + 2 * DROP_GRAVITY * h)) / DROP_GRAVITY;
+}
+
+/** Whether a body arrow is still in the body at `time` (else falling or fallen). */
+export function lodged(s: StuckArrow, f: Fighter, time: number): boolean {
+  return !s.dropped && (time - s.at < ARROW_LODGE || decides(s, f));
+}
+
+/** The angle a fallen arrow lies at: flat, pointing the way it was nearer to, its tip a touch down. */
+function lyingAngle(s: StuckArrow): number {
+  return Math.cos(s.angle) >= 0 ? 0.08 : Math.PI - 0.08;
+}
+
+/**
+ * A falling body arrow's world position and angle at `time`, or null when it
+ * is not falling. While it falls it keeps the chariot's motion (it left a
+ * moving car), so it is placed from the fighter's current x.
+ */
+export function looseArrow(s: StuckArrow, f: Fighter, time: number): { x: number; y: number; angle: number } | null {
+  if (s.zone !== "body" || s.on === "ground" || lodged(s, f, time)) return null;
+  const t = time - s.at - ARROW_LODGE;
+  const T = dropTime(s);
+  if (t >= T || s.dropped) return null;
+  const k = t / T;
+  const ease = k * k * (3 - 2 * k);
+  let turn = lyingAngle(s) - s.angle;
+  turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // the short way round
+  return {
+    x: f.x + s.dx - f.facing * DROP_BACK * t,
+    y: s.y - DROP_UP * t + 0.5 * DROP_GRAVITY * t * t,
+    angle: s.angle + turn * ease,
+  };
+}
+
+/** How high (px) a fallen arrow is off the ground at `time`: one small bounce as it lands. */
+export function fellBounce(s: StuckArrow, time: number): number {
+  const t = time - s.at;
+  return s.fell && t < FELL_BOUNCE.time ? FELL_BOUNCE.height * Math.sin((Math.PI * t) / FELL_BOUNCE.time) : 0;
+}
+
 /** How visible a stuck arrow is at `time`: 1 while it lingers, then down to 0. Body arrows stay at 1. */
 export function stuckFade(s: StuckArrow, time: number): number {
   if (s.zone === "body") return 1;
@@ -105,6 +167,12 @@ export interface StuckArrow {
   angle: number;
   /** Sim time it struck, for wounds that bleed over time. */
   at: number;
+  /** A body arrow that has worked loose and fallen: only its wound is left. */
+  dropped?: boolean;
+  /** A ground arrow that fell from an archer: it lies flat and bounces once as it lands. */
+  fell?: boolean;
+  /** Who loosed it, for its fletching (set on arrows that fell from an archer). */
+  by?: Side;
 }
 
 export interface Fighter {
@@ -255,6 +323,7 @@ export class DuelSim {
   step(dt: number): void {
     const air = this.air;
     this.time += dt;
+    this.dropArrows();
     if (this.stuck.some((s) => stuckFade(s, this.time) <= 0)) this.stuck = this.stuck.filter((s) => stuckFade(s, this.time) > 0);
     for (const f of Object.values(this.fighters)) {
       f.nock = Math.max(0, f.nock - dt);
@@ -471,6 +540,30 @@ export class DuelSim {
       if (hit) return { zone: hit.zone, time: t + dt * hit.t, x: hit.x, y: hit.y };
     }
     return null;
+  }
+
+  /** Body arrows that have fallen to the ground lie there (and fade) as ground arrows; their wounds stay. */
+  private dropArrows(): void {
+    const landed: StuckArrow[] = [];
+    for (const s of this.stuck) {
+      if (s.zone !== "body" || s.on === "ground" || s.dropped) continue;
+      const f = this.fighters[s.on];
+      if (lodged(s, f, this.time)) continue;
+      const T = dropTime(s);
+      if (this.time - s.at - ARROW_LODGE < T) continue;
+      s.dropped = true;
+      landed.push({
+        on: "ground",
+        zone: "ground",
+        dx: f.x + s.dx - f.facing * DROP_BACK * T,
+        y: GROUND_Y + FELL_Y,
+        angle: lyingAngle(s),
+        at: this.time,
+        fell: true,
+        by: opponentOf(s.on),
+      });
+    }
+    if (landed.length) this.stuck.push(...landed);
   }
 
   /** Take the events produced since the last call. */

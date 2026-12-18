@@ -1,6 +1,6 @@
 import type { ArcherDef } from "../../data/archers";
 import { GROUND_Y, LOCAL } from "../layout";
-import type { Fighter, StuckArrow } from "../sim";
+import { lodged, type Fighter, type StuckArrow } from "../sim";
 
 /** Hips: the point the archer leans and falls around (local space). */
 const PIVOT = { x: -6, y: -76 };
@@ -147,8 +147,9 @@ export function drawBodyArrows(
     const lx = s.dx * f.facing;
     const ly = s.y - GROUND_Y;
     const angle = Math.atan2(Math.sin(s.angle), f.facing * Math.cos(s.angle));
+    const inBody = lodged(s, f, simTime); // else worked loose and falling (drawn by the renderer) or fallen
     if (!wounds) {
-      drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
+      if (inBody) drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
       continue;
     }
     // Wound: a dark blot and a trickle that lengthens for a few seconds.
@@ -165,7 +166,7 @@ export function drawBodyArrows(
     g.moveTo(lx, ly);
     g.lineTo(lx + 0.6, ly + drip);
     g.stroke();
-    drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
+    if (inBody) drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
   }
   g.restore();
 }
