@@ -37,8 +37,8 @@ export type SoundName =
 /** What the game needs from audio: fire-and-forget, with stereo position. */
 export interface SoundSink {
   play(name: SoundName, pan?: number): void;
-  /** A chariot's horses at this speed (px/s), every step (optional: recorded hoofbeats). */
-  hooves?(side: "player" | "enemy", speed: number, pan: number): void;
+  /** A chariot's `team` of horses (0–4) at this speed (px/s), every step (optional: recorded hoofbeats). */
+  hooves?(side: "player" | "enemy", speed: number, pan: number, team?: number): void;
   /** The field's bed every step: the duel's time of day and the wind (px/s²) (optional, ambience.ts). */
   field?(light: TimeOfDay, wind: number): void;
 }

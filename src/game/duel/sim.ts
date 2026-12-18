@@ -24,9 +24,30 @@ export const MIN_SPEED = 420; // px/s at the lightest draw (falls short of the e
 export const MAX_SPEED = 1100; // px/s at full draw
 export const NOCK_TIME = 0.6; // s between shots
 export const HITS_TO_WIN = 5;
-export const CHARIOT_MAX_SPEED = 200; // px/s
+export const CHARIOT_MAX_SPEED = 200; // px/s, with the full team
 export const CHARIOT_ACCEL = 900; // px/s² while driving
 export const CHARIOT_BRAKE = 1100; // px/s² when the reins are released
+
+/**
+ * How a chariot drives with each size of team (I5): fewer horses pull it
+ * slower, get it going more sluggishly, and the dead weight drags it to a
+ * stop sooner. With none it is stranded (no driving at all) and a shove
+ * grinds out fast. Indexed by horses left.
+ */
+export const TEAM_DRIVE: readonly { max: number; accel: number; drag: number }[] = [
+  { max: 0, accel: 0, drag: 1600 },
+  { max: 90, accel: 350, drag: 1600 },
+  { max: 130, accel: 520, drag: 1400 },
+  { max: 165, accel: 700, drag: 1250 },
+  { max: CHARIOT_MAX_SPEED, accel: CHARIOT_ACCEL, drag: CHARIOT_BRAKE },
+];
+/** A horse falling jolts the chariot: it keeps only this much of its speed. */
+export const HORSE_LURCH = 0.7;
+
+/** This chariot's driving, by its team. */
+export function driveOf(f: Pick<Fighter, "horses">): (typeof TEAM_DRIVE)[number] {
+  return TEAM_DRIVE[Math.max(0, Math.min(TEAM_DRIVE.length - 1, f.horses))];
+}
 const MAX_STUCK = 80;
 /**
  * The team: four horses. The first HORSE_GRACE arrows into the team only
@@ -667,7 +688,10 @@ export class DuelSim {
     const f = this.fighters[side];
     f.horseHits++;
     const killed = f.horseHits > HORSE_GRACE && f.horses > 0;
-    if (killed) f.horses--;
+    if (killed) {
+      f.horses--;
+      f.vx *= HORSE_LURCH;
+    }
     this.events.push({ type: "horse", side, killed, left: f.horses });
   }
 
@@ -696,9 +720,11 @@ export class DuelSim {
 export function driveChariot(f: Fighter, dt: number): void {
   // With every horse fallen the chariot is stranded: driving does nothing, though
   // a force (Vayavyastra's gale) can still shove it, and it grinds to a stop.
+  const team = driveOf(f);
   const move = f.horses > 0 ? Math.max(-1, Math.min(1, f.move)) : 0;
-  const target = move * CHARIOT_MAX_SPEED;
-  const rate = move !== 0 ? CHARIOT_ACCEL : CHARIOT_BRAKE;
+  const target = move * team.max;
+  // Faster than the team can pull (a gale, a horse just fallen): it slows as if coasting.
+  const rate = move !== 0 && Math.abs(f.vx) <= team.max ? team.accel : team.drag;
   const dv = target - f.vx;
   f.vx += Math.sign(dv) * Math.min(Math.abs(dv), rate * dt);
   f.x += f.vx * dt;

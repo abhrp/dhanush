@@ -1,6 +1,6 @@
 import { integrate } from "./ballistics";
 import { TRACK, shoulderOf, type Side } from "./layout";
-import { CHARIOT_BRAKE, MAX_SPEED, MIN_SPEED, type Arrow, type DuelSim } from "./sim";
+import { MAX_SPEED, MIN_SPEED, driveOf, type Arrow, type DuelSim } from "./sim";
 
 const DT = 1 / 60;
 /** Don't plan meetings closer than this to either archer. */
@@ -25,7 +25,7 @@ export function solveIntercept(
   const me = sim.fighters[side];
   // The archer reins in to shoot: aim from where the chariot will stop.
   const { min, max } = TRACK[side];
-  const stopX = Math.min(max, Math.max(min, me.x + (Math.sign(me.vx) * me.vx * me.vx) / (2 * CHARIOT_BRAKE)));
+  const stopX = Math.min(max, Math.max(min, me.x + (Math.sign(me.vx) * me.vx * me.vx) / (2 * driveOf(me).drag)));
   const from = shoulderOf(side, stopX);
   const foeX = sim.fighters[incoming.side].x;
   const lo = Math.min(from.x, foeX) + SAFE_GAP;

@@ -7,7 +7,7 @@ import { integrate, solveAim, velocityFromAngle } from "./ballistics";
 import { GROUND_Y, LOCAL, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
 import {
   ARROW_LODGE, CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, MISS_FADE, MISS_LINGER, NOCK_TIME,
-  HORSE_GRACE, TEAM_SIZE, closestApproach, driveChariot, dropTime, fellBounce, lodged, looseArrow, opponentOf, stuckFade,
+  HORSE_GRACE, HORSE_LURCH, TEAM_DRIVE, TEAM_SIZE, closestApproach, driveChariot, dropTime, fellBounce, lodged, looseArrow, opponentOf, stuckFade,
   type SimEvent,
 } from "./sim";
 import { createWind, type Wind } from "./wind";
@@ -105,6 +105,58 @@ describe("the team (I4)", () => {
     for (let t = 0; t < 1; t += DT) driveChariot(f, DT);
     expect(f.x).toBeLessThan(x0);
     expect(f.vx).toBe(0);
+  });
+
+  it("fewer horses pull slower and stop sooner; the stopping estimate the AI uses matches (I5)", () => {
+    let lastMax = Infinity;
+    for (let n = TEAM_SIZE; n >= 1; n--) {
+      const sim = new DuelSim();
+      const f = sim.fighters.player;
+      f.horses = n;
+      f.x = (TRACK.player.min + TRACK.player.max) / 2 - 150;
+      f.move = 1;
+      for (let t = 0; t < 0.6; t += DT) driveChariot(f, DT);
+      expect(f.vx).toBeCloseTo(TEAM_DRIVE[n].max, 5);
+      expect(f.vx).toBeLessThan(lastMax);
+      lastMax = f.vx;
+      // Released at top speed: it coasts v²/2·drag (as intercept.ts estimates), within a step's travel.
+      f.move = 0;
+      const x0 = f.x;
+      for (let t = 0; t < 1 && f.vx !== 0; t += DT) driveChariot(f, DT);
+      const est = TEAM_DRIVE[n].max ** 2 / (2 * TEAM_DRIVE[n].drag);
+      expect(Math.abs(f.x - x0 - est)).toBeLessThan(TEAM_DRIVE[n].max * DT);
+    }
+  });
+
+  it("a horse falling jolts the chariot, and it can't then go faster than the smaller team pulls", () => {
+    const sim = new DuelSim();
+    const foe = sim.fighters.enemy;
+    foe.horseHits = HORSE_GRACE;
+    foe.x = (TRACK.enemy.min + TRACK.enemy.max) / 2;
+    foe.vx = foe.facing * 200; // galloping at the full team's top speed
+    foe.move = foe.facing;
+    const me = sim.fighters.player;
+    const from = shoulderOf("player", me.x);
+    // Lead the moving team: aim where it will be (a few tries converge).
+    let tx = foe.x + foe.facing * 114;
+    for (let k = 0; k < 4; k++) {
+      const a = solveAim(from.x, from.y, tx, GROUND_Y - 40, 900, sim.air)!;
+      const probe = new DuelSim();
+      Object.assign(probe.fighters.enemy, { x: foe.x, vx: foe.vx, move: foe.move, horseHits: foe.horseHits });
+      probe.fire("player", a, 900);
+      for (let t = 0; t < 3 && probe.arrows.length; t += DT) probe.step(DT);
+      tx = foe.x + foe.facing * 114 + (probe.fighters.enemy.x - foe.x);
+    }
+    sim.fire("player", solveAim(from.x, from.y, tx, GROUND_Y - 40, 900, sim.air)!, 900);
+    let fell: number | null = null;
+    for (let t = 0; t < 3 && fell === null; t += DT) {
+      sim.step(DT);
+      if (sim.drain().some((e) => e.type === "horse" && e.killed)) fell = Math.abs(foe.vx);
+    }
+    expect(fell).not.toBeNull();
+    expect(fell!).toBeLessThanOrEqual(200 * HORSE_LURCH + 1);
+    for (let t = 0; t < 1; t += DT) sim.step(DT);
+    expect(Math.abs(foe.vx)).toBeLessThanOrEqual(TEAM_DRIVE[3].max + 1e-9);
   });
 
   it("every chariot starts with its full team", () => {
@@ -431,6 +483,28 @@ describe("AI behaviour", () => {
     };
     expect(trial(1)).toBeLessThan(8);
     expect(trial(0)).toBeGreaterThan(20); // wandering alone sometimes saves it
+  });
+
+  it("fewer horses make the AI's dodges fail more often; stranded it cannot dodge (I5)", () => {
+    const hitsWith = (horses: number) => {
+      let hits = 0;
+      for (let i = 0; i < 30; i++) {
+        const sim = new DuelSim(1000);
+        sim.fighters.enemy.horses = horses;
+        const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[0], dodge: 1, interceptChance: 0, shotInterval: 99 }, createRng(i));
+        sim.fire("player", perfectAngle("player", 900), 900);
+        for (let t = 0; t < 3 && sim.arrows.length; t += DT) {
+          ai.update(DT);
+          sim.step(DT);
+        }
+        hits += sim.fighters.player.score;
+      }
+      return hits;
+    };
+    const [four, one, none] = [hitsWith(4), hitsWith(1), hitsWith(0)];
+    expect(four).toBeLessThan(8);
+    expect(one).toBeGreaterThanOrEqual(four);
+    expect(none).toBe(30);
   });
 
   it("a leading AI hits a moving target more often than a non-leading one", () => {

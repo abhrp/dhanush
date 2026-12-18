@@ -124,7 +124,8 @@ export class Hoofbeats {
 
   constructor(private readonly bank: SampleBank<SampleName>) {}
 
-  update(side: Side, speed: number, pan: number, ctx: BaseAudioContext, out: AudioNode | null): void {
+  /** `team`: horses left (0–4); fewer hooves are quieter. */
+  update(side: Side, speed: number, pan: number, ctx: BaseAudioContext, out: AudioNode | null, team = 4): void {
     const want = out ? hoofbeat(speed) : null;
     const v = this.voices.get(side);
     const t = ctx.currentTime;
@@ -149,7 +150,7 @@ export class Hoofbeats {
       cur = { sample: want.sample, src, gain, pan: p, out };
       this.voices.set(side, cur);
     }
-    cur.gain.gain.setTargetAtTime(want.gain, t, 0.1);
+    cur.gain.gain.setTargetAtTime(want.gain * (0.4 + 0.15 * Math.max(0, Math.min(4, team))), t, 0.1);
     cur.src.playbackRate.setTargetAtTime(want.rate, t, 0.1);
     cur.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.1);
   }

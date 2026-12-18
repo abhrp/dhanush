@@ -208,9 +208,9 @@ export default function DuelScreen() {
         const duck = DUCK_UNDER[name];
         if (duck !== undefined) audio.duckFor(duck, SOUND_LENGTH[name]);
       },
-      hooves(side, speed, pan) {
+      hooves(side, speed, pan, team) {
         const ctx = audio.musicOutput?.ctx;
-        if (ctx) hoofbeats.update(side, audio.isMuted ? 0 : speed, pan, ctx, audio.output?.out ?? null);
+        if (ctx) hoofbeats.update(side, audio.isMuted || team === 0 ? 0 : speed, pan, ctx, audio.output?.out ?? null, team);
         if (ctx) bed.wheels(side, audio.isMuted ? 0 : speed, pan, ctx);
       },
       field(light, wind) {
