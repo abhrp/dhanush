@@ -81,7 +81,7 @@ dress = bpy.data.collections.new("dress")
 scene.collection.children.link(dress)
 
 # ── The man ─────────────────────────────────────────────────────────────────
-body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"], targets=LOOK.get("targets"))
+body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"], targets=LOOK.get("targets"), eyebrows=LOOK.get("eyebrows", "eyebrow001"))
 human.tint_images(body, hsv=LOOK["tone"])
 rest = human.rest_positions(body)
 bones = human.dominant_bones(body, arm)
@@ -199,7 +199,14 @@ def tint_hair(obj, hexstr, amount=0.8):
 
 
 if hair and LOOK["hair_colour"]:
-    tint_hair(hair, LOOK["hair_colour"])
+    tint_hair(hair, LOOK["hair_colour"], amount=0.92 if V2 else 0.8)
+brows = extras.get(LOOK.get("eyebrows", "eyebrow001"))
+if V2 and brows and LOOK["hair_colour"]:  # MPFB's brows are light brown: as dark as his hair
+    tint_hair(brows, LOOK["hair_colour"], amount=0.85)
+if hair and V2 and LOOK.get("hair_style") == "wavy":
+    # Shoulder-length and wavy (MPFB has no such hair): the long hair drawn up to the shoulders.
+    hc = sum(head_pts, Vector()) / len(head_pts)
+    costume.wave_hair(hair, arm, HEIGHT, human.bone_point(arm, "clavicle_l", 0.5).z - 0.06 * HEIGHT / 1.98, hc)
 hair_pts = human.rest_positions(hair) if hair else []
 top = max(p.z for p in head_pts + hair_pts)
 ring_z = top - 0.075 * HEIGHT / 1.98
@@ -274,8 +281,10 @@ if LOOK["beard"]:
         human.skin_to_bone(tail, arm, "head")
         beard.append(tail)
 
+if V2 and LOOK.get("tilak"):
+    beard += costume.tilak(arm, rest, skin_bones, HEIGHT, dress, LOOK["tilak"])
 if LOOK.get("moustache"):
-    beard += costume.moustache(body, arm, rest, skin_bones, hair_mat, HEIGHT)
+    beard += costume.moustache(body, arm, rest, skin_bones, hair_mat, HEIGHT, dress, style=LOOK["moustache"] if isinstance(LOOK["moustache"], str) else "upturned")
 neck = human.bone_point(arm, "neck_01")
 if V2:
     haar = costume.haar(arm, rest, skin_bones, trim, dress, HEIGHT, pendant_mat=costume.jewel("pendant_ruby", (0.45, 0.02, 0.04)))

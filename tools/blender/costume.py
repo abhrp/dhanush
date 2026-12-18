@@ -378,18 +378,19 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
     """
     u = H / 1.98  # MPFB's metres for a man 1.98 tall
     neck = human.bone_point(arm, "neck_01")
-    # The plate's edges, cut clean: a scooped neckline (lower at the front) and the armholes.
-    # The plate's edge: a scooped neckline, lower in front; armholes round each arm; the waist.
-    n_axis = Vector((0, -0.28, 1)).normalized()
-    n_base = neck + Vector((0, 0.02 * u, 0))
+    # The plate's edge: a scooped neckline, low in front and high at the back; armholes round each
+    # arm; the waist. (A tilted cylinder for the neck scoops the back as deep as the front.)
+    n_base = neck + Vector((0, 0.01 * u, 0))
     arms = []
     for side in ("l", "r"):
         s0 = human.bone_point(arm, f"upperarm_{side}", 0.0)
         arms.append((s0, (human.bone_point(arm, f"upperarm_{side}", 1.0) - s0).normalized()))
 
     def inside(p):
-        dn, _ = axis_distance(Vector((p.x, (p.y - n_base.y) * 0.85 + n_base.y, p.z)), n_base, n_axis)
-        f = (0.09 * u) - dn  # within the neck hole: outside the plate
+        h = Vector((p.x - n_base.x, (p.y - n_base.y) * 0.85, 0))
+        front = max(0.0, -h.y / h.length) if h.length > 1e-6 else 0.0
+        cut_z = n_base.z - (0.012 + 0.058 * front ** 1.5) * u
+        f = min(0.105 * u - h.length, p.z - cut_z)  # within the neck hole: outside the plate
         for s0, d in arms:
             da, t = axis_distance(p, s0, d)
             if t > -0.045 * u:
@@ -1076,18 +1077,129 @@ def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 
 
 
 # ── C5: the moustache ───────────────────────────────────────────────────────
-def moustache(body, arm, rest, bones, hair_mat, H, width=0.03, depth=0.011):
-    """Over the upper lip and down at the corners: a shell of the face, so it follows it. Aim part."""
+def tapered_tube(name, lines, radii, mat, collection):
+    """A round tube along each open line, its radius per point (`radii`, one list per line): one mesh."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth, cu.bevel_resolution = 1.0, 2
+    cu.use_fill_caps = True
+    for line, rs in zip(lines, radii):
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(line) - 1)
+        for p, co, r in zip(sp.points, line, rs):
+            p.co = (*co, 1.0)
+            p.radius = r
+    tmp = bpy.data.objects.new(name + "_curve", cu)
+    collection.objects.link(tmp)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(tmp)
+    obj = bpy.data.objects.new(name, me)
+    collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    return obj
+
+
+def moustache(body, arm, rest, bones, hair_mat, H, collection, style="upturned"):
+    """
+    A moustache of a few fine tapering strands each side, combed out from
+    under the nose along the upper lip; "upturned" curls the tips up, a
+    warrior's moustache; "full" is heavier and turns down. Aim part.
+    """
     u = H / 1.98
-    # The nose tip is the face's most forward point; the upper lip lies just under the nostrils.
-    face = [rest[i] for i, b in enumerate(bones) if b == "head" and abs(rest[i].x) < 0.012 * u]
-    tip = min(face, key=lambda p: p.y)
-    top_z, low_z = tip.z - 0.014 * u, tip.z - depth * u - 0.014 * u
-    verts = {
-        i for i, b in enumerate(bones)
-        if b == "head" and rest[i].y < tip.y + 0.045 * u
-        and abs(rest[i].x - tip.x) < width * u
-        and low_z - 0.5 * abs(rest[i].x - tip.x) <= rest[i].z <= top_z - 0.25 * abs(rest[i].x - tip.x)
-    }
-    human.vertex_group(body, "dress.moustache", verts)
-    return [human.shell(body, "moustache", "dress.moustache", 0.002, 0.0035, hair_mat)]
+    face = [rest[i] for i, b in enumerate(bones) if b == "head"]
+    mid = [p for p in face if abs(p.x) < 0.012 * u]
+    tip = min(mid, key=lambda p: p.y)  # the nose tip: the face's most forward point
+    lip_z = tip.z - 0.027 * u  # on the upper lip, below the groove under the nose
+    lines, radii = [], []
+    n = 14
+    for sgn in (1, -1):
+        for dz, scale in ((0.0, 1.0), (0.0025, 0.8), (-0.0022, 0.75)):
+            pts, rs = [], []
+            for j in range(n):
+                t = j / (n - 1)
+                x = sgn * (0.003 + 0.037 * t) * u
+                if style == "upturned":
+                    z = lip_z + dz * u - 0.003 * u * math.sin(math.pi * min(t / 0.75, 1.0)) + 0.009 * u * max(0.0, (t - 0.72) / 0.28) ** 1.5
+                    r = (0.0034 * (1 - t) ** 0.7 + 0.0005) * u * scale
+                else:
+                    z = lip_z + dz * u - 0.012 * u * t ** 1.5
+                    r = (0.005 * (1 - t) ** 0.5 + 0.001) * u * scale
+                y = front_at(face, x, z, dx=0.004 * u, dz=0.004 * u) - (0.0022 + 0.003 * max(0.0, t - 0.7)) * u
+                pts.append(Vector((x, y, z)))
+                rs.append(r)
+            lines.append(pts)
+            radii.append(rs)
+    dark = kit.plain("moustache_hair", tuple(c * 0.6 for c in hair_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3]), roughness=0.5)
+    obj = tapered_tube("moustache", lines, radii, dark, collection)
+    human.skin_to_bone(obj, arm, "head")
+    return [obj]
+
+
+def wave_hair(hair, arm, H, end_z, centre, waves=3.0, amp=0.012, flare=0.02):
+    """
+    Long straight hair made shoulder-length and wavy: everything below the
+    ears is drawn up so the ends rest at `end_z` (no cards are cut), waves
+    are set in growing toward the ends, and the ends flare out a little.
+    `centre`: a point on the head's vertical axis.
+    """
+    u = H / 1.98
+    pos = human.rest_positions(hair)
+    if hair.data.shape_keys:
+        hair.shape_key_clear()
+    top = max(p.z for p in pos)
+    bottom = min(p.z for p in pos)
+    ear = centre.z - 0.02 * u  # from about the ears down, the hair is drawn up
+    f = (ear - end_z) / max(ear - bottom, 1e-6)
+    for v, p in zip(hair.data.vertices, pos):
+        q = p.copy()
+        if q.z < ear:
+            q.z = ear - (ear - q.z) * f
+        s = min(1.0, max(0.0, (centre.z + 0.03 * u - q.z) / (centre.z + 0.03 * u - end_z)))  # 0 at the crown, 1 at the ends
+        radial = Vector((q.x - centre.x, q.y - centre.y, 0))
+        if radial.length > 1e-6:
+            radial.normalize()
+            ang = math.atan2(radial.y, radial.x)
+            wave = math.sin(2 * math.pi * waves * (top - q.z) / (top - end_z) + 1.7 * ang)
+            back = max(0.0, radial.y)  # behind him the ends lie on his back, not out over it
+            q += radial * (amp * u * s ** 1.2 * wave + flare * u * s ** 2.5 * (1 - 0.75 * back))
+        v.co = q
+
+
+# ── C5: tilak ───────────────────────────────────────────────────────────────
+def tilak(arm, rest, bones, H, collection, kind="line"):
+    """
+    The mark on the forehead, between the brows and up toward the crown:
+    "line" a vertical red line; "urdhva" a white U with a red line in it
+    (Vaishnava); "tripundra" three white lines of ash across with a red dot
+    (Shaiva, for the Brahmin warriors). Aim part.
+    """
+    u = H / 1.98
+    face = [rest[i] for i, b in enumerate(bones) if b == "head"]
+    mid = [p for p in face if abs(p.x) < 0.012 * u]
+    tip = min(mid, key=lambda p: p.y)
+    brow = tip.z + 0.046 * u
+
+    def on(x, z, lift=0.0009):
+        return Vector((x, front_at(face, x, z, dx=0.004 * u, dz=0.004 * u) - lift * u, z))
+
+    red = kit.plain("kumkum", (0.55, 0.02, 0.03), roughness=0.6)
+    ash = kit.plain("vibhuti", (0.85, 0.84, 0.8), roughness=0.9)
+    pieces = []
+    line = [on(0, brow + 0.004 * u + 0.03 * u * t) for t in (k / 8 for k in range(9))]
+    if kind == "tripundra":
+        for k in range(3):
+            z = brow + (0.012 + 0.009 * k) * u
+            pieces.append(tapered_tube(f"tilak_ash_{k}", [[on(x * u, z) for x in (-0.03, -0.015, 0, 0.015, 0.03)]], [[0.0012 * u] * 5], ash, collection))
+        pieces.append(sphere("tilak_dot", on(0, brow + 0.006 * u, 0.0012), 0.0022 * u, red, collection, segments=10))
+    else:
+        if kind == "urdhva":
+            for sgn in (1, -1):
+                arm_ = [on(sgn * (0.004 + 0.004 * t) * u, brow + 0.003 * u + 0.032 * u * t) for t in (k / 8 for k in range(9))]
+                pieces.append(tapered_tube(f"tilak_u_{sgn}", [arm_], [[0.0011 * u] * 9], ash, collection))
+        pieces.append(tapered_tube("tilak_line", [line], [[0.0011 * u] * 9], red, collection))
+    for o in pieces:
+        human.skin_to_bone(o, arm, "head")
+    return pieces
