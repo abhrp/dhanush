@@ -133,6 +133,8 @@ python3 -m http.server -d /tmp/site 8000   # open http://localhost:8000/dhanush/
 | Perf overlay | — | F3 |
 | Start / retry | Buttons | Enter |
 
+Every button and setting can also be reached with Tab and pressed with Enter or Space; while a button or slider has focus, Space, Enter and the arrows are its keys, not the bow's. Settings is a dialog: Tab stays inside it, Esc closes it, and focus goes back to the ⚙ button.
+
 ## Deploy to GitHub Pages
 
 1. Push to GitHub.

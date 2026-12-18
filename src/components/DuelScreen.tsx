@@ -20,6 +20,7 @@ import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { FieldBed } from "@/game/duel/ambience";
 import { warmAstraTitles } from "@/game/duel/render/astras";
+import { isControl } from "@/game/engine/input";
 import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, RECORDED, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
@@ -661,7 +662,9 @@ export default function DuelScreen() {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       const pauseKey = e.code === "Escape" || e.code === "KeyP";
-      const enter = e.code === "Enter";
+      // Enter on a focused button presses that button (Begin, Fight again,
+      // Settings); anywhere else it begins, restarts or resumes the duel.
+      const enter = e.code === "Enter" && !isControl(e.target);
       if (settingsOpen) return; // the settings dialog handles its own keys
       if (status === "playing" && pauseKey) pause();
       else if (status === "paused" && (pauseKey || enter)) resume();
@@ -881,7 +884,7 @@ export default function DuelScreen() {
                 >
                   <Portrait id={id} />
                   <span className={styles.heroName}>{a.name}</span>
-                  <span className={styles.heroDeva}>{a.devanagari}</span>
+                  <span className={styles.heroDeva} lang="sa">{a.devanagari}</span>
                   <span className={styles.heroArmy}>{a.army === "pandava" ? "Pandava" : "Kaurava"}</span>
                   <span className={styles.heroBlurb}>{a.blurb}</span>
                   <span className={styles.heroProgress}>{done > 0 ? `${done} of ${LEVELS} duels won` : "Journey not begun"}</span>
@@ -905,7 +908,7 @@ export default function DuelScreen() {
             </h1>
             <Portrait id={duel.opponent} large facing="left" />
           </div>
-          <p className={styles.devanagari}>
+          <p className={styles.devanagari} lang="sa">
             {hero.devanagari} · {foe.devanagari}
           </p>
           <blockquote className={`${styles.narration} ${speaking ? styles.speaking : ""}`}>
@@ -964,7 +967,8 @@ export default function DuelScreen() {
           <AstraList level={level} />
           <FoeAstras level={level} name={foe.name} />
           <div className={styles.resultButtons}>
-            <button className={styles.button} onClick={() => start()}>
+            {/* Focus lands here, so Enter (or Space) begins, as Enter did before. */}
+            <button className={styles.button} onClick={() => start()} autoFocus>
               Begin the duel
             </button>
             <button className={styles.buttonQuiet} onClick={() => setStatus("choose")}>
@@ -1047,7 +1051,7 @@ function AstraList({ level }: { level: number }) {
     <ul className={styles.astraList} aria-label="Astras at this level">
       {list.map((a) => (
         <li key={a.id} style={{ "--astra": a.color } as React.CSSProperties} title={`${a.lore}\n\n${a.power}`}>
-          <span className={styles.astraDeva}>{a.devanagari}</span> {a.name}
+          <span className={styles.astraDeva} lang="sa">{a.devanagari}</span> {a.name}
           {a.unlock === level && <em> new</em>}
           <small>{a.power}</small>
         </li>

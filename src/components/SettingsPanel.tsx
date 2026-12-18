@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BloodLevel } from "@/game/duel/game";
 import type { Quality } from "@/game/duel/render/quality";
 import type { VolumeGroup, Volumes } from "@/game/engine/audio";
 import styles from "./DuelScreen.module.css";
+
+/** What Tab can reach inside the dialog. */
+const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])";
 
 const VOLUME_SLIDERS: { group: VolumeGroup; label: string }[] = [
   { group: "master", label: "Master" },
@@ -75,20 +78,38 @@ export function SettingsPanel({
   onVolume: (group: VolumeGroup, level: number) => void;
   onClose: () => void;
 }) {
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.stopPropagation();
         onClose();
+      } else if (e.code === "Tab" && dialog.current) {
+        // A modal dialog: Tab and Shift+Tab go round its own controls.
+        const stops = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+          (el) => !(el instanceof HTMLInputElement && el.type === "radio" && !el.checked),
+        );
+        const [first, last] = [stops[0], stops[stops.length - 1]];
+        const at = document.activeElement;
+        if (!first) return;
+        if (!dialog.current.contains(at) || (e.shiftKey ? at === first : at === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
+  // Focus goes back to what opened the panel (the Settings button) when it
+  // closes. Taken at the first render, before autoFocus moves it to Done.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  useEffect(() => () => opener?.focus?.(), [opener]);
 
   return (
     <div className={styles.settingsBackdrop} onClick={onClose}>
       <div
+        ref={dialog}
         className={styles.settings}
         role="dialog"
         aria-modal="true"

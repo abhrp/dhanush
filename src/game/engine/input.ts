@@ -26,6 +26,9 @@ export class Input {
 
   attach(canvas: HTMLCanvasElement): void {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Keys typed into a button, slider or radio are that control's (Space
+      // and Enter press it, arrows move it), not the bow's.
+      if (isControl(e.target)) return;
       if (GAME_KEYS.has(e.code)) e.preventDefault(); // stop arrows/space scrolling the page
       if (!e.repeat) this.pressedThisStep.add(e.code);
       this.held.add(e.code);
@@ -103,3 +106,9 @@ export const KEYS = {
 } as const satisfies Record<string, readonly string[]>;
 
 const GAME_KEYS = new Set<string>(Object.values(KEYS).flat());
+
+/** A focused form control or link, which handles its own keys (the canvas is not one). */
+export function isControl(target: EventTarget | null): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  return !!target.closest("button, input, select, textarea, a[href], [contenteditable='true'], [role='button'], [role='slider']");
+}

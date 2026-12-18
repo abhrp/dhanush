@@ -17,6 +17,12 @@
   background: #2a1636;
 }
 
+/* The stage takes keys (aim, astras): a ring inside its edge when it has focus from the keyboard. */
+.canvas:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+
 .hud {
   position: absolute;
   top: 0;
