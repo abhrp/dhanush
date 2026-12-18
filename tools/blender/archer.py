@@ -279,15 +279,31 @@ beard = list(beard_extra)
 if LOOK["beard"]:
     face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
     jaw_z = min(p.z for p in face)
-    lip_z = jaw_z + 0.26 * (top - jaw_z)
+    lip_z = jaw_z + (0.2 if V2 else 0.26) * (top - jaw_z)  # in the redesign, below the lip: his mouth shows, the moustache above it
     grown = {i for i, b in enumerate(bones)
              if b in {"head", "neck_01"} and jaw_z - 0.02 <= rest[i].z <= lip_z and rest[i].y < centre.y + sy * 0.15}
     human.vertex_group(body, "dress.beard", grown)
-    beard.append(human.shell(body, "beard", "dress.beard", 0.008, 0.012, hair_mat))
+    beard_mat = hair_mat
+    if V2:  # the strand shader's sheen greys a dark beard: a plain matte one, darker like the moustache
+        c = srgb(LOOK["hair_colour"] or "#1c120c")
+        dark = sum(c) / 3 < 0.2
+        beard_mat = kit.plain("beard_hair", tuple(x * (1.0 if dark else 0.92) for x in c), roughness=0.62 if dark else 0.8)
+        # Combed strands in the bump: fine vertical bands, wavering.
+        bnt = beard_mat.node_tree
+        strands = bnt.nodes.new("ShaderNodeTexWave")
+        strands.wave_type, strands.bands_direction = "BANDS", "X"
+        strands.inputs["Scale"].default_value = 70.0
+        strands.inputs["Distortion"].default_value = 6.0
+        strands.inputs["Detail"].default_value = 4.0
+        bb = bnt.nodes.new("ShaderNodeBump")
+        bb.inputs["Strength"].default_value = 0.6
+        bnt.links.new(strands.outputs["Fac"], bb.inputs["Height"])
+        bnt.links.new(bb.outputs["Normal"], bnt.nodes["Principled BSDF"].inputs["Normal"])
+    beard.append(human.shell(body, "beard", "dress.beard", 0.008, 0.012, beard_mat))
     if LOOK["beard"] == "long":
         chin = Vector((centre.x, min(p.y for p in face) + 0.065, jaw_z + 0.03))
         fall = [(0.8, 0.0), (0.95, -0.04), (0.86, -0.09), (0.68, -0.14), (0.45, -0.18), (0.22, -0.21), (0.03, -0.225)]
-        tail = human.lathe("beard_fall", fall, chin, sx * 0.56, sy * 0.4, hair_mat, dress)
+        tail = human.lathe("beard_fall", fall, chin, sx * 0.56, sy * 0.4, beard_mat, dress)
         human.skin_to_bone(tail, arm, "head")
         beard.append(tail)
 

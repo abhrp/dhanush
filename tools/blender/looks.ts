@@ -96,6 +96,11 @@ interface Redesign {
   moustache?: "upturned" | "full";
   tilak?: "line" | "urdhva" | "tripundra";
   race?: { asian: number; caucasian: number; african: number };
+  /** The redesign's crown kinds (costume.CROWN_KINDS), in place of his old one. */
+  crown?: Crown | "mukut_grand" | "sun" | "flame" | "spiked" | "tall";
+  hair?: Hair;
+  /** Overrides his old beard; null shaves it. */
+  beard?: "short" | "long" | null;
   /** Signatures (C7) and anything else archer.py reads: kavacha, kundala_glow, brahmin, eye_band, garland. */
   extra?: Record<string, unknown>;
 }
@@ -133,11 +138,112 @@ export const VARIATIONS: Record<ArcherId, Variation> = {
       race: { asian: 0.45, caucasian: 0.3, african: 0.25 },
     },
   },
-  abhimanyu: { build: "youth", skin: "young", hair: "short03", crown: "band", armour: "gold", bow: "bamboo" },
-  yudhishthira: { build: "standard", skin: "middleage", hair: "long01", crown: "mukut", armour: "gold", bow: "horn", beard: "short" },
-  bhima: { build: "broad", skin: "young", hair: "short02", crown: "band", armour: "bronze", bow: "dark" },
-  nakula: { build: "hero", skin: "young", hair: "ponytail01", crown: "band", armour: "gold", bow: "bamboo" },
-  sahadeva: { build: "slender", skin: "young", hair: "short01", crown: "band", armour: "gold", bow: "bamboo" },
+  abhimanyu: {
+    build: "youth",
+    skin: "young",
+    hair: "short03",
+    crown: "band",
+    armour: "gold",
+    bow: "bamboo",
+    redesign: {
+      // His father's jaw, still soft with youth: a smaller chin, fuller cheeks, wider eyes. Beardless.
+      face: t({ "chin-width-incr": 0.25, "chin-prominent-incr": 0.15, "l-cheek-volume-incr": 0.3, "r-cheek-volume-incr": 0.3, "l-eye-scale-incr": 0.25, "r-eye-scale-incr": 0.25, "nose-scale-vert-decr": 0.15, "head-oval": 0.4 }),
+      tone: "wheat",
+      uttariya: "#e9b93a",
+      hairColour: "#120d0a",
+      hairStyle: "wavy",
+      hair: "long01",
+      eyebrows: "eyebrow010",
+      tilak: "line",
+      crown: "flame",
+      race: { asian: 0.25, caucasian: 0.5, african: 0.25 },
+    },
+  },
+  yudhishthira: {
+    build: "standard",
+    skin: "middleage",
+    hair: "long01",
+    crown: "mukut",
+    armour: "gold",
+    bow: "horn",
+    beard: "short",
+    redesign: {
+      // The eldest and the king: an oval, gentle face, a calm level brow, a long straight nose, full lips.
+      face: t({ "head-oval": 0.6, "chin-height-incr": 0.25, "nose-scale-vert-incr": 0.35, "nose-hump-decr": 0.2, "eyebrows-angle-down": 0.2, "mouth-lowerlip-volume-incr": 0.25, "l-eye-eyefold-down": 0.25, "r-eye-eyefold-down": 0.25 }),
+      tone: "wheat",
+      uttariya: "#a8322d",
+      hairColour: "#1a1310",
+      hairStyle: "wavy",
+      eyebrows: "eyebrow010",
+      moustache: "full",
+      tilak: "urdhva",
+      crown: "mukut_grand",
+      race: { asian: 0.25, caucasian: 0.5, african: 0.25 },
+    },
+  },
+  bhima: {
+    build: "broad",
+    skin: "young",
+    hair: "short02",
+    crown: "band",
+    armour: "bronze",
+    bow: "dark",
+    redesign: {
+      // Son of the Wind, strongest of men: a broad square head, heavy jaw and brow, a wide nose, a thick neck.
+      face: t({ "head-square": 0.8, "head-scale-horiz-incr": 0.3, "chin-width-incr": 0.8, "chin-bones-incr": 0.5, "eyebrows-trans-down": 0.6, "forehead-temple-incr": 0.3, "nose-scale-horiz-incr": 0.5, "nose-flaring-incr": 0.4, "mouth-scale-horiz-incr": 0.3, "l-cheek-bones-incr": 0.3, "r-cheek-bones-incr": 0.3 }),
+      tone: "dark",
+      uttariya: "#d08a1e",
+      hairColour: "#0e0a08",
+      eyebrows: "eyebrow010",
+      moustache: "full",
+      tilak: "line",
+      crown: "band",
+      race: { asian: 0.15, caucasian: 0.35, african: 0.5 },
+    },
+  },
+  nakula: {
+    build: "hero",
+    skin: "young",
+    hair: "ponytail01",
+    crown: "band",
+    armour: "gold",
+    bow: "bamboo",
+    redesign: {
+      // The handsomest of men: fine, even features, a narrow straight nose, high cheekbones. Clean-shaven,
+      // his hair long and wavy (his twin wears it short).
+      face: t({ "head-square": 0.3, "chin-width-incr": 0.4, "nose-scale-horiz-decr": 0.3, "nose-point-width-decr": 0.3, "l-cheek-bones-incr": 0.5, "r-cheek-bones-incr": 0.5, "chin-prominent-incr": 0.4, "eyebrows-trans-down": 0.3, "mouth-cupidsbow-incr": 0.2 }),
+      tone: "wheat",
+      uttariya: "#efd27a",
+      hairColour: "#120d0a",
+      hairStyle: "wavy",
+      hair: "long01",
+      eyebrows: "eyebrow010",
+      tilak: "line",
+      crown: "tall",
+      race: { asian: 0.2, caucasian: 0.55, african: 0.25 },
+    },
+  },
+  sahadeva: {
+    build: "slender",
+    skin: "young",
+    hair: "short01",
+    crown: "band",
+    armour: "gold",
+    bow: "bamboo",
+    redesign: {
+      // Nakula's twin, the wise one: the same fine features, a higher forehead, a thoughtful lowered brow,
+      // a fine moustache.
+      face: t({ "head-oval": 0.5, "nose-scale-horiz-decr": 0.3, "nose-point-width-decr": 0.3, "l-cheek-bones-incr": 0.4, "r-cheek-bones-incr": 0.4, "forehead-scale-vert-incr": 0.4, "eyebrows-angle-down": 0.3, "chin-height-incr": 0.2, "mouth-scale-horiz-decr": 0.15 }),
+      tone: "wheat",
+      uttariya: "#e9e2cf",
+      hairColour: "#120d0a",
+      eyebrows: "eyebrow010",
+      moustache: "upturned",
+      tilak: "urdhva",
+      crown: "band",
+      race: { asian: 0.2, caucasian: 0.55, african: 0.25 },
+    },
+  },
   satyaki: { build: "standard", skin: "young", hair: "short04", crown: "mukut", armour: "bronze", bow: "horn" },
   dhrishtadyumna: { build: "hero", skin: "young", hair: "long01", crown: "mukut", armour: "gold", bow: "horn" },
   shikhandi: { build: "slender", skin: "young", hair: "ponytail01", crown: "band", armour: "bronze", bow: "horn" },
@@ -177,7 +283,7 @@ export function lookOf(id: ArcherId): Record<string, unknown> {
       targets: [...r.face, ...b.targets],
       size: b.size,
       skin: `${v.skin}_asian_male`,
-      hair: v.hair,
+      hair: r.hair ?? v.hair,
       hair_colour: r.hairColour ?? (v.tintHair ? a.hair : null),
       hair_style: r.hairStyle ?? null,
       eyebrows: r.eyebrows ?? "eyebrow001",
@@ -186,9 +292,9 @@ export function lookOf(id: ArcherId): Record<string, unknown> {
       trim: a.trim,
       uttariya: r.uttariya,
       armour: v.armour,
-      crown: v.crown,
+      crown: r.crown ?? v.crown,
       bow: v.bow,
-      beard: v.beard ?? null,
+      beard: r.beard !== undefined ? r.beard : (v.beard ?? null),
       moustache: r.moustache ?? null,
       tilak: r.tilak ?? null,
       gem: !!v.gem,
