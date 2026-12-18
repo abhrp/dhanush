@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 218940,
-      "ktx2": 165686
+      "webp": 218216,
+      "ktx2": 166052
      },
      "webp": "archer-yudhishthira-0.webp",
      "ktx2": "archer-yudhishthira-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 528174,
-      "ktx2": 389448
+      "webp": 524200,
+      "ktx2": 388888
      },
      "webp": "archer-yudhishthira-0.normal.webp",
      "ktx2": "archer-yudhishthira-0.normal.ktx2"

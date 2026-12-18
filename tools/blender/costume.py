@@ -1314,3 +1314,142 @@ def eye_band(arm, rest, bones, H, collection, colour=(0.5, 0.06, 0.05)):  # red:
     for o in out:
         human.skin_to_bone(o, arm, "head")
     return out
+
+
+# ── C9: full beards ─────────────────────────────────────────────────────────
+def full_beard(body, arm, rest, bones, H, mat, collection, length="short"):
+    """
+    A full beard, as men of the court wore it: one dense mass from the
+    sideburns in front of each ear, down the jaw and over the chin and under
+    it to the throat, joined to the moustache at the corners of the mouth,
+    with a clean cheek line from the sideburn to the mouth. "short" is
+    trimmed close under the jaw; "long" falls to the upper chest, narrowing
+    to a rounded end.
+
+    It is a surface laid round the face: columns at angles round the head
+    (the front 0, the sideburns at about ±95°), rows from the cheek line
+    down. Each point sits outside the skin (a ray from the head's axis) by
+    the beard's depth, thin at the cheek line and the sideburns, thickest
+    at the chin; below the jaw the beard keeps the jaw's fullness instead of
+    following the throat in. Locks are ridged into the surface. Aim part.
+    """
+    from mathutils.bvhtree import BVHTree
+
+    u = H / 1.98
+    longb = length == "long"
+    skin = {i for i, b in enumerate(bones) if b}
+    polys = [list(p.vertices) for p in body.data.polygons if all(v in skin for v in p.vertices)]
+    bvh = BVHTree.FromPolygons(rest, polys)
+
+    head = [rest[i] for i, b in enumerate(bones) if b == "head"]
+    mid = [p for p in head if abs(p.x) < 0.012 * u]
+    tip = min(mid, key=lambda p: p.y)  # the nose
+    c, sx, sy = girth(head, tip.z, dz=0.006 * u)
+    face = [p for p in head if p.y < c.y - sy * 0.3]
+    jaw_z = min(p.z for p in face)
+    lobe = human.bone_point(arm, "head") + Vector((0.074 * u, 0.004, -0.012 * u))
+    th_ear = math.atan2(lobe.x - c.x, -(lobe.y - c.y))
+    th_max = th_ear - math.radians(7)
+    th_m = math.atan2(0.026 * u, c.y - tip.y)  # the corners of the mouth
+
+    z_side = lobe.z + 0.04 * u  # the sideburn meets the hair at the top of the ear
+    z_corner = tip.z - 0.042 * u
+    z_lowlip = tip.z - 0.068 * u  # under the lower lip: the mouth shows
+    drop = (0.17 if longb else 0.032) * u  # below the chin
+    z_side_bot = lobe.z - (0.045 if longb else 0.03) * u
+
+    def ss(t):
+        t = max(0.0, min(1.0, t))
+        return t * t * (3 - 2 * t)
+
+    def ray(z, th, far):
+        """The skin out from the head's axis: the nearest surface, or with `far` the outermost (past the
+        mouth's inside and the lips)."""
+        o = Vector((c.x, c.y, z))
+        d = Vector((math.sin(th), -math.cos(th), 0.0))
+        best, start = None, 0.0
+        while start < 0.16 * u:
+            hit, _n, _i, dist = bvh.ray_cast(o + d * start, d, 0.16 * u - start)
+            if hit is None:
+                break
+            best = start + dist
+            if not far:
+                break
+            start = best + 1e-4
+        return o, d, best
+
+    chest = torso_points(rest, bones, {"spine_03", "spine_02", "neck_01", "clavicle"})
+    cols, rows = 49, 30
+    grid = []
+    for j in range(cols):
+        th0 = th_max * (2 * j / (cols - 1) - 1)
+        a = abs(th0) / th_max
+        if abs(th0) < th_m:
+            z_top = z_lowlip + (z_corner - z_lowlip) * (abs(th0) / th_m) ** 2
+        else:
+            z_top = z_corner + (z_side - z_corner) * ((abs(th0) - th_m) / (th_max - th_m)) ** 0.85
+        z_bot = (jaw_z - drop) + (z_side_bot - (jaw_z - drop)) * a ** (1.5 if longb else 2.0)
+        z_bot -= 0.006 * u * math.sin(7 * th0 + 1.3) * (1 - a)  # a ragged lower edge
+        col, r_max = [], 0.0
+        for k in range(rows):
+            s = k / (rows - 1)
+            z = z_top + (z_bot - z_top) * s
+            below = max(0.0, (jaw_z - z) / drop)  # 0 at the chin, 1 at the end
+            th = th0 * (1 - (0.6 if longb else 0.15) * ss(below))  # the long beard narrows to its end
+            o, d, dist = ray(z, th, far=z >= jaw_z)
+            base = (0.022 if longb else 0.01) * u * (1 - a) + 0.006 * u * a
+            depth = 0.0012 * u + base * ss((z_top - z) / (0.014 * u))  # thin at the cheek line
+            if z >= jaw_z or r_max == 0.0:
+                r = (dist if dist is not None else r_max) + depth
+                r_max = max(r_max, r)
+            else:
+                # Below the jaw the beard hangs from it, keeping its fullness: not into the throat, nor out
+                # over the shoulders where the ray runs on.
+                hang = r_max * (1 - (0.18 if longb else 0.42) * ss(below) ** (1.6 if longb else 1.0))
+                r = max(min(dist, r_max) + depth if dist is not None else 0.0, hang)
+            r += 0.0018 * u * math.sin(31 * th + 2.0 * math.sin(z / u * 60)) * min(1.0, (z_top - z) / (0.02 * u))
+            p = o + d * r
+            if longb and z < jaw_z - 0.02 * u:  # over the chest, clear of the armour
+                p.y = min(p.y, front_at(chest, p.x, z, dx=0.02 * u, dz=0.015 * u) - 0.04 * u)
+            col.append(p)
+        grid.append(col)
+
+    bm = bmesh.new()
+    vs = [[bm.verts.new(p) for p in col] for col in grid]
+    for j in range(cols - 1):
+        for k in range(rows - 1):
+            bm.faces.new((vs[j][k], vs[j][k + 1], vs[j + 1][k + 1], vs[j + 1][k]))
+    bm.normal_update()
+    if sum(f.normal.dot(f.calc_center_median() - Vector((c.x, c.y, f.calc_center_median().z))) for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    obj = kit.mesh_object("beard", bm, mat, collection)
+    sol = obj.modifiers.new("thick", "SOLIDIFY")
+    sol.thickness, sol.offset = 0.006 * u, -1.0
+    obj.modifiers.new("smooth", "SUBSURF").levels = 1
+    human.skin_to_bone(obj, arm, "head")
+    return obj
+
+
+def tint_hair(obj, hexstr, amount=0.8):
+    """Turn hair (MPFB's dark textures) toward a colour, keeping some of its strands' shading."""
+    c = [int(hexstr[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    want = (*(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c), 1.0)
+    for m in obj.data.materials:
+        if not m or not m.use_nodes:
+            continue
+        nt = m.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not bsdf:
+            continue
+        sock = bsdf.inputs["Base Color"]
+        src = sock.links[0].from_socket if sock.links else None
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MIX"
+        mix.inputs["Factor"].default_value = amount
+        mix.inputs["B"].default_value = want
+        if src:
+            nt.links.new(src, mix.inputs["A"])
+        else:
+            mix.inputs["A"].default_value = sock.default_value
+        nt.links.new(mix.outputs["Result"], sock)

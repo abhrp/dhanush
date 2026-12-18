@@ -180,28 +180,7 @@ head_pts = [rest[i] for i, b in enumerate(bones) if b == "head"]
 hair = extras.get(LOOK["hair"])
 
 
-def tint_hair(obj, hexstr, amount=0.8):
-    """Turn hair (MPFB's dark textures) toward a colour, keeping some of its strands' shading."""
-    want = (*srgb(hexstr), 1.0)
-    for m in obj.data.materials:
-        if not m or not m.use_nodes:
-            continue
-        nt = m.node_tree
-        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
-        if not bsdf:
-            continue
-        sock = bsdf.inputs["Base Color"]
-        src = sock.links[0].from_socket if sock.links else None
-        mix = nt.nodes.new("ShaderNodeMix")
-        mix.data_type = "RGBA"
-        mix.blend_type = "MIX"
-        mix.inputs["Factor"].default_value = amount
-        mix.inputs["B"].default_value = want
-        if src:
-            nt.links.new(src, mix.inputs["A"])
-        else:
-            mix.inputs["A"].default_value = sock.default_value
-        nt.links.new(mix.outputs["Result"], sock)
+tint_hair = costume.tint_hair
 
 
 if hair and LOOK["hair_colour"]:
@@ -301,8 +280,11 @@ if LOOK["beard"]:
         bb.inputs["Strength"].default_value = 0.6
         bnt.links.new(strands.outputs["Fac"], bb.inputs["Height"])
         bnt.links.new(bb.outputs["Normal"], bnt.nodes["Principled BSDF"].inputs["Normal"])
-    beard.append(human.shell(body, "beard", "dress.beard", 0.008, 0.012, beard_mat))
-    if LOOK["beard"] == "long":
+    if V2:  # a full beard from the sideburns, along the jaw, joined to the moustache
+        beard.append(costume.full_beard(body, arm, rest, skin_bones, HEIGHT, beard_mat, dress, LOOK["beard"]))
+    else:
+        beard.append(human.shell(body, "beard", "dress.beard", 0.008, 0.012, beard_mat))
+    if LOOK["beard"] == "long" and not V2:
         chin = Vector((centre.x, min(p.y for p in face) + 0.065, jaw_z + 0.03))
         fall = [(0.8, 0.0), (0.95, -0.04), (0.86, -0.09), (0.68, -0.14), (0.45, -0.18), (0.22, -0.21), (0.03, -0.225)]
         tail = human.lathe("beard_fall", fall, chin, sx * 0.56, sy * 0.4, beard_mat, dress)

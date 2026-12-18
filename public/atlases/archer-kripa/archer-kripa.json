@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 198184,
-      "ktx2": 164170
+      "webp": 198574,
+      "ktx2": 164259
      },
      "webp": "archer-kripa-0.webp",
      "ktx2": "archer-kripa-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 473822,
-      "ktx2": 369590
+      "webp": 472952,
+      "ktx2": 368164
      },
      "webp": "archer-kripa-0.normal.webp",
      "ktx2": "archer-kripa-0.normal.ktx2"

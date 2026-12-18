@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 223020,
-      "ktx2": 173531
+      "webp": 222580,
+      "ktx2": 173512
      },
      "webp": "archer-bhagadatta-0.webp",
      "ktx2": "archer-bhagadatta-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 519838,
-      "ktx2": 402628
+      "webp": 520462,
+      "ktx2": 400720
      },
      "webp": "archer-bhagadatta-0.normal.webp",
      "ktx2": "archer-bhagadatta-0.normal.ktx2"
