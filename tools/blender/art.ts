@@ -15,7 +15,8 @@ import { charioteerLooks, lookOf, VARIATIONS } from "./looks.ts";
 import type { ArcherId } from "../../src/game/data/archers.ts";
 
 /** `normalsOf`: use that set's normal pages (same geometry, other colours; see sharePass). */
-const SETS: Record<string, { script: string; sources?: SourceName[]; args?: string[]; normalsOf?: string }> = {
+/** `lossyNormals`: smaller normal maps, for art seen only briefly (see PackArgs). */
+const SETS: Record<string, { script: string; sources?: SourceName[]; args?: string[]; normalsOf?: string; lossyNormals?: boolean }> = {
   ratha: { script: "tools/blender/ratha.py" },
   "horse-white": { script: "tools/blender/horse.py", sources: ["riggedHorse.blend"], args: ["--coat", "white"] },
   // The other coats share the white team's normal maps.
@@ -36,7 +37,7 @@ const SETS: Record<string, { script: string; sources?: SourceName[]; args?: stri
   ...Object.fromEntries(
     (Object.keys(VARIATIONS) as ArcherId[]).map((id) => [
       `archer-${id}-fall`,
-      { script: "tools/blender/archer.py", args: ["--who", id, "--look", JSON.stringify(lookOf(id)), "--fall"] },
+      { script: "tools/blender/archer.py", args: ["--who", id, "--look", JSON.stringify(lookOf(id)), "--fall"], lossyNormals: true },
     ]),
   ),
   "sarathi-krishna": { script: "tools/blender/sarathi.py", args: ["--who", "krishna"] },
@@ -65,7 +66,7 @@ blender(["-b", blend, "-P", "tools/blender/render_parts.py", "--", join(work, "r
 const ktx = hasKtx();
 console.log(`3/3 packing${ktx ? " (with KTX2)" : ""}…`);
 rmSync(out, { recursive: true, force: true });
-const m = await pack({ input: join(work, "renders"), out, name, ktx2: ktx });
+const m = await pack({ input: join(work, "renders"), out, name, ktx2: ktx, lossyNormals: set.lossyNormals });
 if (set.normalsOf) {
   // Pure geometry, the same for every coat: one set of files.
   sharePass(out, name, "normal", set.normalsOf);

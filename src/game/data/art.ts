@@ -71,8 +71,6 @@ export function charioteerOf(id: ArcherId): string {
 
 /** Shalya, king of Madra, who drove Karna's chariot against Arjuna on the seventeenth day. */
 export const SHALYA = "sarathi-king-shalya";
-/** Archers whose death has been rendered (`npm run art -- archer-<id>-fall`); the others fall by the lean. */
-export const FALL_ARCHERS: readonly ArcherId[] = ["arjuna"];
 
 export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
   RENDERED_ARCHERS.map((id) => [
@@ -85,7 +83,7 @@ export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
       archer: `archer-${id}`,
       arms: `archer-${id}`,
       charioteer: charioteerOf(id),
-      ...(FALL_ARCHERS.includes(id) ? { fall: `archer-${id}-fall` } : {}),
+      fall: `archer-${id}-fall`, // npm run art -- archer-<id>-fall
     },
   ]),
 );

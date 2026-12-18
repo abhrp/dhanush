@@ -66,6 +66,12 @@ export interface PackArgs {
   png?: boolean;
   /** Also encode KTX2 (Basis Universal) pages with KTX-Software's `ktx`. */
   ktx2?: boolean;
+  /**
+   * Encode normal maps lossily (WebP q90, about 5° off on average; KTX2 in
+   * ETC1S, about 10°): around a third the size. For art seen briefly and in
+   * motion, like a fall; the mask stays exact.
+   */
+  lossyNormals?: boolean;
 }
 
 export async function pack(a: PackArgs): Promise<AtlasManifest> {
@@ -126,8 +132,9 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
         files.bytes.png = png.length;
       } else rmSync(join(a.out, `${base}.png`), { force: true }); // from an earlier pack
       if (a.webp !== false) {
-        // Data passes (normals, masks) must stay exact: lossless WebP for them.
-        const webp = await img.clone().webp(pass === "beauty" || pass === "emission" ? { quality: 90, alphaQuality: 100 } : { lossless: true }).toBuffer();
+        // Data passes (normals, masks) must stay exact: lossless WebP for them (normals may be let off).
+        const lossy = pass === "beauty" || pass === "emission" || (pass === "normal" && a.lossyNormals);
+        const webp = await img.clone().webp(lossy ? { quality: 90, alphaQuality: 100 } : { lossless: true }).toBuffer();
         writeFileSync(join(a.out, `${base}.webp`), webp);
         files.webp = `${base}.webp`;
         files.bytes.webp = webp.length;
@@ -135,7 +142,7 @@ export async function pack(a: PackArgs): Promise<AtlasManifest> {
       if (a.ktx2) {
         const file = `${base}.ktx2`;
         files.ktx2 = file;
-        files.bytes.ktx2 = await encodeKtx2(img.clone(), pass, join(a.out, file));
+        files.bytes.ktx2 = await encodeKtx2(img.clone(), pass, join(a.out, file), pass === "normal" && !!a.lossyNormals);
       }
       manifest.pages[pi].files[pass] = files;
     }
@@ -170,7 +177,7 @@ export function ktxTool(): string {
  * mask) stays straight and linear in UASTC with Zstandard, which keeps
  * normals smooth. Mipmaps for the lower quality tiers.
  */
-async function encodeKtx2(img: Sharp, pass: Pass, out: string): Promise<number> {
+async function encodeKtx2(img: Sharp, pass: Pass, out: string, lossy = false): Promise<number> {
   const isData = pass === "normal" || pass === "mask";
   const tmp = `${out}.tmp.png`;
   if (isData) await img.png().toFile(tmp);
@@ -184,9 +191,11 @@ async function encodeKtx2(img: Sharp, pass: Pass, out: string): Promise<number> 
     }
     await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toFile(tmp);
   }
-  const args = isData
-    ? ["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--encode", "uastc", "--uastc-quality", "2", "--zstd", "18"]
-    : ["--format", "R8G8B8A8_SRGB", "--encode", "basis-lz", "--clevel", "2", "--qlevel", "160"];
+  const args = lossy
+    ? ["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--encode", "basis-lz", "--clevel", "2", "--qlevel", "255"]
+    : isData
+      ? ["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--encode", "uastc", "--uastc-quality", "2", "--zstd", "18"]
+      : ["--format", "R8G8B8A8_SRGB", "--encode", "basis-lz", "--clevel", "2", "--qlevel", "160"];
   try {
     execFileSync(ktxTool(), ["create", ...args, "--generate-mipmap", tmp, out], { stdio: ["ignore", "ignore", "pipe"] });
   } catch (e) {
@@ -324,6 +333,7 @@ if (import.meta.main) {
     maxSize: flag("max") ? Number(flag("max")) : undefined,
     padding: flag("padding") ? Number(flag("padding")) : undefined,
     pot: argv.includes("--pot"), webp: !argv.includes("--no-webp"), png: argv.includes("--png"), ktx2: argv.includes("--ktx2"),
+    lossyNormals: argv.includes("--lossy-normals"),
   });
   const sum = (k: "png" | "webp" | "ktx2") => m.pages.flatMap((p) => Object.values(p.files)).reduce((s, f) => s + (f?.bytes[k] ?? 0), 0);
   const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
