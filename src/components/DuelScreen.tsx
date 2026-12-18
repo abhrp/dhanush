@@ -16,14 +16,14 @@ import { FallbackRenderer } from "@/game/duel/render/fallback";
 import type { Quality } from "@/game/duel/render/quality";
 import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
-import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
+import { GROUND_Y, LOCAL, STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { FieldBed } from "@/game/duel/ambience";
 import { warmAstraTitles } from "@/game/duel/render/astras";
 import { isControl } from "@/game/engine/input";
 import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, RECORDED, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
-import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
+import { HITS_TO_WIN, MAX_SPEED, TEAM_SIZE } from "@/game/duel/sim";
 import { solveAim } from "@/game/duel/ballistics";
 import { AudioEngine, FULL_VOLUME, type VolumeGroup, type Volumes } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
@@ -110,6 +110,7 @@ export default function DuelScreen() {
   }, [status]);
 
   const [score, setScore] = useState({ player: 0, enemy: 0 });
+  const [horses, setHorses] = useState({ player: TEAM_SIZE, enemy: TEAM_SIZE });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
   const [kit, setKit] = useState<KitEntry[]>([]);
@@ -223,6 +224,7 @@ export default function DuelScreen() {
       height: STAGE_H,
       onEvent: (e) => {
         if (e.type === "score") setScore({ player: e.player, enemy: e.enemy });
+        if (e.type === "horse") setHorses((h) => ({ ...h, [e.side]: e.left }));
         if (e.type === "astras") {
           setKit(e.kit);
           setChosen(e.selected);
@@ -475,6 +477,7 @@ export default function DuelScreen() {
     setLevel(lvl);
     gameRef.current?.configure({ duel: JOURNEYS[heroRef.current][lvl - 1], slot: lvl, seed: urlOverrides().seed });
     setScore({ player: 0, enemy: 0 });
+    setHorses({ player: TEAM_SIZE, enemy: TEAM_SIZE });
     setKit([]);
     setChosen(null);
     setResult(null);
@@ -595,6 +598,17 @@ export default function DuelScreen() {
         const h = aimPointOf(foe.side, foe.x);
         me.nock = 0;
         return sim.fire(side, solveAim(s.x, s.y, h.x, h.y, MAX_SPEED, sim.air) ?? 0, MAX_SPEED, id);
+      },
+      // An ordinary arrow into the middle of the foe's team (captures of horses falling, I4).
+      __team: (side: Side = "player") => {
+        const sim = gameRef.current?.debug().sim;
+        if (!sim) return false;
+        const me = sim.fighters[side];
+        const foe = sim.fighters[side === "player" ? "enemy" : "player"];
+        const s = shoulderOf(side, me.x);
+        const mid = (LOCAL.horses.x0 + LOCAL.horses.x1) / 2;
+        me.nock = 0;
+        return sim.fire(side, solveAim(s.x, s.y, foe.x + foe.facing * mid, GROUND_Y - 40, 900, sim.air) ?? 0, 900);
       },
       // Keep the duel going between filmed astras.
       __astraReset: () => {
@@ -758,7 +772,7 @@ export default function DuelScreen() {
 
       {status !== "intro" && status !== "choose" && (
         <div className={styles.hud}>
-          <Tally name={hero.name} hits={score.player} side="left" />
+          <Tally name={hero.name} hits={score.player} horses={horses.player} side="left" />
           <div className={styles.hudButtons}>
             {status === "playing" && (
               <button className={styles.pauseButton} onClick={pause} aria-label="Pause">
@@ -797,7 +811,7 @@ export default function DuelScreen() {
               ⚙
             </button>
           </div>
-          <Tally name={foe.name} hits={score.enemy} side="right" />
+          <Tally name={foe.name} hits={score.enemy} horses={horses.enemy} side="right" />
         </div>
       )}
 
@@ -829,8 +843,8 @@ export default function DuelScreen() {
 
       {status === "playing" && (
         <div className={styles.drive}>
-          <DriveButton label="Drive left" dir={-1} game={gameRef} />
-          <DriveButton label="Drive right" dir={1} game={gameRef} />
+          <DriveButton label="Drive left" dir={-1} game={gameRef} stranded={horses.player === 0} />
+          <DriveButton label="Drive right" dir={1} game={gameRef} stranded={horses.player === 0} />
         </div>
       )}
 
@@ -1094,16 +1108,20 @@ function DriveButton({
   label,
   dir,
   game,
+  stranded,
 }: {
   label: string;
   dir: number;
   game: React.RefObject<DuelGame | null>;
+  /** All his horses have fallen: the buttons stay (to read the state) but dim. */
+  stranded: boolean;
 }) {
   const stop = () => game.current?.setMove(0);
   return (
     <button
-      className={styles.driveButton}
-      aria-label={label}
+      className={`${styles.driveButton} ${stranded ? styles.driveStranded : ""}`}
+      aria-label={stranded ? `${label} (stranded: no horses)` : label}
+      aria-disabled={stranded}
       // For touch: keyboards drive with A D or the arrows, and a click must
       // not leave focus here, where Space would no longer draw the bow.
       tabIndex={-1}
@@ -1122,7 +1140,7 @@ function DriveButton({
   );
 }
 
-function Tally({ name, hits, side }: { name: string; hits: number; side: "left" | "right" }) {
+function Tally({ name, hits, horses, side }: { name: string; hits: number; horses: number; side: "left" | "right" }) {
   return (
     <div className={`${styles.tally} ${side === "right" ? styles.tallyRight : ""}`}>
       <span className={styles.tallyName}>{name}</span>
@@ -1130,6 +1148,13 @@ function Tally({ name, hits, side }: { name: string; hits: number; side: "left" 
         {Array.from({ length: HITS_TO_WIN }, (_, i) => (
           <span key={i} className={i < hits ? styles.pipOn : styles.pip} />
         ))}
+      </span>
+      {/* His team: a mark per horse, dimmed as they fall (the opponent's hits on them, sim.ts HORSE_GRACE). */}
+      <span className={styles.team} role="img" aria-label={horses > 0 ? `${horses} of ${TEAM_SIZE} horses` : "All his horses have fallen: the chariot is stranded"}>
+        {Array.from({ length: TEAM_SIZE }, (_, i) => (
+          <span key={i} className={i < horses ? styles.horse : styles.horseLost} />
+        ))}
+        {horses === 0 && <span className={styles.stranded}>stranded</span>}
       </span>
     </div>
   );

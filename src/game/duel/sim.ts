@@ -29,6 +29,14 @@ export const CHARIOT_ACCEL = 900; // px/s² while driving
 export const CHARIOT_BRAKE = 1100; // px/s² when the reins are released
 const MAX_STUCK = 80;
 /**
+ * The team: four horses. The first HORSE_GRACE arrows into the team only
+ * wound; the next and every one after it kills a horse, down to none, when
+ * the chariot is stranded (the user's rule, 18 Dec 2026). The same for every
+ * chariot, Arjuna's included.
+ */
+export const TEAM_SIZE = 4;
+export const HORSE_GRACE = 4;
+/**
  * Arrows that miss (in the ground, the car, the wheel, the horses) stay a
  * moment, so the miss reads, then fade and are gone; only arrows in an
  * archer's body stay. Sim seconds, so slow motion slows them too.
@@ -196,6 +204,9 @@ export interface Fighter {
   shots: number;
   /** Sim time this archer fell (took the deciding hit), or null. */
   fallenAt: number | null;
+  /** Horses still in the team (4 to start, 0 stranded), and arrows the team has taken. */
+  horses: number;
+  horseHits: number;
   /** Seconds left in a trance or stun: can't shoot or drive. */
   stun: number;
   /** Seconds left unable to shoot (burning, soaked bowstring, laid-down arms). */
@@ -216,6 +227,8 @@ export type SimEvent =
   /** `by` (loosed by `side`) met and destroyed the opponent's `astra` in the air. */
   | { type: "countered"; side: Side; by: AstraId; astra: AstraId; x: number; y: number }
   | { type: "score"; player: number; enemy: number }
+  /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
+  | { type: "horse"; side: Side; killed: boolean; left: number }
   | { type: "won"; winner: Side };
 
 interface PendingHit {
@@ -268,6 +281,8 @@ export class DuelSim {
       draw: null,
       shots: 0,
       fallenAt: null,
+      horses: TEAM_SIZE,
+      horseHits: 0,
       stun: 0,
       disarm: 0,
       afflicted: null,
@@ -279,8 +294,8 @@ export class DuelSim {
 
   private computeShapes(): Record<Side, HitShape[]> {
     return {
-      player: hitShapesOf("player", this.fighters.player.x),
-      enemy: hitShapesOf("enemy", this.fighters.enemy.x),
+      player: hitShapesOf("player", this.fighters.player.x, this.fighters.player.horses),
+      enemy: hitShapesOf("enemy", this.fighters.enemy.x, this.fighters.enemy.horses),
     };
   }
 
@@ -531,7 +546,7 @@ export class DuelSim {
     const a = { ...arrow };
     const air = this.air;
     const target = opponentOf(arrow.side);
-    const shapes = targetX === undefined ? this.shapes[target] : hitShapesOf(target, targetX);
+    const shapes = targetX === undefined ? this.shapes[target] : hitShapesOf(target, targetX, this.fighters[target].horses);
     for (let t = 0; t < maxTime; t += dt) {
       const px = a.x;
       const py = a.y;
@@ -632,6 +647,7 @@ export class DuelSim {
     );
 
     if (zone === "body" && this.counts(arrow)) this.award(arrow.side, 1);
+    if (zone === "horses") this.woundTeam(target);
     if (arrow.astra) this.burst({ ...arrow, astra: arrow.astra }, zone, x, y);
   }
 
@@ -644,6 +660,15 @@ export class DuelSim {
     if (n >= (ASTRA[arrow.from].maxHits ?? Infinity)) return false;
     this.spawnHits.set(arrow.origin, n + 1);
     return true;
+  }
+
+  /** An arrow into a team: it wounds, or past the grace kills a horse (while any are left). */
+  private woundTeam(side: Side): void {
+    const f = this.fighters[side];
+    f.horseHits++;
+    const killed = f.horseHits > HORSE_GRACE && f.horses > 0;
+    if (killed) f.horses--;
+    this.events.push({ type: "horse", side, killed, left: f.horses });
   }
 
   /** Count `n` body hits for `side` (stops at the win). */
@@ -669,7 +694,9 @@ export class DuelSim {
 
 /** Accelerate toward the driving intent, brake when idle, stop at the track ends. */
 export function driveChariot(f: Fighter, dt: number): void {
-  const move = Math.max(-1, Math.min(1, f.move));
+  // With every horse fallen the chariot is stranded: driving does nothing, though
+  // a force (Vayavyastra's gale) can still shove it, and it grinds to a stop.
+  const move = f.horses > 0 ? Math.max(-1, Math.min(1, f.move)) : 0;
   const target = move * CHARIOT_MAX_SPEED;
   const rate = move !== 0 ? CHARIOT_ACCEL : CHARIOT_BRAKE;
   const dv = target - f.vx;

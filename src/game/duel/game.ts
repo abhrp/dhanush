@@ -36,6 +36,8 @@ export interface DuelStats {
 /** Events the duel sends to the React UI. */
 export type DuelEvent =
   | { type: "score"; player: number; enemy: number }
+  /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
+  | { type: "horse"; side: Side; killed: boolean; left: number }
   | { type: "end"; winner: Side; stats: DuelStats }
   /** The player's astras changed: uses, readiness or selection. */
   | { type: "astras"; kit: KitEntry[]; selected: AstraId | null };
@@ -345,6 +347,16 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         ctx.emit(e);
         kitDirty = true; // Brahmastra waits on hits
       }
+      if (e.type === "horse") {
+        ctx.emit(e);
+        const f = sim.fighters[e.side];
+        // A wounded horse cries out; one that falls, louder, and the team stumbles.
+        play("neigh", f.x + f.facing * 110);
+        if (e.killed) {
+          play("hitGround", f.x + f.facing * 110); // the heavy fall
+          shake = Math.max(shake, 4);
+        }
+      }
       if (e.type === "shot") {
         const f = sim.fighters[e.side];
         play(e.astra ? "astra" : "shoot", f.x);
@@ -406,7 +418,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         const back = e.angle + Math.PI;
         if (e.from === "narayana") astraFx.discLands(e.x, e.y);
         if (e.from === "narayana" && e.zone !== "body") play("burn", e.x);
-        else play(e.zone === "body" ? "hitBody" : e.zone === "chariot" ? "hitWood" : e.zone === "guard" ? "clash" : "hitGround", e.x);
+        else play(e.zone === "body" || e.zone === "horses" ? "hitBody" : e.zone === "chariot" ? "hitWood" : e.zone === "guard" ? "clash" : "hitGround", e.x);
         if (e.zone === "body") play("grunt", e.x);
         if (e.zone === "body") {
           // Blood: most carries on along the arrow's path, some splashes up. All of it
@@ -423,6 +435,10 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
           const off = -Math.PI / 2 - Math.cos(e.angle) * 0.9;
           fx.burst(e.x, e.y, 14, ["#fff6d8", "#ffd77a", "#f0a838"], { dir: off, spread: 1.2, speed: 260, gravity: 500, life: 0.35, size: 2.2, kind: "spark" });
           fx.burst(e.x, e.y, 3, ["#8a5a32", "#c08a58"], { dir: off, spread: 0.8, speed: 180, kind: "chip" });
+        } else if (e.zone === "horses") {
+          // A horse struck: a little blood (by the blood setting), no splash onto the car.
+          spill(e.x, e.y, 8, { dir: Math.PI / 2, spread: 0.8, speed: 90, gravity: 900, life: 2, size: 2.5, stainBand: [GROUND_Y - 2, GROUND_Y + 30] });
+          shake = Math.max(shake, 2);
         } else if (e.zone === "chariot") {
           fx.burst(e.x, e.y, 10, ["#8a5a32", "#c08a58", "#e3b53c"], { dir: back, spread: 1.4, speed: 150, kind: "chip" });
           shake = Math.max(shake, 2);

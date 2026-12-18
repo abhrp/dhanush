@@ -7,7 +7,8 @@ import { integrate, solveAim, velocityFromAngle } from "./ballistics";
 import { GROUND_Y, LOCAL, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
 import {
   ARROW_LODGE, CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, MISS_FADE, MISS_LINGER, NOCK_TIME,
-  closestApproach, dropTime, fellBounce, lodged, looseArrow, opponentOf, stuckFade, type SimEvent,
+  HORSE_GRACE, TEAM_SIZE, closestApproach, driveChariot, dropTime, fellBounce, lodged, looseArrow, opponentOf, stuckFade,
+  type SimEvent,
 } from "./sim";
 import { createWind, type Wind } from "./wind";
 
@@ -26,6 +27,91 @@ function perfectAngle(side: Side, speed: number, sim = new DuelSim()): number {
 function runUntilQuiet(sim: DuelSim, maxSeconds = 5): void {
   for (let t = 0; t < maxSeconds && sim.arrows.length > 0; t += DT) sim.step(DT);
 }
+
+/** An angle at `speed` whose arrow, from the player at the start, first strikes `zone` on the enemy (searched). */
+function angleInto(zone: string, speed = 700): number {
+  for (let a = -1.2; a < 0.2; a += 0.002) {
+    const sim = new DuelSim();
+    sim.fire("player", a, speed);
+    runUntilQuiet(sim);
+    const hit = sim.drain().find((e) => e.type === "hit");
+    if (hit?.type === "hit" && hit.zone === zone) return a;
+  }
+  throw new Error(`no angle into ${zone}`);
+}
+
+/** Loose one arrow from the player into the middle of the enemy's team; returns the events of its flight. */
+function shootHorses(sim: DuelSim): SimEvent[] {
+  const me = sim.fighters.player;
+  const foe = sim.fighters.enemy;
+  const from = shoulderOf("player", me.x);
+  const mid = (LOCAL.horses.x0 + LOCAL.horses.x1) / 2;
+  const a = solveAim(from.x, from.y, foe.x + foe.facing * mid, GROUND_Y - 40, 900, sim.air);
+  if (a === null) throw new Error("unreachable");
+  me.nock = 0;
+  sim.fire("player", a, 900);
+  runUntilQuiet(sim);
+  return sim.drain();
+}
+
+describe("the team (I4)", () => {
+  it("the first HORSE_GRACE arrows wound; each after kills a horse, down to none; then nothing changes", () => {
+    const sim = new DuelSim();
+    const foe = sim.fighters.enemy;
+    const lefts: number[] = [];
+    for (let i = 1; i <= HORSE_GRACE + TEAM_SIZE + 1; i++) {
+      const events = shootHorses(sim);
+      const hits = events.filter((e) => e.type === "hit");
+      const horse = events.filter((e) => e.type === "horse");
+      if (i > HORSE_GRACE + TEAM_SIZE) {
+        // With none left, nothing stands there: the arrow flies on.
+        expect(hits.some((e) => e.type === "hit" && e.zone === "horses")).toBe(false);
+        expect(horse).toHaveLength(0);
+      } else {
+        expect(hits.map((e) => e.type === "hit" && e.zone)).toEqual(["horses"]);
+        expect(horse).toHaveLength(1);
+        const e = horse[0] as Extract<SimEvent, { type: "horse" }>;
+        expect(e.side).toBe("enemy");
+        expect(e.killed).toBe(i > HORSE_GRACE);
+        lefts.push(e.left);
+      }
+    }
+    expect(lefts).toEqual([4, 4, 4, 4, 3, 2, 1, 0]);
+    expect(foe.horses).toBe(0);
+    expect(foe.score).toBe(0);
+    expect(sim.fighters.player.score).toBe(0);
+  });
+
+  it("an arrow in the car or the wheel is never a horse hit", () => {
+    const sim = new DuelSim();
+    sim.fire("player", angleInto("chariot"), 700); // a lob over the team into the car
+    runUntilQuiet(sim);
+    const events = sim.drain();
+    expect(events.some((e) => e.type === "hit" && e.zone === "chariot")).toBe(true);
+    expect(events.some((e) => e.type === "horse")).toBe(false);
+    expect(sim.fighters.enemy.horseHits).toBe(0);
+  });
+
+  it("a stranded chariot does not drive, but a shove still carries it and it stops", () => {
+    const sim = new DuelSim();
+    const f = sim.fighters.player;
+    f.horses = 0;
+    const x0 = f.x;
+    f.move = 1;
+    for (let t = 0; t < 1; t += DT) driveChariot(f, DT);
+    expect(f.x).toBe(x0);
+    f.move = 0;
+    f.vx = -200; // a gale
+    for (let t = 0; t < 1; t += DT) driveChariot(f, DT);
+    expect(f.x).toBeLessThan(x0);
+    expect(f.vx).toBe(0);
+  });
+
+  it("every chariot starts with its full team", () => {
+    const sim = new DuelSim();
+    for (const f of Object.values(sim.fighters)) expect([f.horses, f.horseHits]).toEqual([TEAM_SIZE, 0]);
+  });
+});
 
 describe("DuelSim", () => {
   it.each([680, 800, 950, 1100])("a perfectly aimed arrow at %i px/s hits the body", (speed) => {
@@ -69,15 +155,16 @@ describe("DuelSim", () => {
       lodged.push(sim.stuck[sim.stuck.length - 1].zone); // read as it lands: misses fade (below)
     };
     shoot(perfectAngle("player", 900), 900);
-    shoot(-0.08, 1000); // low and flat: into the chariot
+    shoot(-0.08, 1000); // low and flat: into the team
+    shoot(angleInto("chariot"), 700); // a lob over the team: into the car
     shoot(-1.3, 500); // straight up: back into the ground
-    expect(lodged).toEqual(["body", "chariot", "ground"]);
+    expect(lodged).toEqual(["body", "horses", "chariot", "ground"]);
     expect(sim.stuck[0].on).toBe("enemy");
   });
 
   it("arrows that miss linger, fade and are gone", () => {
     const sim = new DuelSim();
-    sim.fire("player", -0.08, 1000); // into the chariot
+    sim.fire("player", angleInto("chariot"), 700); // into the car
     runUntilQuiet(sim);
     const miss = sim.stuck.find((s) => s.zone === "chariot")!;
     expect(stuckFade(miss, miss.at + MISS_LINGER * 0.9)).toBe(1);
@@ -142,12 +229,12 @@ describe("DuelSim", () => {
     expect(sim.arrows).toHaveLength(0);
   });
 
-  it("a low flat shot is stopped by the enemy chariot, not the archer", () => {
+  it("a low flat shot is stopped by the enemy's team, not the archer", () => {
     const sim = new DuelSim();
     sim.fire("player", -0.08, 1000);
     runUntilQuiet(sim);
     const hit = sim.drain().find((e) => e.type === "hit");
-    expect(hit).toMatchObject({ zone: "chariot" });
+    expect(hit).toMatchObject({ zone: "horses" });
     expect(sim.fighters.player.score).toBe(0);
   });
 

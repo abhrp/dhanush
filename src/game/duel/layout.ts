@@ -52,8 +52,11 @@ export function aimPointOf(side: Side, cx: number): { x: number; y: number } {
   return toWorld(side, cx, LOCAL.torso.ax, (LOCAL.torso.ay + LOCAL.torso.by) / 2 - 6);
 }
 
-/** body: scores; chariot: sticks; guard: glances off the rail before the charioteer in a spark. */
-export type HitZone = "body" | "chariot" | "guard";
+/**
+ * body: scores; chariot: sticks; horses: sticks and wounds the team (sim.ts
+ * HORSE_GRACE); guard: glances off the rail before the charioteer in a spark.
+ */
+export type HitZone = "body" | "chariot" | "horses" | "guard";
 
 export interface HitShape {
   zone: HitZone;
@@ -73,7 +76,8 @@ function box(side: Side, cx: number, b: { x0: number; y0: number; x1: number; y1
 }
 
 /** Everything an arrow can strike on one side, in world space. */
-export function hitShapesOf(side: Side, cx: number): HitShape[] {
+/** `horses`: how many are left in the team; with none, nothing stands where they were. */
+export function hitShapesOf(side: Side, cx: number, horses = 4): HitShape[] {
   const head = toWorld(side, cx, LOCAL.head.x, LOCAL.head.y);
   const ta = toWorld(side, cx, LOCAL.torso.ax, LOCAL.torso.ay);
   const tb = toWorld(side, cx, LOCAL.torso.bx, LOCAL.torso.by);
@@ -83,7 +87,7 @@ export function hitShapesOf(side: Side, cx: number): HitShape[] {
     { zone: "body", shape: { kind: "capsule", ax: ta.x, ay: ta.y, bx: tb.x, by: tb.y, r: LOCAL.torso.r } },
     { zone: "chariot", shape: box(side, cx, LOCAL.chariot) },
     { zone: "chariot", shape: { kind: "circle", x: wheel.x, y: wheel.y, r: LOCAL.wheel.r } },
-    { zone: "chariot", shape: box(side, cx, LOCAL.horses) },
+    ...(horses > 0 ? [{ zone: "horses" as const, shape: box(side, cx, LOCAL.horses) }] : []),
     { zone: "guard", shape: box(side, cx, LOCAL.guard) },
   ];
 }

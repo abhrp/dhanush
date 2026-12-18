@@ -31,7 +31,7 @@ export class FallbackRenderer implements WorldRenderer {
       const f = sim.fighters[side];
       const shooter = looks[opponentOf(side)];
       for (const s of sim.stuck) {
-        if (s.on !== side || s.zone !== "chariot") continue;
+        if (s.on !== side || (s.zone !== "chariot" && s.zone !== "horses")) continue;
         g.globalAlpha = stuckFade(s, sim.time);
         drawArrowShape(g, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
       }

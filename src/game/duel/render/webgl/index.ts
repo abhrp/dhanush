@@ -363,7 +363,7 @@ export class WebglRenderer implements WorldRenderer {
       this.fighters[side].draw(res, f.x - 210, GROUND_Y - 290, 420, 330, (fg) => {
         drawFighter(fg, f, looks[side], time, wind, sim.time);
         for (const s of sim.stuck) {
-          if (s.on !== side || s.zone !== "chariot") continue;
+          if (s.on !== side || (s.zone !== "chariot" && s.zone !== "horses")) continue;
           fg.globalAlpha = stuckFade(s, sim.time);
           drawArrowShape(fg, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
         }

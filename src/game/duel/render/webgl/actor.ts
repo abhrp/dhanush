@@ -396,7 +396,7 @@ export class ChariotActor {
       const lx = s.dx * f.facing;
       const ly = s.y - GROUND_Y;
       const angle = Math.atan2(Math.sin(s.angle), f.facing * Math.cos(s.angle));
-      if (s.zone === "chariot") {
+      if (s.zone === "chariot" || s.zone === "horses") {
         const k = stuckFade(s, simTime);
         if (sp) sp.chariot.add(lx, ly, angle, shooter.banner, true, k);
         else arrowPath(c, lx, ly, angle, shooter.banner, 38, 7, k);

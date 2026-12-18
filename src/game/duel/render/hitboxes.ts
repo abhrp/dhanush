@@ -1,6 +1,6 @@
 import { GROUND_Y, type HitShape, type Side } from "../layout";
 
-const COLOR: Record<HitShape["zone"], string> = { body: "rgba(255,60,60,0.9)", chariot: "rgba(255,200,40,0.9)", guard: "rgba(120,200,255,0.9)" };
+const COLOR: Record<HitShape["zone"], string> = { body: "rgba(255,60,60,0.9)", chariot: "rgba(255,200,40,0.9)", horses: "rgba(120,255,120,0.9)", guard: "rgba(120,200,255,0.9)" };
 
 /**
  * Debug overlay (?hitboxes): every shape an arrow can strike, and each

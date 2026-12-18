@@ -71,6 +71,37 @@
   box-shadow: 0 0 8px var(--accent);
 }
 
+/* The team under the hits: four small marks, dimmed as horses fall. */
+.team {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.horse,
+.horseLost {
+  width: 0.7em;
+  height: 0.38em;
+  border-radius: 0.2em;
+  background: var(--accent);
+  opacity: 0.85;
+  transition: opacity 0.4s, background 0.4s;
+}
+
+.horseLost {
+  background: rgb(0 0 0 / 0.35);
+  outline: 1px solid rgb(255 255 255 / 0.3);
+  opacity: 0.6;
+}
+
+.stranded {
+  font-size: 0.7em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffb08a;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
 .hudButtons {
   display: flex;
   gap: 0.5em;
@@ -801,4 +832,10 @@
   pointer-events: none;
   z-index: 5;
   white-space: pre;
+}
+
+/* No horses left: driving does nothing. */
+.driveStranded {
+  opacity: 0.3;
+  filter: grayscale(1);
 }
