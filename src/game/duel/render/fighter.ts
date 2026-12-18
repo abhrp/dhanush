@@ -1,6 +1,7 @@
 import type { ArcherDef } from "../../data/archers";
 import { GROUND_Y, LOCAL } from "../layout";
 import { lodged, type Fighter, type StuckArrow } from "../sim";
+import { poleEnd, poleRest } from "./pole";
 
 /** Hips: the point the archer leans and falls around (local space). */
 const PIVOT = { x: -6, y: -76 };
@@ -285,7 +286,8 @@ function drawHorses(g: CanvasRenderingContext2D, look: ArcherDef, time: number, 
     g.lineWidth = 4;
     g.beginPath();
     g.moveTo(30, -42);
-    g.lineTo(140, -66);
+    const end = team > 0 ? { x: 140, y: -66 } : poleEnd(poleRest()); // with no horses the yoke is on the ground
+    g.lineTo(end.x, end.y);
     g.stroke();
   }
   if (team >= 2) drawHorse(g, 116, -66, shade(look.horse, -0.15), time, 1.3, pace); // far horse

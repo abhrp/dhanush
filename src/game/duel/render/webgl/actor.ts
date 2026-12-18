@@ -7,6 +7,7 @@ import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } f
 import { arrowPath, ArrowSprites } from "./arrows";
 import { twin, type Atlas } from "./atlas";
 import { TeamMask, fallenIndex, standing } from "./teammask";
+import { POLE, poleAngle } from "../pole";
 import { aimFrame, aimGeometry, type AimAnchors } from "../aim";
 import { gaitFor, type Gait } from "../gait";
 import { CanvasLayer } from "./bridge";
@@ -132,6 +133,8 @@ export class ChariotActor {
     askedMask: boolean;
     /** Horses going down, each alone (a copy of the team's frame, masked to it), fixed in the world. */
     fallen: { sprite: Sprite; filter: TeamMask; at: number; x: number }[];
+    /** Sim time the last horse fell (the pole drops), or null. */
+    strandedAt: number | null;
   } | null = null;
   private lastTime = 0;
   /** Rendered ratha parts, once its atlas has loaded. */
@@ -374,7 +377,7 @@ export class ChariotActor {
     sprite.scale.set(1 / atlas.manifest.scale);
     sprite.position.set(NEAR.x, NEAR.y);
     this.team.horses.addChild(sprite);
-    this.horses = { sprite, frames, phase: 0, shown: 4, filter: null, askedMask: false, fallen: [] };
+    this.horses = { sprite, frames, phase: 0, shown: 4, filter: null, askedMask: false, fallen: [], strandedAt: null };
     return true;
   }
 
@@ -397,6 +400,13 @@ export class ChariotActor {
     }
     h.shown = left;
     h.sprite.visible = left > 0;
+    // No horses: the yoke drops to the ground.
+    if (left > 0 || (h.strandedAt !== null && simTime < h.strandedAt)) h.strandedAt = null;
+    else h.strandedAt ??= simTime;
+    const pole = this.team.pole;
+    pole.pivot.set(POLE.root.x, POLE.root.y);
+    pole.position.set(POLE.root.x, POLE.root.y);
+    pole.rotation = h.strandedAt === null ? 0 : poleAngle(simTime - h.strandedAt);
     if (left < 4 && mask) {
       h.filter ??= new TeamMask(h.sprite, mask);
       h.filter.set(mask, ...standing(left));
