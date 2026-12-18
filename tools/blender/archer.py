@@ -232,6 +232,8 @@ CROWNS = {
     "helm": [(1.04, -0.03), (1.06, 0.01), (0.98, 0.06), (0.78, 0.11), (0.5, 0.145), (0.16, 0.16), (0.06, 0.2), (0.01, 0.23)],
 }
 crown_parts = []
+# How much bigger than life his sprite is drawn (render_parts.py): MPFB's sliders stop short of a giant.
+scene["size"] = float(LOOK.get("size", 1.0))
 scene["crown_fit"] = [centre.x, centre.y, centre.z, sx, sy, ring_z, HEIGHT]  # for crown sheets
 if V2 and LOOK["crown"] in costume.CROWN_KINDS:
     crown_parts += costume.crown(LOOK["crown"], arm, centre, sx, sy, ring_z, dress, HEIGHT, metal=metal, hair_colour=srgb(LOOK["hair_colour"] or "#1c120c"))
@@ -311,6 +313,8 @@ for side, sgn in (("l", 1), ("r", -1)):
 # Quiver on the back, over the right shoulder, with fletchings.
 leather = kit.plain("leather", (0.16, 0.07, 0.03), roughness=0.55)
 q0, q1 = Vector((0.07, 0.15, 1.16)), Vector((-0.13, 0.17, 1.70))
+if V2:  # fitted to his body: at fixed heights it stood over a youth's head and sank into a giant's back
+    q0, q1 = q0 * (HEIGHT / 1.98), q1 * (HEIGHT / 1.98)
 quiver = kit.rod("quiver", q0, q1, 0.045, leather, dress)
 human.skin_to_bone(quiver, arm, "spine_03")
 feather = kit.cloth("fletch", srgb("#e8e0d0"), roughness=0.7)

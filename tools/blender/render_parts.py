@@ -45,9 +45,12 @@ def opt(name, default):
 SCALE = opt("scale", 2.0)
 SAMPLES = opt("samples", 64)
 ONLY = set(filter(None, opt("only", "").split(",")))
-PX_PER_BU = 100 * SCALE
-
 scene = bpy.context.scene
+# A figure drawn bigger than life (scene["size"], e.g. a giant): rendered at more px per unit while the
+# manifest keeps SCALE, so the game (px / scale) shows him `size` times as big, anchors and all.
+SIZE = float(scene.get("size", 1.0))
+PX_PER_BU = 100 * SCALE * SIZE
+
 layer = bpy.context.view_layer
 parts = [c for c in bpy.data.collections if c.name.startswith("part.")]
 if ONLY:
@@ -156,7 +159,7 @@ for c in parts:
     show_only(c)
     span = c.get("frames")
     frames = list(range(span[0], span[1] + 1)) if span else [scene.frame_current]
-    pad = c.get("pad", 4) / PX_PER_BU * SCALE
+    pad = c.get("pad", 4) / PX_PER_BU * SCALE * SIZE  # the same margin in px at any size
     x0, z0, x1, z1 = bounds(c, frames)
     x0, z0, x1, z1 = x0 - pad, z0 - pad, x1 + pad, z1 + pad
     # Snap the frame to whole render px, so the pivot lands on exact px.

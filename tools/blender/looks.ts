@@ -21,6 +21,44 @@ const BUILDS = {
 } as const;
 type Build = keyof typeof BUILDS;
 
+/**
+ * The redesign's builds (docs/CHARACTER_PLAN.md, C6), wider apart than
+ * BUILDS: MakeHuman phenotypes, MPFB body targets (shoulders, chest, neck,
+ * waist) and a size the sprite is drawn at beyond what the sliders reach
+ * (render_parts.py: a giant is 1.3 times life). Used from the roll-out (C9).
+ */
+type Target = { target: string; value: number };
+const t = (o: Record<string, number>): Target[] => Object.entries(o).map(([target, value]) => ({ target, value }));
+export const BUILDS_V2: Record<Build, { phenotype: Record<string, number>; targets: Target[]; size: number }> = {
+  hero: { phenotype: { age: 0.5, muscle: 0.88, weight: 0.5, proportions: 0.9, height: 0.75 }, targets: t({ "measure-shoulder-dist-incr": 0.4, "neck-scale-horiz-incr": 0.5 }), size: 1.0 },
+  youth: { phenotype: { age: 0.32, muscle: 0.58, weight: 0.4, proportions: 0.8, height: 0.68 }, targets: [], size: 1.0 },
+  slender: { phenotype: { age: 0.45, muscle: 0.55, weight: 0.38, proportions: 0.85, height: 0.72 }, targets: [], size: 1.0 },
+  standard: { phenotype: { age: 0.5, muscle: 0.7, weight: 0.52, proportions: 0.8, height: 0.68 }, targets: t({ "neck-scale-horiz-incr": 0.3 }), size: 1.0 },
+  broad: {
+    phenotype: { age: 0.5, muscle: 1.0, weight: 0.8, proportions: 0.75, height: 0.85 },
+    targets: t({ "torso-scale-horiz-incr": 0.5, "torso-vshape-incr": 0.4, "torso-scale-depth-incr": 0.3, "neck-scale-horiz-incr": 0.8, "measure-shoulder-dist-incr": 0.7 }),
+    size: 1.08,
+  },
+  giant: {
+    phenotype: { age: 0.4, muscle: 1.0, weight: 0.75, proportions: 0.7, height: 1.0 },
+    targets: t({ "torso-scale-horiz-incr": 0.7, "torso-vshape-incr": 0.6, "torso-scale-depth-incr": 0.4, "neck-scale-horiz-incr": 1.0, "measure-shoulder-dist-incr": 0.9 }),
+    size: 1.3,
+  },
+  king: { phenotype: { age: 0.72, muscle: 0.6, weight: 0.66, proportions: 0.7, height: 0.65 }, targets: t({ "measure-waist-circ-incr": 0.5 }), size: 1.0 },
+  elder: { phenotype: { age: 0.88, muscle: 0.52, weight: 0.5, proportions: 0.7, height: 0.66 }, targets: [], size: 1.0 },
+  ancient: { phenotype: { age: 1.0, muscle: 0.5, weight: 0.42, proportions: 0.72, height: 0.72 }, targets: [], size: 1.0 },
+};
+
+/** The redesign's skin tones: hue, saturation and value multipliers on MPFB's skin texture (C6). */
+export const SKIN_TONES = {
+  fair: [0.5, 0.95, 0.9], // Karna's golden fairness
+  wheat: [0.49, 1.05, 0.8],
+  dusky: [0.49, 1.12, 0.62], // Arjuna
+  dark: [0.48, 1.18, 0.44], // Bhima
+  deep: [0.47, 1.22, 0.32], // Ghatotkacha
+  aged: [0.5, 0.9, 0.8], // the very old: paler, less colour
+} as const satisfies Record<string, [number, number, number]>;
+
 type Skin = "young" | "middleage" | "old";
 type Hair = "long01" | "short01" | "short02" | "short03" | "short04" | "ponytail01";
 type Crown = "kirita" | "mukut" | "band" | "helm" | "jata";
