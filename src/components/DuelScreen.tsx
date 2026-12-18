@@ -64,6 +64,11 @@ function savedLevel(hero: HeroId): number {
   return Math.max(1, Math.min(LEVELS, load(`level:${hero}`, legacy)));
 }
 
+/** WebGL renderers rebuilt after lost contexts, at most, per page; then the canvas look stays. */
+const REBUILDS = 2;
+/** How long after a lost context the WebGL renderer is rebuilt. */
+const REBUILD_AFTER_MS = 1500;
+
 export default function DuelScreen() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** Holds the WebGL canvas, under the 2D one (when the WebGL renderer is on). */
@@ -73,6 +78,10 @@ export default function DuelScreen() {
   const [quality, setQuality] = useState<Quality>("auto");
   /** Which renderer the player wants; null until read from storage. */
   const [rendererPref, setRendererPref] = useState<RendererPref | null>(null);
+  // WebGL renderers built so far: a lost context (a GPU reset, a phone
+  // reclaiming memory) falls back to the canvas look at once, then a new
+  // WebGL renderer is tried, at most REBUILDS times a page.
+  const [glRun, setGlRun] = useState(0);
   /**
    * Whether the duel's rendered art is wanted: WebGL is the chosen renderer.
    * PixiJS may still be downloading, so this, not whether WebGL is up yet,
@@ -268,15 +277,20 @@ export default function DuelScreen() {
     const gl = document.createElement("canvas"); // one per run: React may mount twice in development
     gl.className = styles.glCanvas;
     host.appendChild(gl);
+    let rebuild: number | undefined;
     const fallBack = () => {
       webglRef.current = null;
       game.setRenderer(new FallbackRenderer());
       setWebgl(false);
       rendererReady.settle();
     };
+    const lost = () => {
+      fallBack();
+      if (!disposed && glRun < REBUILDS) rebuild = window.setTimeout(() => setGlRun((n) => n + 1), REBUILD_AFTER_MS);
+    };
     void (async () => {
       const { createWebglRenderer } = await import("@/game/duel/render/webgl");
-      const r = await createWebglRenderer(gl, fallBack, load<Quality>("quality", "auto"), canvasRef.current ?? gl);
+      const r = await createWebglRenderer(gl, lost, load<Quality>("quality", "auto"), canvasRef.current ?? gl);
       if (!r) return rendererReady.settle();
       if (disposed) return r.destroy();
       const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
@@ -297,10 +311,11 @@ export default function DuelScreen() {
     })();
     return () => {
       disposed = true;
+      window.clearTimeout(rebuild);
       if (webglRef.current) fallBack();
       gl.remove();
     };
-  }, [rendererPref, rendererReady]);
+  }, [rendererPref, rendererReady, glRun]);
 
   // Browsers allow audio only after a gesture: the first click or key press
   // anywhere starts the narration theme behind Sanjaya's telling.

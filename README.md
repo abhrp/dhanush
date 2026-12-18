@@ -20,7 +20,7 @@ Every duel is fought on the field of Kurukshetra during the eighteen days of the
 
 The duel is drawn with **WebGL** (PixiJS 8) by default: bloom, a colour grade, vignette and film grain, with quality presets (Low, Medium, High, Ultra) and **Auto**, which lowers the render scale and then the tier when frames run slow. PixiJS loads only when WebGL is used.
 
-If WebGL2 is missing, fails to start or the GPU context is lost, the game falls back to the **canvas** renderer, which can also be chosen as "Simple" in settings. Both renderers draw from the same per-frame view of the duel (`render/renderer.ts`), so gameplay is identical.
+If WebGL2 is missing or fails to start, the game falls back to the **canvas** renderer; if the GPU context is lost, it falls back at once and then builds a new WebGL renderer (twice at most a page, then the canvas look stays). The canvas renderer can also be chosen as "Simple" in settings. Both renderers draw from the same per-frame view of the duel (`render/renderer.ts`), so gameplay is identical.
 
 While the new art is being made, today's drawings come into the WebGL scene as canvas-texture layers (background, one per chariot); arrows, particles and stains are drawn natively on the GPU, and astra effects on a 2D overlay above.
 
