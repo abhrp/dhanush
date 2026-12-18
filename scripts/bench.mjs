@@ -79,8 +79,10 @@ async function connect() {
 }
 
 async function run(config) {
-  const [renderer, quality = "auto"] = config.split(":");
-  await js(`localStorage.setItem("dhanush:quality", JSON.stringify(${JSON.stringify(quality)})); localStorage.setItem("dhanush:music", "false")`);
+  // renderer:effects[:resolution], e.g. webgl:ultra:4k (a fixed resolution, so the render scale can't adapt mid-run).
+  const [renderer, quality = "auto", resolution = "auto"] = config.split(":");
+  const graphics = { resolution, scale: 1, effects: quality, grain: "auto" };
+  await js(`localStorage.setItem("dhanush:graphics", JSON.stringify(${JSON.stringify(graphics)})); localStorage.setItem("dhanush:music", "false")`);
   await send("Page.navigate", { url: `http://127.0.0.1:${PORT}/?hero=arjuna&slot=${SLOT}&seed=7&renderer=${renderer}&perf` });
   await sleep(2500);
   await js(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Begin"))?.click()`);

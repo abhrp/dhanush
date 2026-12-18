@@ -1,16 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { AdaptiveQuality, QUALITY, pixelsPerUnit } from "./quality";
+import { AdaptiveQuality, DEFAULT_GRAPHICS, QUALITY, grainOn, loadGraphics, pixelsPerUnit, type Graphics } from "./quality";
 
 const run = (q: AdaptiveQuality, ms: number, seconds: number) => {
   for (let t = 0; t < seconds * 1000; t += ms) q.frame(ms);
 };
 
 describe("adaptive quality", () => {
-  it("manual settings never change", () => {
-    const q = new AdaptiveQuality("ultra");
+  it("fixed settings never change", () => {
+    const q = new AdaptiveQuality({ ...DEFAULT_GRAPHICS, resolution: "4k", effects: "ultra" });
     run(q, 40, 30);
     expect(q.tier).toBe("ultra");
     expect(q.scale).toBe(1);
+  });
+
+  it("a fixed tier at an Auto resolution lowers only the render scale", () => {
+    const q = new AdaptiveQuality("ultra");
+    run(q, 40, 30);
+    expect(q.tier).toBe("ultra");
+    expect(q.scale).toBe(0.7);
+  });
+
+  it("Auto effects at a fixed resolution lower only the tier", () => {
+    const q = new AdaptiveQuality({ ...DEFAULT_GRAPHICS, resolution: "1440p" });
+    run(q, 40, 10);
+    expect(q.scale).toBe(1);
+    expect(q.tier).toBe("low");
   });
 
   it("auto lowers the render scale first, then the tier, when frames are slow", () => {
@@ -62,5 +76,44 @@ describe("pixels per unit", () => {
 
   it("never drops below half a pixel per unit", () => {
     expect(at("low", 200, 1)).toBe(0.5);
+  });
+
+  const withGraphics = (g: Partial<Graphics>, css: number, dpr: number) =>
+    pixelsPerUnit(css, dpr, 960, new AdaptiveQuality({ ...DEFAULT_GRAPHICS, ...g }));
+
+  it("a fixed resolution caps the pixels whatever the tier; Native draws the screen's own", () => {
+    expect(withGraphics({ resolution: "1080p", effects: "low" }, 3840, 1) * 540).toBe(1080);
+    expect(withGraphics({ resolution: "4k", effects: "low" }, 3840, 1) * 540).toBe(2160);
+    expect(withGraphics({ resolution: "4k" }, 1920, 1) * 540).toBe(1080); // not more than the screen has
+    expect(withGraphics({ resolution: "native", effects: "medium" }, 2560, 2) * 960).toBe(5120);
+  });
+
+  it("the manual render scale lowers it further", () => {
+    expect(withGraphics({ resolution: "4k", scale: 0.5 }, 3840, 1) * 540).toBe(1080);
+  });
+});
+
+describe("graphics settings", () => {
+  it("the one quality saved before I9 becomes the effects tier, at an Auto resolution", () => {
+    expect(loadGraphics(undefined, "ultra")).toEqual({ ...DEFAULT_GRAPHICS, effects: "ultra" });
+    expect(loadGraphics(undefined, "auto")).toEqual(DEFAULT_GRAPHICS);
+    expect(loadGraphics(undefined, undefined)).toEqual(DEFAULT_GRAPHICS);
+  });
+
+  it("keeps what is saved, and mends what isn't valid", () => {
+    expect(loadGraphics({ resolution: "1440p", scale: 0.75, effects: "medium", grain: "off" }, "ultra")).toEqual({
+      resolution: "1440p", scale: 0.75, effects: "medium", grain: "off",
+    });
+    expect(loadGraphics({ resolution: "8k", scale: 3, effects: "max", grain: 1 })).toEqual({ ...DEFAULT_GRAPHICS, scale: 1 });
+    expect(loadGraphics({ scale: 0.1 }).scale).toBe(0.5);
+  });
+
+  it("film grain: Auto up to 1440p, never without the film effect", () => {
+    const g = DEFAULT_GRAPHICS;
+    expect(grainOn(g, QUALITY.high, 1440 / 540)).toBe(true);
+    expect(grainOn(g, QUALITY.ultra, 2160 / 540)).toBe(false);
+    expect(grainOn({ ...g, grain: "on" }, QUALITY.ultra, 4)).toBe(true);
+    expect(grainOn({ ...g, grain: "off" }, QUALITY.high, 2)).toBe(false);
+    expect(grainOn({ ...g, grain: "on" }, QUALITY.medium, 2)).toBe(false);
   });
 });

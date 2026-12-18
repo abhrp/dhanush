@@ -687,6 +687,32 @@
   accent-color: var(--accent);
 }
 
+/* A select in a slider row: it spans the slider and value columns. */
+.select {
+  grid-column: span 2;
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  font: inherit;
+  color: inherit;
+  background: rgb(0 0 0 / 0.35);
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 0.3rem;
+  accent-color: var(--accent);
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* What the graphics settings draw now. */
+.readout {
+  margin: 0.3rem 0.7rem 0;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
 .sliderValue {
   text-align: right;
   font-variant-numeric: tabular-nums;

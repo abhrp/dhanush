@@ -11,7 +11,7 @@ import { opponentOf, stuckFade } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
-import { AdaptiveQuality, pixelsPerUnit, type Quality } from "../quality";
+import { AdaptiveQuality, DEFAULT_GRAPHICS, grainOn, pixelsPerUnit, type Graphics as GraphicsSettings, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ChariotActor } from "./actor";
 import { EnvLayer } from "./env";
@@ -49,7 +49,7 @@ export function webgl2Available(): boolean {
 export async function createWebglRenderer(
   canvas: HTMLCanvasElement,
   onLost: () => void,
-  quality: Quality = "auto",
+  quality: GraphicsSettings | Quality = DEFAULT_GRAPHICS,
   measure: HTMLElement = canvas,
 ): Promise<WebglRenderer | null> {
   if (!webgl2Available()) return null;
@@ -140,7 +140,7 @@ export class WebglRenderer implements WorldRenderer {
     private readonly canvas: HTMLCanvasElement,
     private readonly measure: HTMLElement,
     private readonly onLost: () => void,
-    quality: Quality,
+    quality: GraphicsSettings | Quality,
   ) {
     if (!FULL_RES_FILTERS) throw new Error("filters would render at 1 px per unit");
     this.quality = new AdaptiveQuality(quality);
@@ -175,9 +175,10 @@ export class WebglRenderer implements WorldRenderer {
     canvas.addEventListener("webglcontextlost", this.lost);
   }
 
-  /** The player's quality setting (from the settings dialog). */
-  setQuality(q: Quality): void {
-    this.quality = new AdaptiveQuality(q);
+  /** The player's graphics settings (from the settings dialog). */
+  setGraphics(g: GraphicsSettings): void {
+    this.quality = new AdaptiveQuality(g);
+    this.syncSize();
     this.applyFilters();
   }
 
@@ -333,14 +334,32 @@ export class WebglRenderer implements WorldRenderer {
 
   private destroyed = false;
 
-  /** Current tier and render scale, for the perf overlay. */
-  get qualityState(): { setting: Quality; tier: string; scale: number; res: number } {
-    return { setting: this.quality.setting, tier: this.quality.tier, scale: this.quality.scale, res: this.res };
+  /** Current tier and render scale, for the perf overlay and the settings' readout. */
+  get qualityState(): { setting: Quality; tier: string; scale: number; res: number; width: number; height: number; fps: number } {
+    return {
+      setting: this.quality.setting,
+      tier: this.quality.tier,
+      scale: this.quality.scale * this.quality.graphics.scale,
+      res: this.res,
+      width: Math.round(STAGE_W * this.res),
+      height: Math.round(STAGE_H * this.res),
+      fps: this.frameMs > 0 ? 1000 / this.frameMs : 0,
+    };
   }
+
+  /** Smoothed frame interval (ms), for the readout. */
+  private frameMs = 0;
 
   drawWorld(view: DuelView, g: CanvasRenderingContext2D): void {
     const now = performance.now();
-    if (this.lastFrame && this.quality.frame(now - this.lastFrame)) this.applyFilters();
+    if (this.lastFrame) {
+      const ms = now - this.lastFrame;
+      if (ms > 0 && ms < 250) this.frameMs = this.frameMs ? this.frameMs * 0.95 + ms * 0.05 : ms;
+      if (this.quality.frame(ms)) {
+        this.syncSize();
+        this.applyFilters();
+      }
+    }
     this.lastFrame = now;
     this.syncSize();
     const { sim, looks, time, wind, drift } = view;
@@ -483,6 +502,8 @@ export class WebglRenderer implements WorldRenderer {
     }
     if (spec.grade) filters.push(this.lut ?? this.grade);
     this.film.enabled = spec.film;
+    // Vignette with the film effect; its grain by the player's setting (off above 1440p by default).
+    this.film.noise = grainOn(this.quality.graphics, spec, this.res) ? 0.035 : 0;
     if (spec.film) filters.push(this.film);
     this.stage.filters = filters;
   }
@@ -568,6 +589,7 @@ export class WebglRenderer implements WorldRenderer {
       this.renderer.resize(STAGE_W, STAGE_H, res);
       this.shadows.setResolution(res);
       this.frame = 0; // redraw the background at the new size
+      this.applyFilters(); // grain follows the resolution
     }
   }
 }

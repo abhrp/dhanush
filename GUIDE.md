@@ -24,7 +24,7 @@ The [README](README.md) has the short version. This file holds the rest: how the
 - From level 5 the opponent invokes astras too; break his mantra with a hit, or answer with a counter-astra
 - 29 archers of both armies, each with his own face, costume, crown, banner and build (elders bearded, brahmins with the sacred thread)
 - Synthesized sound (bow creak, twang, hits, clashes, conch on victory), blood, and a slow-motion fall
-- Settings (⚙): blood (full, low, off), flashes (full, reduced), renderer and graphics quality
+- Settings (⚙): blood (full, low, off), flashes (full, reduced), renderer, graphics (resolution, render scale, film grain, effects) and volume
 
 ## Heroes and journeys
 
@@ -95,13 +95,13 @@ Every button and setting can also be reached with Tab and pressed with Enter or 
 
 ## Rendering
 
-The duel is drawn with **WebGL** (PixiJS 8) by default: bloom, a colour grade, vignette and film grain, with quality presets (Low, Medium, High, Ultra, drawing at up to 960×540, 1440×810, 2560×1440 and 3840×2160 when the screen has the pixels; every filter runs at that full resolution) and **Auto** (starting at High), which lowers the render scale and then the tier when frames run slow. PixiJS loads only when WebGL is used.
+The duel is drawn with **WebGL** (PixiJS 8) by default: bloom, a colour grade, vignette and film grain, every filter at the full drawing resolution. The graphics settings: **Resolution** (Auto, 1080p, 1440p, 4K or Native: the most pixels drawn, never more than the screen has; Auto draws up to 960×540, 1440×810, 2560×1440 or 3840×2160 by the effects tier and lowers the render scale when frames run slow), **Render scale** (50–100%, a manual cap under it), **Film grain** (Auto turns it off above 1440p, where it reads as noise) and **Effects** (Low, Medium, High, Ultra: bloom, grade, vignette and grain, lighting; Auto starts at High and steps down when frames run slow, after the render scale). Under them a live readout shows what is drawn ("Drawing at 3840 × 2160, 100%, ultra effects, 60 fps"). A graphics quality saved before these settings becomes the effects tier with an Auto resolution. PixiJS loads only when WebGL is used.
 
 If WebGL2 is missing or fails to start, the game falls back to the **canvas** renderer; if the GPU context is lost, it falls back at once and then builds a new WebGL renderer (twice at most a page, then the canvas look stays). The canvas renderer can also be chosen as "Simple" in settings. Both renderers draw from the same per-frame view of the duel (`render/renderer.ts`), so gameplay is identical.
 
 While the new art is being made, today's drawings come into the WebGL scene as canvas-texture layers (background, one per chariot); arrows, particles and stains are drawn natively on the GPU, and astra effects on a 2D overlay above.
 
-Performance: `?perf` (or F3) shows frame time, percentiles, draw calls and counts. `npm run build && npm run bench` plays a scripted duel in headless Chrome for each renderer and quality and prints frame-time percentiles (options: `--seconds`, `--configs canvas,webgl:high`, `--slot`, `--dpr`).
+Performance: `?perf` (or F3) shows frame time, percentiles, draw calls and counts. `npm run build && npm run bench` plays a scripted duel in headless Chrome for each renderer and quality and prints frame-time percentiles (options: `--seconds`, `--configs canvas,webgl:high,webgl:ultra:4k` as renderer:effects[:resolution], `--slot`, `--dpr`).
 
 ## Art pipeline
 
@@ -154,7 +154,7 @@ src/
   app/                    # html shell, page, global styles, favicon
   components/
     DuelScreen.tsx        # React: mounts the engine, intro card, HUD, pause, result
-    SettingsPanel.tsx     # blood, renderer, graphics quality
+    SettingsPanel.tsx     # blood, renderer, graphics, volume
     LoadingSpinner.tsx    # progress ring while assets load
     PerfOverlay.tsx       # ?perf / F3 frame statistics
   game/
@@ -182,7 +182,7 @@ src/
       view.ts             # the per-frame view of a duel that renderers draw (with the camera)
       render/             # background, chariot, horses, archer, bow, arrows, wounds, astra effects
         renderer.ts       # WorldRenderer interface; fallback.ts = canvas renderer
-        quality.ts        # quality presets and adaptive quality
+        quality.ts        # graphics settings, effects tiers and adaptive quality
         webgl/            # PixiJS renderer: canvas-texture bridge, GPU particles/arrows, post-processing
 scripts/bench.mjs         # renderer benchmark (npm run bench)
 tools/

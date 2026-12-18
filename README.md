@@ -11,7 +11,7 @@ Chariot archery duels from the Mahabharata, in the browser. Pick one of six hero
 - 29 archers of both armies, rendered in Blender, each with his own look, banner and charioteer
 - Narrated duel intros, a recorded and synthesized soundscape, and an original score
 - WebGL (PixiJS) with lighting and effects, and a canvas fallback
-- Settings for blood, flashes, renderer, graphics quality and volume
+- Settings for blood, flashes, renderer, graphics (resolution up to 4K, render scale, film grain, effects) and volume
 
 ## Controls
 

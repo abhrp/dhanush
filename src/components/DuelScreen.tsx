@@ -13,7 +13,7 @@ import { asset } from "@/game/engine/assets";
 import { rate, remaining } from "@/game/engine/eta";
 import { atlasLoadItems } from "@/game/assets/pages";
 import { FallbackRenderer } from "@/game/duel/render/fallback";
-import type { Quality } from "@/game/duel/render/quality";
+import { DEFAULT_GRAPHICS, loadGraphics, type Graphics } from "@/game/duel/render/quality";
 import type { WebglRenderer } from "@/game/duel/render/webgl";
 import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type DuelStats } from "@/game/duel/game";
 import { GROUND_Y, LOCAL, STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
@@ -76,7 +76,7 @@ export default function DuelScreen() {
   const glHostRef = useRef<HTMLDivElement>(null);
   const [webgl, setWebgl] = useState(false);
   const webglRef = useRef<WebglRenderer | null>(null);
-  const [quality, setQuality] = useState<Quality>("auto");
+  const [graphics, setGraphics] = useState<Graphics>(DEFAULT_GRAPHICS);
   /** Which renderer the player wants; null until read from storage. */
   const [rendererPref, setRendererPref] = useState<RendererPref | null>(null);
   // WebGL renderers built so far: a lost context (a GPU reset, a phone
@@ -182,8 +182,7 @@ export default function DuelScreen() {
     // Players who ask their system for less motion start with flashes reduced.
     const savedCalm = load("reduceFlashes", window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
     setReduceFlashes(savedCalm);
-    const savedQuality = load<Quality>("quality", "auto");
-    setQuality(savedQuality);
+    setGraphics(loadGraphics(load<unknown>("graphics", null), load<unknown>("quality", null)));
     const loader = new AssetLoader();
     loaderRef.current = loader;
     const music = new Music(audio, TRACKS, loader);
@@ -293,7 +292,7 @@ export default function DuelScreen() {
     };
     void (async () => {
       const { createWebglRenderer } = await import("@/game/duel/render/webgl");
-      const r = await createWebglRenderer(gl, lost, load<Quality>("quality", "auto"), canvasRef.current ?? gl);
+      const r = await createWebglRenderer(gl, lost, loadGraphics(load<unknown>("graphics", null), load<unknown>("quality", null)), canvasRef.current ?? gl);
       if (!r) return rendererReady.settle();
       if (disposed) return r.destroy();
       const { loadAtlas } = await import("@/game/duel/render/webgl/atlas");
@@ -652,10 +651,18 @@ export default function DuelScreen() {
     save("renderer", r);
   }, []);
 
-  const chooseQuality = useCallback((q: Quality) => {
-    setQuality(q);
-    save("quality", q);
-    webglRef.current?.setQuality(q);
+  const chooseGraphics = useCallback((g: Graphics) => {
+    setGraphics(g);
+    save("graphics", g);
+    webglRef.current?.setGraphics(g);
+  }, []);
+
+  // The settings' live readout: what is drawn now, and how fast.
+  const graphicsReadout = useCallback(() => {
+    const q = webglRef.current?.qualityState;
+    if (!q) return null;
+    const fps = q.fps ? `, ${Math.round(q.fps)} fps` : "";
+    return `Drawing at ${q.width} × ${q.height}, ${Math.round(q.scale * 100)}%, ${q.tier} effects${fps}`;
   }, []);
 
   // In a duel, a HUD button pressed with the mouse gives focus back to the
@@ -872,8 +879,9 @@ export default function DuelScreen() {
         <SettingsPanel
           blood={blood}
           onBlood={chooseBlood}
-          quality={quality}
-          onQuality={chooseQuality}
+          graphics={graphics}
+          onGraphics={chooseGraphics}
+          readout={graphicsReadout}
           webgl={webgl}
           renderer={rendererPref ?? "webgl"}
           onRenderer={chooseRenderer}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BloodLevel } from "@/game/duel/game";
-import type { Quality } from "@/game/duel/render/quality";
+import type { Graphics, Grain, Quality, Resolution } from "@/game/duel/render/quality";
 import type { VolumeGroup, Volumes } from "@/game/engine/audio";
 import styles from "./DuelScreen.module.css";
 
@@ -34,10 +34,24 @@ const FLASH_CHOICES: { value: boolean; label: string; hint: string }[] = [
 
 const QUALITY_CHOICES: { value: Quality; label: string; hint: string }[] = [
   { value: "auto", label: "Auto", hint: "Adjusts to keep the duel smooth" },
-  { value: "low", label: "Low", hint: "No glow or grading; for older devices" },
-  { value: "medium", label: "Medium", hint: "Glow and colour grading" },
-  { value: "high", label: "High", hint: "Adds vignette and film grain, sharper" },
-  { value: "ultra", label: "Ultra", hint: "Sharpest, smoothest glow; for fast GPUs" },
+  { value: "low", label: "Low", hint: "No glow, grading or lighting; for older devices" },
+  { value: "medium", label: "Medium", hint: "Glow, colour grading and lighting" },
+  { value: "high", label: "High", hint: "Adds vignette and film grain" },
+  { value: "ultra", label: "Ultra", hint: "Smoothest glow; for fast GPUs" },
+];
+
+const RESOLUTION_CHOICES: { value: Resolution; label: string }[] = [
+  { value: "auto", label: "Auto (by effects and speed)" },
+  { value: "1080p", label: "1080p" },
+  { value: "1440p", label: "1440p" },
+  { value: "4k", label: "4K" },
+  { value: "native", label: "Native (every screen pixel)" },
+];
+
+const GRAIN_CHOICES: { value: Grain; label: string }[] = [
+  { value: "auto", label: "Auto (off above 1440p)" },
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
 ];
 
 const RENDERERS: { value: "webgl" | "canvas"; label: string; hint: string }[] = [
@@ -49,8 +63,9 @@ const RENDERERS: { value: "webgl" | "canvas"; label: string; hint: string }[] = 
 export function SettingsPanel({
   blood,
   onBlood,
-  quality,
-  onQuality,
+  graphics,
+  onGraphics,
+  readout,
   webgl,
   renderer,
   onRenderer,
@@ -64,9 +79,11 @@ export function SettingsPanel({
 }: {
   blood: BloodLevel;
   onBlood: (level: BloodLevel) => void;
-  quality: Quality;
-  onQuality: (q: Quality) => void;
-  /** Quality applies only to the WebGL renderer. */
+  graphics: Graphics;
+  onGraphics: (g: Graphics) => void;
+  /** What is being drawn now ("Drawing at 3840 × 2160, 100%, 60 fps"), or null without WebGL. */
+  readout: () => string | null;
+  /** Graphics settings apply only to the WebGL renderer. */
   webgl: boolean;
   renderer: "webgl" | "canvas";
   onRenderer: (r: "webgl" | "canvas") => void;
@@ -79,6 +96,14 @@ export function SettingsPanel({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
+  const [drawing, setDrawing] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => setDrawing(readout());
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [readout]);
+  const set = (change: Partial<Graphics>) => onGraphics({ ...graphics, ...change });
   // Focus goes back to what opened the panel (the Settings button) when it
   // closes. Taken at the first render, before autoFocus moves it to Done;
   // given back on closing rather than in an effect's cleanup, which React's
@@ -205,15 +230,58 @@ export function SettingsPanel({
           ))}
         </fieldset>
         <fieldset className={styles.settingsGroup} disabled={!webgl}>
-          <legend>Graphics quality{webgl ? "" : " (needs WebGL)"}</legend>
+          <legend>Graphics{webgl ? "" : " (needs WebGL)"}</legend>
+          <label className={styles.slider}>
+            <span className={styles.choiceLabel}>Resolution</span>
+            <select
+              className={styles.select}
+              value={graphics.resolution}
+              onChange={(e) => set({ resolution: e.target.value as Resolution })}
+            >
+              {RESOLUTION_CHOICES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.slider}>
+            <span className={styles.choiceLabel}>Render scale</span>
+            <input
+              type="range"
+              min={50}
+              max={100}
+              step={5}
+              value={Math.round(graphics.scale * 100)}
+              onChange={(e) => set({ scale: Number(e.target.value) / 100 })}
+              aria-valuetext={`${Math.round(graphics.scale * 100)}%`}
+            />
+            <span className={styles.sliderValue} aria-hidden>
+              {Math.round(graphics.scale * 100)}%
+            </span>
+          </label>
+          <label className={styles.slider}>
+            <span className={styles.choiceLabel}>Film grain</span>
+            <select className={styles.select} value={graphics.grain} onChange={(e) => set({ grain: e.target.value as Grain })}>
+              {GRAIN_CHOICES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {webgl && drawing && <p className={styles.readout}>{drawing}</p>}
+        </fieldset>
+        <fieldset className={styles.settingsGroup} disabled={!webgl}>
+          <legend>Effects{webgl ? "" : " (needs WebGL)"}</legend>
           {QUALITY_CHOICES.map((c) => (
-            <label key={c.value} className={`${styles.choice} ${quality === c.value ? styles.choiceOn : ""}`}>
+            <label key={c.value} className={`${styles.choice} ${graphics.effects === c.value ? styles.choiceOn : ""}`}>
               <input
                 type="radio"
-                name="quality"
+                name="effects"
                 value={c.value}
-                checked={quality === c.value}
-                onChange={() => onQuality(c.value)}
+                checked={graphics.effects === c.value}
+                onChange={() => set({ effects: c.value })}
               />
               <span className={styles.choiceLabel}>{c.label}</span>
               <span className={styles.choiceHint}>{c.hint}</span>
