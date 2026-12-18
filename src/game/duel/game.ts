@@ -147,6 +147,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let endDelay = END_DELAY;
   let ended = false;
   let time = 0;
+  let gameTime = 0;
   let drift = 0;
   const wasDrawing: Record<Side, boolean> = { player: false, enemy: false };
   /** After the death call, the slow-motion ending plays in silence. */
@@ -656,6 +657,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         for (const c of due) play(c.name, sim.fighters[c.side].x, true);
       }
       const scaled = sim.winner ? dt * SLOW_MO : dt;
+      gameTime += scaled;
       if (!sim.winner) updatePlayer(dt, ctx);
       else {
         aim = null;
@@ -758,7 +760,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
 
   function viewOf(ctx: GameContext<DuelEvent>): DuelView {
     return {
-      time, sim, looks, scene, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash, blood: bloodLevel(),
+      time, gameTime, sim, looks, scene, fx, astraFx, wind: sim.air.wind, drift, camera: cameraNow(), flash, blood: bloodLevel(),
       width: ctx.width, height: ctx.height,
     };
   }

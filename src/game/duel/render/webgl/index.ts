@@ -498,7 +498,13 @@ export class WebglRenderer implements WorldRenderer {
       const names = sceneAtlases(scene);
       this.normals = Promise.all(names.map((n) => this.ensureAtlas(n))).then(async () => {
         // One at a time, so each set lights up as it arrives rather than all at the end.
-        for (const n of names.filter((n) => n !== scene.env)) await this.atlases.get(n)?.loadPass("normal");
+        // A set whose normal maps fail stays flat; the others, and the astras after them, still come.
+        for (const n of names.filter((n) => n !== scene.env)) {
+          await this.atlases
+            .get(n)
+            ?.loadPass("normal")
+            .catch((e: unknown) => console.warn(`Normal maps of ${n}:`, e));
+        }
       });
     }
     if (scene && this.lateFor !== this.artKey) {
@@ -527,8 +533,8 @@ export class WebglRenderer implements WorldRenderer {
 
   /** Advance the astras' flipbooks in game time (they slow with the duel); with ?flipbooks, play every one for review. */
   private playFlipbooks(view: DuelView): void {
-    const dt = this.flipTime === null ? 0 : Math.max(0, Math.min(0.1, view.time - this.flipTime));
-    this.flipTime = view.time;
+    const dt = this.flipTime === null ? 0 : Math.max(0, Math.min(0.1, view.gameTime - this.flipTime));
+    this.flipTime = view.gameTime;
     const books = this.flipbooks;
     if (view.scene) this.astraLayer.update(view, dt, ATMOSPHERE[view.scene.light]);
     books.update(dt);

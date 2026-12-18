@@ -204,6 +204,9 @@ interface Fire {
  * the rest stays on the overlay until its own step. Nothing is claimed
  * before the flipbooks arrive, so astras look as before until then.
  */
+/** Seconds into an effect after which the layer leaves it to the 2D overlay. */
+const LATE_START = 0.25;
+
 export class AstraLayer {
   private readonly seen = new WeakSet<Effect>();
   private readonly claimed = new WeakSet<Effect>();
@@ -272,6 +275,10 @@ export class AstraLayer {
       for (const e of view.astraFx.active) {
         if (this.seen.has(e)) continue;
         this.seen.add(e);
+        // One already under way when the flipbooks arrive (or the renderer
+        // was rebuilt) stays with the 2D overlay: started here it would play
+        // its whole length again, outliving the effect and its light.
+        if (e.age > LATE_START) continue;
         if (this.start(e, air)) this.claimed.add(e);
       }
     }
@@ -364,6 +371,8 @@ export class AstraLayer {
   }
 
   destroy(): void {
+    // The canvas renderer that may follow draws the blasts' smoke again.
+    if (this.fx) this.fx.smokeDrawn = false;
     this.clear();
     this.view.destroy({ children: true });
     if (this.textures) for (const t of Object.values(this.textures)) t.destroy(true);

@@ -21,6 +21,8 @@ export interface Camera {
 export interface DuelView {
   /** Real seconds since the game began (animation clock). */
   time: number;
+  /** Game seconds since the game began: slows with the duel's slow-motion ending, as the effects do. */
+  gameTime: number;
   sim: DuelSim;
   looks: Record<Side, ArcherDef>;
   /** The duel's light and pre-rendered art (art is null when the canvas art is used). */
