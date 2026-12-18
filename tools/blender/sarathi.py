@@ -46,21 +46,22 @@ def srgb(hexstr):
 LOOKS = {
     "krishna": {
         "phenotype": {"gender": 1.0, "age": 0.4, "muscle": 0.6, "weight": 0.45, "proportions": 0.9, "height": 0.6,
-                      "cupsize": 0.5, "firmness": 0.5, "race": {"asian": 0.5, "caucasian": 0.3, "african": 0.2}},
+                      "cupsize": 0.5, "firmness": 0.5, "race": {"asian": 0.2, "caucasian": 0.5, "african": 0.3}},
         "skin": "young_asian_male", "hair": "long01",
-        # Shyama: the deep blue of the paintings, kept dark and soft.
-        "tone": {"hsv": (0.5, 0.15, 0.6), "tint": (0.17, 0.27, 0.72), "amount": 1.0},
+        # Shyama: the clear sky blue of the paintings (the old tint, red-heavy, read as lavender).
+        "tone": {"hsv": (0.5, 0.1, 0.7), "tint": (0.05, 0.36, 0.92), "amount": 1.0},  # green kept up: warm light turns it violet
         "cloth": "#e8b81a", "shawl": "#d9a514", "headwear": "mukut",
         # The redesign (docs/CHARACTER_PLAN.md, C10): a young, serene face with a soft smile and wide eyes,
         # beardless; wavy black locks, the urdhva tilak, the jewelled mukut with his peacock feather, the
         # pitambara as an uttariya with a gold border, the Vaijayanti garland, armlets and wrist cuffs.
         "costume": 2,
-        "targets": [{"target": "head-oval", "value": 0.6}, {"target": "mouth-angles-up", "value": 0.35},
+        "targets": [{"target": "head-oval", "value": 0.6}, {"target": "mouth-angles-up", "value": 0.5},
+                    {"target": "mouth-dimples-in", "value": 0.3}, {"target": "eyebrows-angle-up", "value": 0.15},
                     {"target": "l-eye-scale-incr", "value": 0.25}, {"target": "r-eye-scale-incr", "value": 0.25},
                     {"target": "nose-scale-horiz-decr", "value": 0.2}, {"target": "mouth-cupidsbow-incr", "value": 0.35},
                     {"target": "l-cheek-volume-incr", "value": 0.2}, {"target": "r-cheek-volume-incr", "value": 0.2}],
         "eyebrows": "eyebrow010", "hair_style": "wavy", "hair_colour": "#0c0a10", "tilak": "urdhva",
-        "crown_kind": "mukut", "garland": True,
+        "crown_kind": "krishna", "garland": True, "long_hair": True,
     },
     "sarathi": {
         "phenotype": {"gender": 1.0, "age": 0.6, "muscle": 0.55, "weight": 0.5, "proportions": 0.6, "height": 0.5,
@@ -127,7 +128,8 @@ if V2 and LOOK.get("hair_colour"):
         if o:
             costume.tint_hair(o, LOOK["hair_colour"], amount=0.92)
 if V2 and hair and LOOK.get("hair_style") == "wavy":
-    costume.wave_hair(hair, arm, HEIGHT, human.bone_point(arm, "clavicle_l", 0.5).z - 0.06 * U, sum(head_pts, Vector()) / len(head_pts))
+    end = human.bone_point(arm, "clavicle_l", 0.5).z - (0.16 if LOOK.get("long_hair") else 0.06) * U  # Krishna's fall past his shoulders
+    costume.wave_hair(hair, arm, HEIGHT, end, sum(head_pts, Vector()) / len(head_pts), amp=0.016 if LOOK.get("long_hair") else 0.012)
 hair_pts = human.rest_positions(hair) if hair else []
 top = max(p.z for p in head_pts + hair_pts)
 ring_z = top - 0.075 * U
@@ -149,34 +151,37 @@ if LOOK["headwear"] == "mukut":
         profile = [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.95, 0.055), (1.0, 0.08), (0.84, 0.095), (0.88, 0.125),
                    (0.64, 0.14), (0.68, 0.17), (0.4, 0.19), (0.2, 0.21), (0.26, 0.23), (0.1, 0.255), (0.02, 0.27)]
         worn.append(human.lathe("crown", profile, centre, sx, sy, trim, dress))
-    # The peacock feather, rising from the crown: a long vane with its eye, facing the camera.
     FACE = Vector((-0.766, -0.643, 0))  # MPFB direction that faces the camera once he is turned three-quarters
-    L, W = 0.38 * U, 0.075 * U
-    side = []
-    for k in range(13):
-        t = k / 12
-        w = W * math.sin(math.pi * min(1.0, t**0.85)) ** 0.6 * (0.35 + 0.65 * t)
-        side.append((w / 2, t * L))
-    outline = [(-x, z) for x, z in side] + [(x, z) for x, z in reversed(side)]
-    green = kit.plain("feather_green", (0.04, 0.2, 0.1), roughness=0.35)
-    vane = kit.extrude_outline("feather_vane", outline, -0.002, 0.002, green, dress)
-    base = centre + Vector((-sx * 0.15, sy * 0.1, 0.12 * U))
-    if V2:  # set into the top of the crown, rising clear of it
-        bpy.context.view_layer.update()  # some pieces are placed by their object's transform
-        base.z = max((o.matrix_world @ v.co).z for o in worn for v in o.data.vertices) - 0.03 * U
-    vane.rotation_euler = (0, math.radians(8), math.radians(-50))
-    vane.location = base
-    bpy.context.view_layer.update()
-    vane.data.transform(vane.matrix_basis)
-    vane.matrix_basis.identity()
-    worn.append(vane)
-    along = Vector((0, 0, 1))
-    along.rotate(Euler((0, math.radians(8), math.radians(-50))))
-    eye_c = base + along * 0.78 * L + FACE * 0.006
-    for r, col, k in ((0.03, (0.03, 0.25, 0.14), 0), (0.022, (0.6, 0.42, 0.06), 1), (0.015, (0.02, 0.1, 0.5), 2), (0.008, (0.01, 0.01, 0.05), 3)):
-        disc = human.torus(f"feather_eye_{k}", eye_c + FACE * 0.002 * k, r * U * 0.5, r * U * 0.5, FACE,
-                           kit.plain(f"feather_{k}", col, roughness=0.3), dress)
-        worn.append(disc)
+    if V2:
+        # His peacock feather, tucked into the crown above the ear on the side toward the camera,
+        # leaning out, its eye beside the crown's crest.
+        foot = Vector((centre.x - sx * 0.75, centre.y - sy * 0.65, ring_z + 0.06 * U))
+        worn += costume.peacock_feather(foot, (-0.3, -0.05, 1.0), FACE, HEIGHT, dress, length=0.32)
+    else:
+        # The peacock feather, rising from the crown: a long vane with its eye, facing the camera.
+        L, W = 0.38 * U, 0.075 * U
+        side = []
+        for k in range(13):
+            t = k / 12
+            w = W * math.sin(math.pi * min(1.0, t**0.85)) ** 0.6 * (0.35 + 0.65 * t)
+            side.append((w / 2, t * L))
+        outline = [(-x, z) for x, z in side] + [(x, z) for x, z in reversed(side)]
+        green = kit.plain("feather_green", (0.04, 0.2, 0.1), roughness=0.35)
+        vane = kit.extrude_outline("feather_vane", outline, -0.002, 0.002, green, dress)
+        base = centre + Vector((-sx * 0.15, sy * 0.1, 0.12 * U))
+        vane.rotation_euler = (0, math.radians(8), math.radians(-50))
+        vane.location = base
+        bpy.context.view_layer.update()
+        vane.data.transform(vane.matrix_basis)
+        vane.matrix_basis.identity()
+        worn.append(vane)
+        along = Vector((0, 0, 1))
+        along.rotate(Euler((0, math.radians(8), math.radians(-50))))
+        eye_c = base + along * 0.78 * L + FACE * 0.006
+        for r, col, k in ((0.03, (0.03, 0.25, 0.14), 0), (0.022, (0.6, 0.42, 0.06), 1), (0.015, (0.02, 0.1, 0.5), 2), (0.008, (0.01, 0.01, 0.05), 3)):
+            disc = human.torus(f"feather_eye_{k}", eye_c + FACE * 0.002 * k, r * U * 0.5, r * U * 0.5, FACE,
+                               kit.plain(f"feather_{k}", col, roughness=0.3), dress)
+            worn.append(disc)
     if not V2:  # the kit's crown carries its own stones
         jewel = human.torus("crown_jewel", Vector((centre.x, centre.y - sy * 1.05, ring_z + 0.04 * U)), 0.012, 0.009, (0, -1, 0),
                             kit.plain("emerald", (0.02, 0.3, 0.12), roughness=0.15), dress)
@@ -230,9 +235,11 @@ if V2:
     jewels += costume.bajuband(arm, rest, skin_bones, fine_gold, trim, costume.jewel("emerald", (0.02, 0.3, 0.12)), costume.pearl("arm_pearl"), dress, HEIGHT)
     jewels += costume.kada(arm, rest, skin_bones, fine_gold, trim, dress, HEIGHT)
     jewels += costume.kundala(arm, trim, costume.jewel("kundala_ruby", (0.45, 0.02, 0.04)), dress, HEIGHT)
-    if LOOK.get("garland"):  # the Vaijayanti: red, gold and white flowers to the waist
-        jewels += costume.haar(arm, rest, skin_bones, trim, dress, HEIGHT, strands=2)
-        jewels += costume.garland(arm, rest, skin_bones, dress, HEIGHT, colours=((0.72, 0.1, 0.05), (0.95, 0.72, 0.1)), name="vaijayanti")
+    if LOOK.get("garland"):  # heavy layered gold necklaces, and the Vaijayanti of white jasmine and red flowers
+        jewels += costume.haar(arm, rest, skin_bones, fine_gold, dress, HEIGHT, strands=4, pendant_mat=costume.jewel("pendant_emerald", (0.02, 0.3, 0.12)), over=0.012)
+        # A short, close string of white jasmine, and the long Vaijayanti of red and saffron flowers.
+        jewels += costume.garland(arm, rest, skin_bones, dress, HEIGHT, colours=((0.88, 0.87, 0.82), (0.8, 0.79, 0.72)), bead=0.012, drop=0.26, name="jasmine", n=50)
+        jewels += costume.garland(arm, rest, skin_bones, dress, HEIGHT, colours=((0.6, 0.03, 0.03), (0.85, 0.3, 0.03)), bead=0.018, drop=0.46, name="vaijayanti", n=40)
 elif WHO == "krishna":
     jewels.append(human.skin_to_bone(human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sy=1.12), arm, "spine_03"))
     # Vaijayanti garland: a long loop of flowers to the waist.

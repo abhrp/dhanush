@@ -955,7 +955,7 @@ def rayed_disc(name, n, r_in, r_out, mat, collection, thickness=0.003):
 
 # The crowns: each a sequence of tiers [(r at its foot, r at its top, its height)], with how many
 # petals stand at each tier's foot, then the finial; and its front.
-CROWN_KINDS = {"kirita", "mukut", "mukut_grand", "sun", "flame", "band", "spiked", "tall", "jata", "helm"}
+CROWN_KINDS = {"kirita", "mukut", "mukut_grand", "sun", "flame", "band", "spiked", "tall", "jata", "helm", "krishna"}
 TIER_SETS = {
     # Arjuna's kirita: tall and tapering, in four tiers of upturned petals, a slender spire.
     "kirita": [(1.0, 0.84, 0.058, 16), (0.84, 0.66, 0.052, 14), (0.66, 0.48, 0.048, 12), (0.48, 0.3, 0.042, 10)],
@@ -967,6 +967,8 @@ TIER_SETS = {
     "flame": [(1.0, 0.86, 0.045, 14), (0.86, 0.56, 0.05, 12)],
     # The old style: an upright gold drum in three stages, barely narrowing, a crown of petals on top.
     "tall": [(1.0, 0.97, 0.075, 0), (0.97, 0.94, 0.07, 0), (0.94, 0.9, 0.06, 0), (0.9, 0.62, 0.03, 16)],
+    # Krishna's mukut: a band of petals and a high dome behind a tall pointed front (his feather beside it).
+    "krishna": [(1.0, 1.04, 0.045, 16), (1.04, 0.0, 0.12, 16)],
 }
 
 
@@ -1038,11 +1040,11 @@ def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 
         for k, (r0, r1, h, petals) in enumerate(tiers):
             hz = h * u
             prof = [(r0, 0.0), (r0 * 0.985 + r1 * 0.015, hz * 0.3), (r1 * 1.02, hz * 0.85), (r1, hz)]
-            if kind in ("mukut", "mukut_grand") and k == len(tiers) - 1:  # a king's crown rounds over in a dome
+            if kind in ("mukut", "mukut_grand", "krishna") and k == len(tiers) - 1:  # a king's crown rounds over in a dome
                 prof = [(r0, 0.0)] + [(r0 * math.cos(a) ** 0.8, hz * math.sin(a)) for a in (math.pi / 2 * f for f in (0.2, 0.4, 0.6, 0.75, 0.88, 0.96, 1.0))]
             c = Vector((centre.x, centre.y, z))
             out.append(human.lathe(f"crown_tier_{k}", prof, c, sx, sy, gold_c, collection))
-            dome = kind in ("mukut", "mukut_grand") and k == len(tiers) - 1
+            dome = kind in ("mukut", "mukut_grand", "krishna") and k == len(tiers) - 1
             gem_r = (r0 + r1) / 2 * 1.02 if not dome else r0 * 0.93
             gem_z = z + hz * (0.62 if not dome else 0.3)
             if petals:
@@ -1060,16 +1062,18 @@ def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 
         elif kind == "mukut_grand":  # a tall finial: a stone on a lotus, a spike above
             out.append(human.lathe("crown_finial", [(0.12, 0.0), (0.18, 0.012 * u), (0.1, 0.03 * u), (0.05, 0.08 * u), (0.0, 0.1 * u)], top, sx, sy, edge, collection, segments=24))
             out.append(sphere("crown_finial_gem", top + Vector((0, 0, 0.02 * u)), 0.012 * u, gems[0], collection))
-        elif kind != "mukut":
+        elif kind not in ("mukut", "krishna"):
             out.append(human.lathe("crown_finial", [(0.2, 0.0), (0.24, 0.014 * u), (0.18, 0.03 * u), (0.08, 0.045 * u), (0.0, 0.06 * u)], top, sx, sy, edge, collection, segments=24))
-        else:
+        elif kind in ("mukut", "krishna"):
             out.append(sphere("crown_finial", top + Vector((0, 0, 0.012 * u)), 0.014 * u, gems[0], collection))
 
     # The front.
     fronts = {"kirita": (0.17, arch, 0.6), "mukut": (0.15, lotus, 0.7), "mukut_grand": (0.2, lotus, 0.75), "sun": (0.09, arch, 0.5),
-              "flame": (0.24, flame, 0.6), "band": (0.075, arch, 0.55), "spiked": (0.06, arch, 0.45), "tall": (0.12, arch, 0.55)}
+              "flame": (0.24, flame, 0.6), "band": (0.075, arch, 0.55), "spiked": (0.06, arch, 0.45), "tall": (0.12, arch, 0.55),
+              "krishna": (0.24, lotus, 0.78)}
     fh, shape, fw = fronts[kind]
-    plate, on = wrapped_plate("crown_plate", centre, sx, sy, ring_z, fh * u, shape, gold_c, collection, w=fw, lean_in=0.1 if kind == "tall" else 0.35)
+    plate, on = wrapped_plate("crown_plate", centre, sx, sy, ring_z, fh * u, shape, gold_c, collection, w=fw,
+                              lean_in=0.1 if kind == "tall" else (0.22 if kind == "krishna" else 0.35))
     out.append(plate)
     gz = 0.05 * u if fh > 0.08 else 0.035 * u
     out.append(sphere("crown_great_gem", on(0.5, gz, 0.008 * u), 0.015 * u, gems[0], collection, segments=14))
@@ -1078,9 +1082,10 @@ def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 
         for k, (t, zz) in enumerate(((0.5, 0.1), (0.3, 0.06), (0.7, 0.06))):
             if zz * u < fh * u * shape(t) - 0.015 * u:
                 out.append(sphere(f"crown_plate_gem_{k}", on(t, zz * u, 0.005 * u), 0.008 * u, gems[(k + 1) % 2], collection, segments=10))
-    if kind == "mukut_grand":  # two lesser plates beside the great one
+    if kind in ("mukut_grand", "krishna"):  # two lesser plates beside the great one
         for k, t0 in enumerate((-0.95, 0.95)):
-            side_plate, _ = wrapped_plate(f"crown_plate_side_{k}", centre, sx, sy, ring_z, 0.12 * u, lotus, gold_c, collection, w=0.3)
+            side_plate, _ = wrapped_plate(f"crown_plate_side_{k}", centre, sx, sy, ring_z, (0.17 if kind == "krishna" else 0.12) * u, lotus, gold_c, collection, w=0.3,
+                                          lean_in=0.22 if kind == "krishna" else 0.35)
             side_plate.data.transform(Matrix.Translation(c0) @ Matrix.Rotation(t0, 4, "Z") @ Matrix.Translation(-c0))
             out.append(side_plate)
     if kind == "sun":
@@ -1453,3 +1458,67 @@ def tint_hair(obj, hexstr, amount=0.8):
         else:
             mix.inputs["A"].default_value = sock.default_value
         nt.links.new(mix.outputs["Result"], sock)
+
+
+# ── C10: Krishna's peacock feather ──────────────────────────────────────────
+def peacock_feather(base, up, face, H, collection, length=0.22):
+    """
+    A peacock feather, the one Krishna wears in his crown (his alone):
+    a pale quill rising along `up` from `base`, fringed its whole length
+    with fine green-bronze barbs that spread widest round the eye near its
+    tip, and the eye itself: a deep blue heart in turquoise, in green, in
+    a ring of bronze-gold. The feather's face turns to `face` (the camera).
+    Returns its parts (the caller skins them to the head).
+    """
+    u = H / 1.98
+    up = Vector(up).normalized()
+    face = Vector(face).normalized()
+    side = up.cross(face).normalized()
+    face = side.cross(up).normalized()  # square to the quill
+    L = length * u
+    out = []
+    quill = kit.plain("feather_quill", (0.62, 0.55, 0.38), roughness=0.5)
+    out.append(kit.rod("feather_quill", base, base + up * L * 0.86, 0.0016 * u, quill, collection, taper=0.4))
+
+    eye_c = base + up * L * 0.8
+    ra, rb = 0.046 * u, 0.058 * u  # the eye's outer ring: across, along
+    # The barbs: fine strands from the quill, longest round the eye, curving up toward the tip.
+    lines, radii = [], []
+    n = 34
+    for k in range(n):
+        s = 0.12 + 0.88 * k / (n - 1)
+        root = base + up * L * 0.86 * min(s, 0.98)
+        dz = (s * L * 0.86 - L * 0.8) / rb
+        reach = (ra * 1.45 * math.sqrt(max(0.0, 1 - min(1.0, dz * dz * 0.55))) if abs(dz) < 1.35 else 0.0) + 0.016 * u * (1 - s) + 0.01 * u
+        for sgn in (1, -1):
+            for j in range(2):  # two strands each side, a little apart
+                lift = 0.25 + 0.2 * j
+                pts = []
+                for m in range(6):
+                    t = m / 5
+                    pts.append(root + side * sgn * reach * t + up * reach * lift * t * t + face * 0.0006 * u * j)
+                lines.append(pts)
+                radii.append([0.0012 * u * (1 - 0.8 * t) for t in (m / 5 for m in range(6))])
+    barbs = kit.plain("feather_barbs", (0.08, 0.2, 0.05), metallic=0.35, roughness=0.4)
+    out.append(tapered_tube("feather_barbs", lines, radii, barbs, collection))
+
+    # The eye: filled ovals stacked toward the camera.
+    for k, (sa, sb, col, off) in enumerate((
+        (1.0, 1.0, (0.42, 0.26, 0.04), 0.0),      # bronze-gold
+        (0.78, 0.8, (0.02, 0.2, 0.1), 0.0),       # green
+        (0.56, 0.6, (0.0, 0.32, 0.4), -0.06),     # turquoise
+        (0.34, 0.38, (0.01, 0.02, 0.3), -0.12),   # the deep blue heart, a little below the middle
+    )):
+        bm = bmesh.new()
+        ring = []
+        for i in range(32):
+            a = 2 * math.pi * i / 32
+            # An egg: fuller below, pointed a little toward the tip.
+            r_along = rb * sb * (1.0 + 0.12 * math.sin(a))
+            ring.append(bm.verts.new(eye_c + up * (r_along * math.sin(a) + off * rb) + side * ra * sa * math.cos(a) + face * (0.0012 * u * (k + 1))))
+        bm.faces.new(ring)
+        mat = kit.plain(f"feather_eye_{k}", col, metallic=0.3, roughness=0.3)
+        o = kit.mesh_object(f"feather_eye_{k}", bm, mat, collection)
+        o.modifiers.new("thick", "SOLIDIFY").thickness = 0.0006 * u
+        out.append(o)
+    return out
