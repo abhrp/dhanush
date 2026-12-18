@@ -540,7 +540,11 @@ export class WebglRenderer implements WorldRenderer {
       void Promise.all(names.map((n) => this.ensureAtlas(n)))
         .then(() => (on ? this.normals : undefined))
         .then(async () => {
-          for (const n of lateAtlases(scene)) await this.ensureAtlas(n);
+          for (const n of lateAtlases(scene)) {
+            await this.ensureAtlas(n);
+            // A death is lit like the archer it replaces: its normal maps too.
+            if (on && n !== ASTRA_ATLAS) await this.atlases.get(n)?.loadPass("normal").catch((e: unknown) => console.warn(`Normal maps of ${n}:`, e));
+          }
         });
     }
     this.world.updateLocalTransform();

@@ -86,7 +86,18 @@ const TITLE_TIME = 3;
 /** A struck archer's mantra breaks while his recoil is above this (s). */
 const BREAKS_MANTRA = 0.3;
 const SLOW_MO = 0.3;
-const END_DELAY = 1.8; // real seconds of slow-mo before the result screen
+/**
+ * After the impact the slow motion eases toward this, so the whole fall
+ * (render/webgl/actor.ts, I7: about 1.3 sim s) is seen, not just its start.
+ */
+const SLOW_MO_FALL = 0.7;
+const END_DELAY = 3; // real seconds after the deciding hit before the result screen: until the body has settled
+
+/** The duel's speed `t` real seconds after the deciding hit: 0.3 for the impact, easing to 0.7 for the fall. */
+export function endSlowMo(t: number): number {
+  const k = Math.min(1, Math.max(0, (t - 0.6) / 0.4));
+  return SLOW_MO + (SLOW_MO_FALL - SLOW_MO) * k * k * (3 - 2 * k);
+}
 const BRAHMA_END_DELAY = 3.6; // the world-ending light deserves a longer look
 
 type Aim =
@@ -679,7 +690,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         cues = cues.filter((c) => c.at > clock);
         for (const c of due) play(c.name, sim.fighters[c.side].x, true);
       }
-      const scaled = sim.winner ? dt * SLOW_MO : dt;
+      const scaled = sim.winner ? dt * endSlowMo(endTimer) : dt;
       gameTime += scaled;
       if (!sim.winner) updatePlayer(dt, ctx);
       else {
@@ -776,7 +787,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       const loser = sim.fighters[sim.winner === "player" ? "enemy" : "player"];
       cam.zoom = 1 + 0.35 * easeOut(Math.min(1, endTimer / 1.2));
       cam.fx = loser.x;
-      cam.fy = GROUND_Y - 110;
+      cam.fy = GROUND_Y - 110 + 30 * easeOut(Math.min(1, endTimer / 2.2)); // following him down
     }
     return cam;
   }

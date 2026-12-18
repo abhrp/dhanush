@@ -147,7 +147,11 @@ export class ChariotActor {
   private readonly charioteer = new Container();
   private sarathi: { hands: { x: number; y: number }; reins: Graphics } | null = null;
   /** The rendered archer: arms, head and bow by aim (frames, with their anchors), and the live string. */
-  private archer: { aim: Sprite; frames: Texture[]; anchors: AimAnchors[]; string: Graphics } | null = null;
+  private archer: { body: Sprite; aim: Sprite; frames: Texture[]; anchors: AimAnchors[]; string: Graphics } | null = null;
+  /** His death (I7), once its atlas is in: the clip, its rate, and the chest anchor in each frame (local px). */
+  private fall: { sprite: Sprite; frames: Texture[]; fps: number; chest: { x: number; y: number }[] } | null = null;
+  /** How this archer is falling: by the clip, or (its atlas not in when he fell) by the lean. */
+  private falling: "clip" | "lean" | null = null;
   /** Arrows stuck in the chariot (local space) and in the body (leaning with it). */
   private readonly chariotArrows = new Graphics();
   private readonly bodyArrows = new Graphics();
@@ -186,7 +190,7 @@ export class ChariotActor {
   }
 
   /** The atlas for a part, when the set has one and it has loaded. */
-  atlasFor(part: ArtPart): Atlas | undefined {
+  atlasFor(part: ArtPart | "fall"): Atlas | undefined {
     const name = this.art[part];
     return name ? this.atlases.get(name) : undefined;
   }
@@ -205,7 +209,8 @@ export class ChariotActor {
     const pose: FighterPose = fighterPose(f, wind);
     this.root.position.set(f.x, GROUND_Y);
     this.root.scale.set(f.facing, 1);
-    const lean = archerLean(f, simTime);
+    const clip = this.playFall(f, simTime);
+    const lean = clip ? 0 : archerLean(f, simTime);
     for (const c of Object.values(this.lean)) c.rotation = lean;
 
     const { parts } = this;
@@ -241,7 +246,7 @@ export class ChariotActor {
     }
     if (this.buildCharioteer()) this.drive(f, time);
     if (this.buildArcher()) {
-      this.aim(f, pose, look);
+      if (!clip) this.aim(f, pose, look);
       parts.archer.hideCanvas();
       parts.arms.hideCanvas();
     } else {
@@ -324,7 +329,8 @@ export class ChariotActor {
     if (this.archer) return true;
     const atlas = this.atlasFor("archer");
     if (!atlas) return false;
-    this.parts.archer.art.addChild(frameSprite(atlas, "body"));
+    const body = frameSprite(atlas, "body");
+    this.parts.archer.art.addChild(body);
     const { manifest } = atlas;
     const names = manifest.animations.aim.frames;
     const anchors = names.map((n) => {
@@ -340,7 +346,71 @@ export class ChariotActor {
     aim.scale.set(1 / manifest.scale);
     const string = new Graphics();
     this.parts.arms.art.addChild(string, aim);
-    this.archer = { aim, frames, anchors, string };
+    this.archer = { body, aim, frames, anchors, string };
+    return true;
+  }
+
+  /** His death, once its atlas is in (it comes after the duel has begun). */
+  private buildFall(): boolean {
+    if (this.fall) return true;
+    const atlas = this.atlasFor("fall");
+    if (!atlas || !atlas.manifest.animations.fall) return false;
+    const { manifest } = atlas;
+    const names = manifest.animations.fall.frames;
+    const chest = names.map((n) => {
+      const fr = manifest.frames[n];
+      const a = fr.anchors?.chest ?? fr.pivot;
+      return { x: (a[0] - fr.pivot[0]) / manifest.scale, y: (a[1] - fr.pivot[1]) / manifest.scale };
+    });
+    const frames = atlas.animation("fall");
+    const sprite = new Sprite(frames[0]);
+    sprite.scale.set(1 / manifest.scale);
+    sprite.visible = false;
+    this.parts.archer.art.addChild(sprite);
+    this.fall = { sprite, frames, fps: manifest.animations.fall.fps, chest };
+    return true;
+  }
+
+  /**
+   * When he falls: his death in place of his body and aim, in sim time (so
+   * the ending's slow motion slows it), if its atlas was in as he fell; if
+   * not, the lean, to the end. The arrows in him (the deciding one stays)
+   * move with his chest, and go behind the car's front panel with him.
+   * True while the clip is playing.
+   */
+  private playFall(f: Fighter, simTime: number): boolean {
+    const { lean } = this;
+    if (f.fallenAt === null) {
+      if (this.falling === "clip") {
+        // A new duel: stand him back up.
+        this.fall!.sprite.visible = false;
+        this.archer!.body.visible = true;
+        this.parts.arms.art.visible = true;
+        lean.wounds.position.set(LEAN_PIVOT.x, LEAN_PIVOT.y);
+        this.root.removeChild(lean.wounds);
+        this.root.addChildAt(lean.wounds, this.root.getChildIndex(this.chariotStuck) + 1); // where it was
+      }
+      this.falling = null;
+      return false;
+    }
+    this.falling ??= this.archer && this.buildFall() ? "clip" : "lean";
+    if (this.falling !== "clip") return false;
+    const fl = this.fall!;
+    const i = Math.min(fl.frames.length - 1, Math.max(0, Math.floor((simTime - f.fallenAt) * fl.fps)));
+    const t = fl.frames[i];
+    if (fl.sprite.texture !== t) {
+      fl.sprite.texture = t;
+      fl.sprite.anchor.copyFrom(t.defaultAnchor ?? { x: 0, y: 0 });
+    }
+    fl.sprite.visible = true;
+    this.archer!.body.visible = false;
+    this.parts.arms.art.visible = false;
+    const d = { x: fl.chest[i].x - fl.chest[0].x, y: fl.chest[i].y - fl.chest[0].y };
+    lean.wounds.position.set(LEAN_PIVOT.x + d.x, LEAN_PIVOT.y + d.y);
+    if (this.root.getChildIndex(lean.wounds) > this.root.getChildIndex(this.parts.chariot.view)) {
+      this.root.removeChild(lean.wounds);
+      this.root.addChildAt(lean.wounds, this.root.getChildIndex(this.parts.chariot.view)); // behind the car, with him
+    }
     return true;
   }
 

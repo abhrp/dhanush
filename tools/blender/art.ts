@@ -32,6 +32,13 @@ const SETS: Record<string, { script: string; sources?: SourceName[]; args?: stri
       { script: "tools/blender/archer.py", args: ["--who", id, "--look", JSON.stringify(lookOf(id))] },
     ]),
   ),
+  // Each archer's death (I7), in its own atlas: fetched after the duel begins.
+  ...Object.fromEntries(
+    (Object.keys(VARIATIONS) as ArcherId[]).map((id) => [
+      `archer-${id}-fall`,
+      { script: "tools/blender/archer.py", args: ["--who", id, "--look", JSON.stringify(lookOf(id)), "--fall"] },
+    ]),
+  ),
   "sarathi-krishna": { script: "tools/blender/sarathi.py", args: ["--who", "krishna"] },
   // Every other charioteer, his look from looks.ts.
   ...Object.fromEntries(

@@ -20,7 +20,10 @@ export type ArtPart = (typeof ART_PARTS)[number];
  * chariot atlas also carries the draught pole and the banner staff; the
  * banner atlas holds each archer's cloth by archer id.
  */
-export type ArtSet = Partial<Record<ArtPart, string>>;
+export type ArtSet = Partial<Record<ArtPart, string>> & {
+  /** His death, played when he falls (I7): fetched once the duel is under way, never waited for. */
+  fall?: string;
+};
 
 /**
  * Archers with rendered art. Rendered art appears only when both sides of a
@@ -68,6 +71,8 @@ export function charioteerOf(id: ArcherId): string {
 
 /** Shalya, king of Madra, who drove Karna's chariot against Arjuna on the seventeenth day. */
 export const SHALYA = "sarathi-king-shalya";
+/** Archers whose death has been rendered (`npm run art -- archer-<id>-fall`); the others fall by the lean. */
+export const FALL_ARCHERS: readonly ArcherId[] = ["arjuna"];
 
 export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
   RENDERED_ARCHERS.map((id) => [
@@ -80,6 +85,7 @@ export const ART_SETS: Partial<Record<ArcherId, ArtSet>> = Object.fromEntries(
       archer: `archer-${id}`,
       arms: `archer-${id}`,
       charioteer: charioteerOf(id),
+      ...(FALL_ARCHERS.includes(id) ? { fall: `archer-${id}-fall` } : {}),
     },
   ]),
 );
@@ -139,14 +145,18 @@ export const FX_ATLAS = "fx";
 /** The astras' flipbooks (fire, smoke, dust, mist): loaded after Begin, never waited for. */
 export const ASTRA_ATLAS = "fx-astra";
 
-/** Atlases a rendered-art scene loads once the duel is under way (after its normal maps). */
+/** Atlases a rendered-art scene loads once the duel is under way (after its normal maps): the deaths, then the astras. */
 export function lateAtlases(scene: DuelScene): string[] {
-  return scene.art ? [ASTRA_ATLAS] : [];
+  if (!scene.art) return [];
+  const falls = [scene.art.player.fall, scene.art.enemy.fall].filter((n): n is string => !!n);
+  return [...new Set([...falls, ASTRA_ATLAS])];
 }
 
+/** The atlases a scene draws from the start (Begin waits for their colour pages). */
 export function sceneAtlases(scene: DuelScene): string[] {
   if (!scene.art) return [];
-  const names = [scene.env, FX_ATLAS, ...Object.values(scene.art.player), ...Object.values(scene.art.enemy)];
+  const drawn = (set: ArtSet) => ART_PARTS.map((p) => set[p]);
+  const names = [scene.env, FX_ATLAS, ...drawn(scene.art.player), ...drawn(scene.art.enemy)];
   return [...new Set(names.filter((n): n is string => !!n))];
 }
 

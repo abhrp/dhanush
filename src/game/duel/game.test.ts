@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIRST_DUEL } from "../data/duels";
 import { Input } from "../engine/input";
 import type { GameContext } from "../engine/types";
-import { createDuelGame, type BloodLevel, type DuelEvent } from "./game";
+import { createDuelGame, endSlowMo, type BloodLevel, type DuelEvent } from "./game";
 import { STAGE_H, STAGE_W } from "./layout";
 import { CALM_FLASH } from "./render/astras";
 import type { SoundName } from "./sfx";
@@ -117,5 +117,19 @@ describe("duel sounds", () => {
     };
     expect(brightest(false)).toBeGreaterThan(0.5); // 0.6, less the frame's fade
     expect(brightest(true)).toBeLessThanOrEqual(CALM_FLASH + 1e-9);
+  });
+});
+
+describe("the ending (I7)", () => {
+  it("holds the impact in slow motion, then eases up so the whole fall is seen", () => {
+    expect(endSlowMo(0)).toBe(0.3);
+    expect(endSlowMo(0.6)).toBe(0.3);
+    expect(endSlowMo(0.8)).toBeCloseTo(0.5);
+    expect(endSlowMo(1.0)).toBeCloseTo(0.7);
+    expect(endSlowMo(3)).toBeCloseTo(0.7);
+    // By the result screen (3 s) the 1.3 s fall has played out.
+    let sim = 0;
+    for (let t = 0; t < 3; t += 0.01) sim += 0.01 * endSlowMo(t);
+    expect(sim).toBeGreaterThan(1.33 + 0.2);
   });
 });

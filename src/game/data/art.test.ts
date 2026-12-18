@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { ARCHERS } from "./archers";
-import { ART_SETS, atlasUrl, coatFor, HORSE_COATS, RENDERED_ARCHERS, SHALYA, sceneAtlases, sceneOf } from "./art";
+import { ASTRA_ATLAS, ART_SETS, FALL_ARCHERS, atlasUrl, coatFor, HORSE_COATS, RENDERED_ARCHERS, SHALYA, lateAtlases, sceneAtlases, sceneOf } from "./art";
 import { JOURNEYS } from "./duels";
+
+describe("deaths (I7)", () => {
+  it("comes after the duel has begun: a late atlas, never one Begin waits for", () => {
+    const scene = sceneOf(JOURNEYS.arjuna[0], true);
+    expect(FALL_ARCHERS).toContain("arjuna");
+    expect(scene.art?.player.fall).toBe("archer-arjuna-fall");
+    expect(sceneAtlases(scene)).not.toContain("archer-arjuna-fall");
+    expect(lateAtlases(scene)).toEqual(["archer-arjuna-fall", ASTRA_ATLAS]); // before the astras: every duel ends in one
+  });
+
+  it("is only asked of archers whose death has been rendered", () => {
+    for (const id of RENDERED_ARCHERS) expect(!!ART_SETS[id]?.fall).toBe(FALL_ARCHERS.includes(id));
+    expect(lateAtlases(sceneOf(JOURNEYS.arjuna[0], false))).toEqual([]);
+  });
+});
 
 describe("sceneOf", () => {
   const susharma = JOURNEYS.arjuna[0];

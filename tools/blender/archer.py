@@ -22,6 +22,17 @@ chariot centre, facing +X):
         The torso is a holdout, so the far arm passes behind it. Anchors
         per frame: the bow tips and the nock at rest and at full draw; the
         game draws the string (and the nocked arrow) live between them.
+
+With --fall, one part instead (plan I7), for its own atlas:
+
+  fall  his death, the whole archer, FALL_FRAMES frames at 24 fps from
+        his idle stance: the arrow throws him back, the bow slips from his
+        hand onto the car floor, his right hand goes to the wound, his knees
+        buckle and he sinks behind the rail, back against the banner staff,
+        his head dropping to his chest, with a small settle. Thrown back,
+        away from his charioteer, who is never touched. Everything below
+        the car floor is cut. Anchors per frame: pelvis, chest and head,
+        for the arrow that felled him and the camera.
 """
 import json
 import math
@@ -30,7 +41,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.append(os.path.dirname(__file__))
 import costume  # noqa: E402
@@ -40,6 +51,8 @@ import kit  # noqa: E402
 argv = sys.argv[sys.argv.index("--") + 1 :]
 OUT = argv[0]
 WHO = argv[argv.index("--who") + 1] if "--who" in argv else "arjuna"
+# --fall: build only his death (the "fall" part, its own atlas archer-<id>-fall) instead of body and aim.
+FALL = "--fall" in argv
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 with open(os.path.join(ROOT, "src/game/duel/render/aim-grid.json")) as fh:
@@ -490,7 +503,176 @@ for o in (wrist_l, wrist_r, *anchor.values(), *[b for b, _, _ in bows]):
             for kp in fc.keyframe_points:
                 kp.interpolation = "CONSTANT"
 
+# ── The fall (--fall) ──────────────────────────────────────────────────────
+FALL_FRAMES = 32
+CAR_FLOOR_Z = 0.30  # LOCAL.chariot.y1: the floor of the car, behind whose front panel he sinks
+
+
+def world_dir(b):
+    """A bone's rest direction (head to tail) in world space."""
+    return (mw.to_3x3() @ (arm.data.bones[b].tail_local - arm.data.bones[b].head_local)).normalized()
+
+
+def turn_to(b, target, parent=Matrix.Identity(3)):
+    """The world rotation that turns bone b's rest direction to `target`, given its parent's world turn."""
+    return parent.inverted() @ (parent @ world_dir(b)).rotation_difference(Vector(target).normalized()).to_matrix()
+
+
+def move_world(b, delta):
+    """Pose bone b's location so it moves by `delta` (world, BU) from rest."""
+    m = (mw.to_3x3() @ arm.data.bones[b].matrix_local.to_3x3())
+    arm.pose.bones[b].location = m.inverted() @ Vector(delta)
+
+
+def turn(b, deg_y, deg_x=0.0):
+    """A world turn about Y (in the picture: + leans forward, toward his facing) then X (toward the camera)."""
+    return human.world_rot((0, 1, 0), deg_y) @ human.world_rot((1, 0, 0), deg_x)
+
+
+def pose_fall(f, k):
+    """Key the pose at frame f; k holds this key's bone turns (world, from rest) and pelvis move."""
+    for b, r in k["turns"].items():
+        human.rotate_world(arm, b, r)
+    move_world("pelvis", k.get("drop", (0, 0, 0)))
+    arm.pose.bones["pelvis"].keyframe_insert("location", frame=f)
+    human.key_pose(arm, f, set(k["turns"]) | {"neck_01", "head"})
+
+
+if FALL:
+    scene.render.fps = 24
+    scene.frame_set(IDLE)
+    F0 = frame + 10
+    ik_l = arm.pose.bones["lowerarm_l"].constraints[-1]
+    ik_r = arm.pose.bones["lowerarm_r"].constraints[-1]
+    # Frame 0: his stance at rest (the idle aim), IK on.
+    for e in (wrist_l, wrist_r):
+        e.keyframe_insert("location", frame=F0)
+    for c in (ik_l, ik_r):
+        c.influence = 1.0
+        c.keyframe_insert("influence", frame=F0)
+    human.key_pose(arm, F0, {"neck_01", "head"})
+    bow0 = bows[0][0]
+    for bi, (bow, _, _) in enumerate(bows):
+        bow.hide_render = bi != 0
+        bow.keyframe_insert("hide_render", frame=F0)
+        for c in bow.children:
+            c.hide_render = bi != 0
+            c.keyframe_insert("hide_render", frame=F0)
+    bow0.keyframe_insert("location", frame=F0)
+    bow0.keyframe_insert("rotation_euler", frame=F0)
+    idle_neck = arm.pose.bones["neck_01"].rotation_quaternion.copy()
+    idle_head = arm.pose.bones["head"].rotation_quaternion.copy()
+
+    # The impact (0.12 s): chest jolts back, head snaps back, the arms fly out of the aim.
+    S0 = {b: Matrix.Identity(3) for b in ("pelvis", "spine_01", "spine_02", "spine_03", "thigh_l", "thigh_r", "calf_l", "calf_r")}
+    pose_fall(F0, {"turns": S0})
+    arm.pose.bones["neck_01"].rotation_quaternion = idle_neck
+    arm.pose.bones["head"].rotation_quaternion = idle_head
+    human.key_pose(arm, F0, {"neck_01", "head"})
+
+    def key_body(f, pelvis, s1, s2, s3, neck, head, thigh, calf, drop):
+        pose_fall(f, {"turns": {
+            "pelvis": turn("pelvis", pelvis), "spine_01": turn("spine_01", s1), "spine_02": turn("spine_02", s2),
+            "spine_03": turn("spine_03", s3), "neck_01": turn("neck_01", neck, 6), "head": turn("head", head, 10),
+            "thigh_l": turn("thigh_l", thigh), "thigh_r": turn("thigh_r", thigh * 0.85),
+            "calf_l": turn("calf_l", calf), "calf_r": turn("calf_r", calf * 0.9),
+        }, "drop": drop})
+
+    # (frame, pelvis, spine 1-3, neck, head, thigh, calf, pelvis drop): leaning back is negative.
+    KEYS = [
+        (3, -4, -6, -8, -10, -12, -22, 0, 0, (-0.03, 0, 0.0)),  # struck: thrown back, head snapped
+        (7, -6, -4, -6, -6, -4, -8, -12, 18, (-0.04, 0, -0.04)),  # the knees start to go
+        (13, -10, -5, -6, -4, 6, 10, -48, 70, (-0.08, 0, -0.17)),  # buckling, sinking
+        (19, -18, -8, -7, -3, 20, 30, -78, 105, (-0.12, 0, -0.30)),  # down, back against the staff
+        (23, -20, -9, -8, -2, 28, 44, -84, 110, (-0.13, 0, -0.35)),  # lands: the deepest, the head lolls
+        (27, -19, -8, -7, -2, 24, 38, -82, 108, (-0.13, 0, -0.33)),  # a small settle back up
+        (FALL_FRAMES - 1, -21, -10, -9, -3, 30, 48, -84, 110, (-0.13, 0, -0.35)),  # still, chin on his chest
+    ]
+    for (df, *k) in KEYS:
+        key_body(F0 + df, *k)
+
+    # The arms: out of the aim by IK, then slack (FK): the left hangs, the right goes to the wound.
+    wrist_l.location = wrist_l.location + Vector((0.14, 0, 0.12))  # the bow hand flung up and out
+    wrist_r.location = wrist_r.location + Vector((-0.12, 0, 0.05))
+    for e in (wrist_l, wrist_r):
+        e.keyframe_insert("location", frame=F0 + 3)
+    for c in (ik_l, ik_r):
+        c.keyframe_insert("influence", frame=F0 + 4)
+        c.influence = 0.0
+        c.keyframe_insert("influence", frame=F0 + 11)
+    hang = Vector((0.04, -0.02, -1))  # along his side
+    for f in (F0, F0 + 4):  # FK under the IK until it lets go: the rest pose
+        for b in ("upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "hand_l", "hand_r"):
+            human.rotate_world(arm, b, Matrix.Identity(3))
+        human.key_pose(arm, f, {"upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "hand_l", "hand_r"})
+    for f in (F0 + 11, F0 + FALL_FRAMES - 1):
+        ul = turn_to("upperarm_l", hang)
+        human.rotate_world(arm, "upperarm_l", ul)
+        human.rotate_world(arm, "lowerarm_l", turn_to("lowerarm_l", hang + Vector((0.25, 0, 0.2)), ul))
+        # The right hand to his chest: upper arm down and forward, forearm folded up across.
+        ur = turn_to("upperarm_r", Vector((0.35, -0.25, -1)))
+        human.rotate_world(arm, "upperarm_r", ur)
+        human.rotate_world(arm, "lowerarm_r", turn_to("lowerarm_r", Vector((0.25, -0.55, 0.8)), ur))
+        human.key_pose(arm, f, {"upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r"})
+    human.curl(arm, "l", 15, thumb=10)  # the bow hand opens
+    human.key_pose(arm, F0 + 4, {b.name for b in arm.pose.bones if b.name.endswith("_l") and b.name.split("_")[0] in {"index", "middle", "ring", "pinky", "thumb"}})
+
+    # The bow slips free and falls, turning, onto the car floor.
+    start = bow0.location.copy()
+    rot0 = bow0.rotation_euler.copy()
+    for df, dx, z, spin in ((4, 0.03, start.z + 0.02, 0.15), (9, 0.08, start.z - 0.2, 0.7), (14, 0.12, CAR_FLOOR_Z + 0.05, 1.45), (16, 0.13, CAR_FLOOR_Z + 0.07, 1.5), (18, 0.13, CAR_FLOOR_Z + 0.05, 1.52)):
+        bow0.location = Vector((start.x + dx, start.y, z))
+        bow0.rotation_euler = (rot0.x, rot0.y + spin, rot0.z)
+        bow0.keyframe_insert("location", frame=F0 + df)
+        bow0.keyframe_insert("rotation_euler", frame=F0 + df)
+
+    # Bezier between the fall's keys (the aim's stay constant), with no easing past the ends.
+    for o in (arm, wrist_l, wrist_r, bow0):
+        ad = o.animation_data
+        for fc in getattr(ad.action, "fcurves", []) if ad and ad.action else []:
+            for kp in fc.keyframe_points:
+                if kp.co.x >= F0:
+                    kp.interpolation = "BEZIER" if not fc.data_path.endswith("hide_render") else "CONSTANT"
+
+    # Anchors on the body, for the deciding arrow and the camera.
+    fall_anchors = []
+    for name, bone in (("pelvis", "pelvis"), ("chest", "spine_03"), ("head", "head")):
+        e = empty(f"anchor.fall.{name}")
+        e.parent = arm
+        e.parent_type = "BONE"
+        e.parent_bone = bone
+        e.matrix_world = Matrix.Translation(mw @ arm.data.bones[bone].head_local)
+        fall_anchors.append(e)
+    scene.render.use_motion_blur = True
+    scene.render.motion_blur_shutter = 0.5
+
 # ── Parts ───────────────────────────────────────────────────────────────────
+if FALL:
+    c_fall = kit.part("fall", scene)
+    whole = [torso, armour, sash, dhoti, quiver, necklace, *v2_body, upper, *crown_parts, *([jewel] if jewel else []), *beard,
+             *extras.values(), *v2_aim, *[o for o in dress.objects if o.name.startswith(("fletch", "armlet", "bracelet", "bow")) or (not V2 and o.name.startswith("kundala"))]]
+    for o in dict.fromkeys(whole):  # each once
+        if o.name not in c_fall.objects:
+            c_fall.objects.link(o)
+        if o.type == "MESH" and o.parent is arm:
+            human.cut_below(o, CAR_FLOOR_Z)  # nothing shows under the car
+    for o in (*fall_anchors, pivot_body, arm, wrist_l, wrist_r, pole_l, pole_r):
+        c_fall.objects.link(o)
+    c_fall["frames"] = [F0, F0 + FALL_FRAMES - 1]
+    c_fall["fps"] = 24
+    c_fall["loop"] = False
+    c_fall["pad"] = 12  # motion blur reaches past the bounds
+    pivot_body.name = "pivot.fall"
+    for lc in bpy.context.view_layer.layer_collection.children:
+        lc.exclude = not lc.name.startswith("part.")
+    for o in list(scene.collection.objects):
+        if o.type != "LIGHT":
+            scene.collection.objects.unlink(o)
+    scene.frame_set(F0)
+    bpy.ops.wm.save_as_mainfile(filepath=OUT)
+    print("saved", OUT, WHO, "fall frames", F0, F0 + FALL_FRAMES - 1)
+    sys.exit(0)
+
 c_body = kit.part("body", scene)
 for o in (torso, armour, sash, dhoti, quiver, necklace, *v2_body, *[o for o in dress.objects if o.name.startswith("fletch")]):
     c_body.objects.link(o)
