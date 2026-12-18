@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3294,
-      "ktx2": 4784
+      "webp": 3180,
+      "ktx2": 4801
      },
      "webp": "sarathi-susharma-0.webp",
      "ktx2": "sarathi-susharma-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 8976,
-      "ktx2": 7937
+      "webp": 9004,
+      "ktx2": 7959
      },
      "webp": "sarathi-susharma-0.normal.webp",
      "ktx2": "sarathi-susharma-0.normal.ktx2"
@@ -36,19 +36,19 @@
    "x": 2,
    "y": 2,
    "w": 101,
-   "h": 91,
+   "h": 92,
    "ox": 18,
    "oy": 8,
    "sw": 126,
-   "sh": 106,
+   "sh": 107,
    "pivot": [
-    -9,
-    242
+    -9.1,
+    243
    ],
    "anchors": {
     "reins": [
-     81,
-     83
+     80.9,
+     84
     ]
    }
   }

@@ -568,20 +568,65 @@ export function lookOf(id: ArcherId): Record<string, unknown> {
  * in the archer's robe colour and a shawl in his trim.
  */
 const SARATHI_HEADS = [
-  { build: { age: 0.6, muscle: 0.55, weight: 0.5, proportions: 0.6, height: 0.5 }, skin: "middleage", hair: "short02" },
-  { build: { age: 0.38, muscle: 0.6, weight: 0.42, proportions: 0.7, height: 0.55 }, skin: "young", hair: "short03" },
-  { build: { age: 0.8, muscle: 0.45, weight: 0.48, proportions: 0.6, height: 0.48 }, skin: "old", hair: "short01" },
-  { build: { age: 0.5, muscle: 0.62, weight: 0.6, proportions: 0.65, height: 0.52 }, skin: "middleage", hair: "short04" },
+  {
+    build: { age: 0.6, muscle: 0.55, weight: 0.5, proportions: 0.6, height: 0.5 },
+    skin: "middleage",
+    hair: "short02",
+    // The redesign (C10): a weathered square face, a full moustache and short beard.
+    face: t({ "head-square": 0.4, "chin-width-incr": 0.3, "eyebrows-trans-down": 0.3, "nose-scale-horiz-incr": 0.25 }),
+    moustache: "full",
+    beard: "short",
+    hairColour: "#1a1310",
+    tone: "dusky" as const,
+  },
+  {
+    build: { age: 0.38, muscle: 0.6, weight: 0.42, proportions: 0.7, height: 0.55 },
+    skin: "young",
+    hair: "short01",
+    face: t({ "head-oval": 0.4, "l-cheek-bones-incr": 0.3, "r-cheek-bones-incr": 0.3, "chin-prominent-incr": 0.2 }),
+    moustache: "upturned",
+    beard: null,
+    hairColour: "#120d0a",
+    tone: "wheat" as const,
+  },
+  {
+    build: { age: 0.8, muscle: 0.45, weight: 0.48, proportions: 0.6, height: 0.48 },
+    skin: "old",
+    hair: "short01",
+    face: t({ "head-oval": 0.3, "l-cheek-volume-decr": 0.4, "r-cheek-volume-decr": 0.4, "nose-hump-incr": 0.4, "l-eye-bag-incr": 0.4, "r-eye-bag-incr": 0.4 }),
+    moustache: "full",
+    beard: "short",
+    hairColour: "#b9b4ac",
+    tone: "aged" as const,
+  },
+  {
+    build: { age: 0.5, muscle: 0.62, weight: 0.6, proportions: 0.65, height: 0.52 },
+    skin: "middleage",
+    hair: "short04",
+    face: t({ "head-round": 0.4, "nose-scale-horiz-incr": 0.35, "mouth-lowerlip-volume-incr": 0.3, "chin-width-incr": 0.25 }),
+    moustache: "full",
+    beard: null,
+    hairColour: "#120d0a",
+    tone: "dark" as const,
+  },
 ] as const;
 
 /** Every charioteer atlas but Krishna's: `sarathi-<archer>` for each archer's own, and `sarathi-king-shalya`. */
 export function charioteerLooks(): Record<string, Record<string, unknown>> {
   const out: Record<string, Record<string, unknown>> = {};
   const person = (head: (typeof SARATHI_HEADS)[number]) => ({
-    phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: { asian: 0.5, caucasian: 0.3, african: 0.2 }, ...head.build },
+    phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: { asian: 0.2, caucasian: 0.5, african: 0.3 }, ...head.build },
     skin: `${head.skin}_asian_male`,
     hair: head.hair,
-    tone: { hsv: [0.49, 1.05, 0.72], tint: null, amount: 0.0 },
+    tone: { hsv: SKIN_TONES[head.tone], tint: null, amount: 0.0 },
+    // The redesign (C10): the archers' costume pieces, faces of their own.
+    costume: 2,
+    targets: head.face,
+    eyebrows: "eyebrow010",
+    moustache: head.moustache,
+    beard: head.beard,
+    hair_colour: head.hairColour,
+    tilak: "line",
   });
   const ids = (Object.keys(ARCHERS) as ArcherId[]).filter((id) => id !== "arjuna");
   ids.forEach((id, i) => {
@@ -593,16 +638,24 @@ export function charioteerLooks(): Record<string, Record<string, unknown>> {
     out[`sarathi-${id}`] = { ...person(head), cloth: "#e9e0cc", shawl: a.trim, turban, headwear: "turban" };
   });
   const shalya = ARCHERS.shalya;
+  const sr = VARIATIONS.shalya.redesign;
+  // King Shalya, driving Karna on the seventeenth day: as he looks as an archer (C9).
   out["sarathi-king-shalya"] = {
-    phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: { asian: 0.5, caucasian: 0.3, african: 0.2 }, ...BUILDS.king },
+    phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: sr?.race ?? { asian: 0.2, caucasian: 0.55, african: 0.25 }, ...BUILDS.king },
     skin: "middleage_asian_male",
     hair: "short02",
-    tone: { hsv: [0.49, 1.05, 0.72], tint: null, amount: 0.0 },
+    tone: { hsv: SKIN_TONES.wheat, tint: null, amount: 0.0 },
     cloth: shalya.robe,
-    shawl: shalya.trim,
+    shawl: sr?.uttariya ?? shalya.trim,
     headwear: "crown",
+    crown_kind: sr?.crown ?? "mukut",
     beard: "short",
-    hair_colour: shalya.hair,
+    moustache: sr?.moustache ?? "full",
+    tilak: sr?.tilak ?? "line",
+    hair_colour: sr?.hairColour ?? shalya.hair,
+    costume: 2,
+    targets: sr?.face ?? [],
+    eyebrows: "eyebrow010",
   };
   return out;
 }

@@ -8,21 +8,21 @@
  ],
  "pages": [
   {
-   "w": 104,
+   "w": 108,
    "h": 96,
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3202,
-      "ktx2": 4717
+      "webp": 3164,
+      "ktx2": 4787
      },
      "webp": "sarathi-bhurishravas-0.webp",
      "ktx2": "sarathi-bhurishravas-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 8908,
-      "ktx2": 7890
+      "webp": 8938,
+      "ktx2": 7886
      },
      "webp": "sarathi-bhurishravas-0.normal.webp",
      "ktx2": "sarathi-bhurishravas-0.normal.ktx2"
@@ -35,20 +35,20 @@
    "page": 0,
    "x": 2,
    "y": 2,
-   "w": 100,
-   "h": 91,
+   "w": 101,
+   "h": 89,
    "ox": 18,
-   "oy": 7,
+   "oy": 8,
    "sw": 126,
-   "sh": 105,
+   "sh": 104,
    "pivot": [
-    -9.2,
-    241
+    -9,
+    240
    ],
    "anchors": {
     "reins": [
-     80.8,
-     82
+     81,
+     81
     ]
    }
   }

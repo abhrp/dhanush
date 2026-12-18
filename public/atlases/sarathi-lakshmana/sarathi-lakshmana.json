@@ -13,16 +13,16 @@
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3326,
-      "ktx2": 4720
+      "webp": 3146,
+      "ktx2": 4677
      },
      "webp": "sarathi-lakshmana-0.webp",
      "ktx2": "sarathi-lakshmana-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 8740,
-      "ktx2": 7879
+      "webp": 8886,
+      "ktx2": 7851
      },
      "webp": "sarathi-lakshmana-0.normal.webp",
      "ktx2": "sarathi-lakshmana-0.normal.ktx2"
@@ -36,19 +36,19 @@
    "x": 2,
    "y": 2,
    "w": 99,
-   "h": 90,
+   "h": 89,
    "ox": 17,
-   "oy": 7,
+   "oy": 8,
    "sw": 124,
    "sh": 104,
    "pivot": [
-    -10.8,
-    240.1
+    -10.9,
+    240
    ],
    "anchors": {
     "reins": [
-     79.2,
-     81.1
+     79.1,
+     81
     ]
    }
   }

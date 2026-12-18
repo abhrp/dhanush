@@ -29,6 +29,7 @@ import bpy
 from mathutils import Euler, Vector
 
 sys.path.append(os.path.dirname(__file__))
+import costume  # noqa: E402
 import human  # noqa: E402
 import kit  # noqa: E402
 
@@ -50,6 +51,16 @@ LOOKS = {
         # Shyama: the deep blue of the paintings, kept dark and soft.
         "tone": {"hsv": (0.5, 0.15, 0.6), "tint": (0.17, 0.27, 0.72), "amount": 1.0},
         "cloth": "#e8b81a", "shawl": "#d9a514", "headwear": "mukut",
+        # The redesign (docs/CHARACTER_PLAN.md, C10): a young, serene face with a soft smile and wide eyes,
+        # beardless; wavy black locks, the urdhva tilak, the jewelled mukut with his peacock feather, the
+        # pitambara as an uttariya with a gold border, the Vaijayanti garland, armlets and wrist cuffs.
+        "costume": 2,
+        "targets": [{"target": "head-oval", "value": 0.6}, {"target": "mouth-angles-up", "value": 0.35},
+                    {"target": "l-eye-scale-incr", "value": 0.25}, {"target": "r-eye-scale-incr", "value": 0.25},
+                    {"target": "nose-scale-horiz-decr", "value": 0.2}, {"target": "mouth-cupidsbow-incr", "value": 0.35},
+                    {"target": "l-cheek-volume-incr", "value": 0.2}, {"target": "r-cheek-volume-incr", "value": 0.2}],
+        "eyebrows": "eyebrow010", "hair_style": "wavy", "hair_colour": "#0c0a10", "tilak": "urdhva",
+        "crown_kind": "mukut", "garland": True,
     },
     "sarathi": {
         "phenotype": {"gender": 1.0, "age": 0.6, "muscle": 0.55, "weight": 0.5, "proportions": 0.6, "height": 0.5,
@@ -63,6 +74,7 @@ LOOK = json.loads(argv[argv.index("--look") + 1]) if "--look" in argv else LOOKS
 LOOK.setdefault("turban", "#e4d6b8")
 LOOK.setdefault("beard", None)
 LOOK.setdefault("hair_colour", None)
+V2 = LOOK.get("costume") == 2  # the redesign: costume.py's pieces, as on the archers
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -70,11 +82,13 @@ kit.actor_rig(scene)
 dress = bpy.data.collections.new("dress")
 scene.collection.children.link(dress)
 
-body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"])
+body, arm, extras = human.make_human(LOOK["phenotype"], LOOK["skin"], hair=LOOK["hair"], eyebrows=LOOK.get("eyebrows", "eyebrow001"),
+                                     targets=LOOK.get("targets"))
 tone = LOOK["tone"]
 human.tint_images(body, hsv=tone["hsv"], tint=tone["tint"], tint_amount=tone["amount"])
 rest = human.rest_positions(body)
 bones = human.dominant_bones(body, arm)
+skin_bones = costume.solid_bones(body, bones) if V2 else bones
 HEIGHT = max(p.z for p in rest)
 U = HEIGHT / 1.98  # MPFB heights below are for a 1.98-unit man
 
@@ -97,11 +111,23 @@ human.vertex_group(body, "dress.shawl", {
 cloth = kit.cloth("cloth", srgb(LOOK["cloth"]), roughness=0.5)  # silk sheen
 shawl_mat = kit.cloth("shawl", srgb(LOOK["shawl"]), roughness=0.55)
 dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.03, 0.008, cloth)
-shawl = human.shell(body, "shawl", "dress.shawl", 0.014, 0.006, shawl_mat)
 trim = kit.gold("gold")
+if V2:  # the uttariya, in folds with a gold border, its end down his back
+    zari = kit.gold("zari")
+    drape, drape_end = costume.uttariya(body, arm, rest, skin_bones, {"pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"},
+                                        kit.cloth("shawl", srgb(LOOK["shawl"]), roughness=0.55), zari, dress, HEIGHT)
+    shawl = [*drape, *drape_end]
+else:
+    shawl = [human.shell(body, "shawl", "dress.shawl", 0.014, 0.006, shawl_mat)]
 
 head_pts = [rest[i] for i, b in enumerate(bones) if b == "head"]
 hair = extras.get(LOOK["hair"])
+if V2 and LOOK.get("hair_colour"):
+    for o in (hair, extras.get(LOOK.get("eyebrows", "eyebrow001"))):
+        if o:
+            costume.tint_hair(o, LOOK["hair_colour"], amount=0.92)
+if V2 and hair and LOOK.get("hair_style") == "wavy":
+    costume.wave_hair(hair, arm, HEIGHT, human.bone_point(arm, "clavicle_l", 0.5).z - 0.06 * U, sum(head_pts, Vector()) / len(head_pts))
 hair_pts = human.rest_positions(hair) if hair else []
 top = max(p.z for p in head_pts + hair_pts)
 ring_z = top - 0.075 * U
@@ -115,11 +141,14 @@ def girth(points, z, dz=0.02):
 
 centre, sx, sy = girth(head_pts + hair_pts, ring_z)
 worn = []
+hair_rgb = srgb(LOOK["hair_colour"] or "#1c120c")
 if LOOK["headwear"] == "mukut":
-    profile = [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.95, 0.055), (1.0, 0.08), (0.84, 0.095), (0.88, 0.125),
-               (0.64, 0.14), (0.68, 0.17), (0.4, 0.19), (0.2, 0.21), (0.26, 0.23), (0.1, 0.255), (0.02, 0.27)]
-    crown = human.lathe("crown", profile, centre, sx, sy, trim, dress)
-    worn.append(crown)
+    if V2:
+        worn += costume.crown(LOOK.get("crown_kind", "mukut"), arm, centre, sx, sy, ring_z, dress, HEIGHT, metal=trim, hair_colour=hair_rgb)
+    else:
+        profile = [(1.02, -0.01), (1.1, 0.025), (1.04, 0.045), (0.95, 0.055), (1.0, 0.08), (0.84, 0.095), (0.88, 0.125),
+                   (0.64, 0.14), (0.68, 0.17), (0.4, 0.19), (0.2, 0.21), (0.26, 0.23), (0.1, 0.255), (0.02, 0.27)]
+        worn.append(human.lathe("crown", profile, centre, sx, sy, trim, dress))
     # The peacock feather, rising from the crown: a long vane with its eye, facing the camera.
     FACE = Vector((-0.766, -0.643, 0))  # MPFB direction that faces the camera once he is turned three-quarters
     L, W = 0.38 * U, 0.075 * U
@@ -132,6 +161,9 @@ if LOOK["headwear"] == "mukut":
     green = kit.plain("feather_green", (0.04, 0.2, 0.1), roughness=0.35)
     vane = kit.extrude_outline("feather_vane", outline, -0.002, 0.002, green, dress)
     base = centre + Vector((-sx * 0.15, sy * 0.1, 0.12 * U))
+    if V2:  # set into the top of the crown, rising clear of it
+        bpy.context.view_layer.update()  # some pieces are placed by their object's transform
+        base.z = max((o.matrix_world @ v.co).z for o in worn for v in o.data.vertices) - 0.03 * U
     vane.rotation_euler = (0, math.radians(8), math.radians(-50))
     vane.location = base
     bpy.context.view_layer.update()
@@ -145,9 +177,12 @@ if LOOK["headwear"] == "mukut":
         disc = human.torus(f"feather_eye_{k}", eye_c + FACE * 0.002 * k, r * U * 0.5, r * U * 0.5, FACE,
                            kit.plain(f"feather_{k}", col, roughness=0.3), dress)
         worn.append(disc)
-    jewel = human.torus("crown_jewel", Vector((centre.x, centre.y - sy * 1.05, ring_z + 0.04 * U)), 0.012, 0.009, (0, -1, 0),
-                        kit.plain("emerald", (0.02, 0.3, 0.12), roughness=0.15), dress)
-    worn.append(jewel)
+    if not V2:  # the kit's crown carries its own stones
+        jewel = human.torus("crown_jewel", Vector((centre.x, centre.y - sy * 1.05, ring_z + 0.04 * U)), 0.012, 0.009, (0, -1, 0),
+                            kit.plain("emerald", (0.02, 0.3, 0.12), roughness=0.15), dress)
+        worn.append(jewel)
+elif LOOK["headwear"] == "crown" and V2:
+    worn += costume.crown(LOOK.get("crown_kind", "mukut"), arm, centre, sx, sy, ring_z, dress, HEIGHT, metal=trim, hair_colour=hair_rgb)
 elif LOOK["headwear"] == "crown":
     # A king driving (Shalya): a plain domed mukut with a ruby, no feather.
     profile = [(1.02, -0.01), (1.06, 0.03), (1.0, 0.07), (0.86, 0.12), (0.62, 0.16), (0.34, 0.19), (0.12, 0.21), (0.04, 0.24)]
@@ -169,7 +204,15 @@ else:
     worn.append(turban)
 # A short beard grown out of the face along the jaw, cheeks and lip (as on the archers; MPFB has none).
 beard = []
-if LOOK["beard"]:
+if V2:
+    beard_mat = kit.plain("beard_hair", hair_rgb, roughness=0.62)
+    if LOOK["beard"]:
+        beard.append(costume.full_beard(body, arm, rest, skin_bones, HEIGHT, beard_mat, dress, LOOK["beard"]))
+    if LOOK.get("moustache"):
+        beard += costume.moustache(body, arm, rest, skin_bones, beard_mat, HEIGHT, dress, style=LOOK["moustache"])
+    if LOOK.get("tilak"):
+        beard += costume.tilak(arm, rest, skin_bones, HEIGHT, dress, LOOK["tilak"])
+elif LOOK["beard"]:
     face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
     jaw_z = min(p.z for p in face)
     lip_z = jaw_z + 0.26 * (top - jaw_z)
@@ -182,13 +225,21 @@ for o in worn:
 
 neck = human.bone_point(arm, "neck_01")
 jewels = []
-if WHO == "krishna":
+if V2:
+    fine_gold = costume.filigree(kit.gold("fine_gold"), 260, 0.2)
+    jewels += costume.bajuband(arm, rest, skin_bones, fine_gold, trim, costume.jewel("emerald", (0.02, 0.3, 0.12)), costume.pearl("arm_pearl"), dress, HEIGHT)
+    jewels += costume.kada(arm, rest, skin_bones, fine_gold, trim, dress, HEIGHT)
+    jewels += costume.kundala(arm, trim, costume.jewel("kundala_ruby", (0.45, 0.02, 0.04)), dress, HEIGHT)
+    if LOOK.get("garland"):  # the Vaijayanti: red, gold and white flowers to the waist
+        jewels += costume.haar(arm, rest, skin_bones, trim, dress, HEIGHT, strands=2)
+        jewels += costume.garland(arm, rest, skin_bones, dress, HEIGHT, colours=((0.72, 0.1, 0.05), (0.95, 0.72, 0.1)), name="vaijayanti")
+elif WHO == "krishna":
     jewels.append(human.skin_to_bone(human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sy=1.12), arm, "spine_03"))
     # Vaijayanti garland: a long loop of flowers to the waist.
     flowers = kit.plain("garland", (0.75, 0.16, 0.05), roughness=0.7)
     g = human.torus("garland", neck + Vector((0, -0.09, -0.25 * U)), 0.16, 0.022, (0, -0.15, 1), flowers, dress, sx=0.78, sy=0.6)
     jewels.append(human.skin_to_bone(g, arm, "spine_03"))
-for side, sgn in (("l", 1), ("r", -1)):
+for side, sgn in (("l", 1), ("r", -1)) if not V2 else ():
     p0, p1 = human.bone_point(arm, f"upperarm_{side}", 0), human.bone_point(arm, f"upperarm_{side}", 1)
     jewels.append(human.skin_to_bone(human.torus(f"armlet_{side}", p0.lerp(p1, 0.38), 0.05, 0.008, p1 - p0, trim, dress), arm, f"upperarm_{side}"))
     f0, f1 = human.bone_point(arm, f"lowerarm_{side}", 0), human.bone_point(arm, f"lowerarm_{side}", 1)
@@ -236,11 +287,11 @@ pivot = empty("pivot.body")
 
 # Cut off below the rail: the car hides him there.
 RAIL_Z = 0.72
-for o in [body, dhoti, shawl, *beard, *extras.values(), *worn, *jewels]:
+for o in [body, dhoti, *shawl, *beard, *extras.values(), *worn, *jewels]:
     human.cut_below(o, RAIL_Z)
 
 c = kit.part("body", scene)
-for o in [body, dhoti, shawl, *beard, *extras.values(), *worn, *jewels, whip, *lash, reins, pivot, arm, hand_l, hand_r, pole_l, pole_r]:
+for o in [body, dhoti, *shawl, *beard, *extras.values(), *worn, *jewels, whip, *lash, reins, pivot, arm, hand_l, hand_r, pole_l, pole_r]:
     if o.name not in c.objects:
         c.objects.link(o)
 for lc in bpy.context.view_layer.layer_collection.children:

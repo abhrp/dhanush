@@ -9,20 +9,20 @@
  "pages": [
   {
    "w": 104,
-   "h": 108,
+   "h": 116,
    "files": {
     "beauty": {
      "bytes": {
-      "webp": 3432,
-      "ktx2": 5111
+      "webp": 3938,
+      "ktx2": 5427
      },
      "webp": "sarathi-king-shalya-0.webp",
      "ktx2": "sarathi-king-shalya-0.ktx2"
     },
     "normal": {
      "bytes": {
-      "webp": 9152,
-      "ktx2": 8226
+      "webp": 10930,
+      "ktx2": 8967
      },
      "webp": "sarathi-king-shalya-0.normal.webp",
      "ktx2": "sarathi-king-shalya-0.normal.ktx2"
@@ -36,19 +36,19 @@
    "x": 2,
    "y": 2,
    "w": 100,
-   "h": 103,
+   "h": 112,
    "ox": 17,
    "oy": 8,
    "sw": 124,
-   "sh": 118,
+   "sh": 127,
    "pivot": [
-    -10.6,
-    254
+    -10.7,
+    263
    ],
    "anchors": {
     "reins": [
-     79.4,
-     95
+     79.3,
+     104
     ]
    }
   }
