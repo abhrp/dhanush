@@ -644,6 +644,12 @@ export default function DuelScreen() {
     webglRef.current?.setQuality(q);
   }, []);
 
+  // In a duel, a HUD button pressed with the mouse gives focus back to the
+  // stage, so Space draws the bow again rather than pressing the button.
+  const backToStage = () => {
+    if (status === "playing") canvasRef.current?.focus();
+  };
+
   const pause = useCallback(() => {
     engineRef.current?.pause();
     audioRef.current?.suspend();
@@ -761,13 +767,23 @@ export default function DuelScreen() {
             )}
             <button
               className={`${styles.pauseButton} ${musicOn ? "" : styles.off}`}
-              onClick={toggleMusic}
+              onClick={() => {
+                toggleMusic();
+                backToStage();
+              }}
               aria-label={musicOn ? "Music off" : "Music on"}
               aria-pressed={musicOn}
             >
               ♫
             </button>
-            <button className={styles.pauseButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+            <button
+              className={styles.pauseButton}
+              onClick={() => {
+                toggleMute();
+                backToStage();
+              }}
+              aria-label={muted ? "Unmute" : "Mute"}
+            >
               {muted ? "🔇" : "🔊"}
             </button>
             <button
@@ -1088,6 +1104,10 @@ function DriveButton({
     <button
       className={styles.driveButton}
       aria-label={label}
+      // For touch: keyboards drive with A D or the arrows, and a click must
+      // not leave focus here, where Space would no longer draw the bow.
+      tabIndex={-1}
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         game.current?.setMove(dir);
