@@ -18,8 +18,11 @@ export const STAMP_TIP = { x: 140, y: 80 };
 /** Frames through one loop of the animation, and how long the loop lasts (s). */
 export const STAMP_FRAMES = 8;
 export const STAMP_LOOP = 0.5;
-/** Painted sharper than stage px, so thin shafts stay crisp when the stage is scaled up. */
-const RESOLUTION = 1.5;
+/**
+ * Painted sharper than stage px, so thin shafts stay crisp when the stage is
+ * scaled up: as sharp as the 4096 px texture limit allows for the strip.
+ */
+const RESOLUTION = Math.min(4, Math.floor((4096 / (STAMP_W * STAMP_FRAMES)) * 100) / 100);
 
 /** The looks a stamp can show: each astra, and Aindrastra's lesser arrows after it splits. */
 export type StampKey = AstraId | "aindra-split";

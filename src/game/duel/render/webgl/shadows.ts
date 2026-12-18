@@ -36,9 +36,15 @@ export class ShadowLayer {
   private readonly blobTexture = softEllipse();
   private readonly contact: Record<Side, Sprite>;
   private readonly cast = new Sprite();
+  /** Soft enough to hide a lower resolution: drawn at half the renderer's (setResolution). */
   private readonly blur = new BlurFilter({ strength: 2.5, quality: 2, resolution: 0.5 });
   private readonly screenShadow = new Matrix();
   private readonly local = new Matrix();
+
+  /** Follow the renderer's resolution (pixels per unit): the blur runs at half of it. */
+  setResolution(res: number): void {
+    this.blur.resolution = Math.max(0.5, res / 2);
+  }
 
   constructor() {
     const blob = () => {

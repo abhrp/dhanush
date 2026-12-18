@@ -1,4 +1,4 @@
-import type { AtlasManifest } from "./manifest.ts";
+import type { AtlasManifest, Pass } from "./manifest.ts";
 import { resolvePath } from "./pages.ts";
 import { validateManifest } from "./validate.ts";
 
@@ -86,7 +86,7 @@ export function checkBudgets(
           if (actual === undefined) failures.push(`${path}: missing ${resolvePath(dir, file)}`);
           else if (actual !== f.bytes[kind]) failures.push(`${path}: ${file} is ${actual} bytes, manifest says ${f.bytes[kind]}`);
         }
-        preferred += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png ?? 0;
+        preferred += served(pass, f).bytes;
       }
     }
     row(`atlas ${m.name}`, preferred, BUDGETS.atlasSet);
@@ -102,7 +102,7 @@ export function checkBudgets(
       }
       for (const page of m.pages) {
         const f = page.files.beauty;
-        if (f) bytes += f.bytes.ktx2 ?? f.bytes.webp ?? f.bytes.png ?? 0;
+        if (f) bytes += served("beauty", f).bytes;
       }
     }
     for (const p of beginWait.files) bytes += sizes.get(p) ?? 0;
@@ -117,9 +117,9 @@ export function checkBudgets(
       const dir = a.path.slice(0, a.path.lastIndexOf("/") + 1);
       const out = new Map<string, number>();
       for (const page of (a.manifest as AtlasManifest).pages)
-        for (const f of Object.values(page.files)) {
-          const kind = f.ktx2 ? "ktx2" : f.webp ? "webp" : "png";
-          out.set(resolvePath(dir, f[kind]!), f.bytes[kind] ?? 0);
+        for (const [pass, f] of Object.entries(page.files)) {
+          const { kind, bytes } = served(pass, f);
+          out.set(resolvePath(dir, f[kind]!), bytes);
         }
       return out;
     };
@@ -139,6 +139,20 @@ export function checkBudgets(
     row(`heaviest duel (${worst.name})`, worst.bytes, BUDGETS.perDuel);
   }
   return { lines, failures };
+}
+
+/**
+ * The file a device downloads for a page's pass, and its size: data passes
+ * in the preferred format (KTX2, else WebP, else PNG); colour in WebP on
+ * desktops and KTX2 on phones (pages.ts colourFormat), so the larger of the
+ * two counts against the budgets.
+ */
+function served(pass: string, f: AtlasManifest["pages"][number]["files"][Pass]): { kind: "png" | "webp" | "ktx2"; bytes: number } {
+  const of = (kind: "png" | "webp" | "ktx2") => ({ kind, bytes: f!.bytes[kind] ?? 0 });
+  const preferred = of(f!.ktx2 ? "ktx2" : f!.webp ? "webp" : "png");
+  if (pass !== "beauty" && pass !== "emission") return preferred;
+  const webp = f!.webp ? of("webp") : null;
+  return webp && webp.bytes > preferred.bytes ? webp : preferred;
 }
 
 function fmt(n: number): string {

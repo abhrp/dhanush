@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdaptiveQuality } from "./quality";
+import { AdaptiveQuality, QUALITY, pixelsPerUnit } from "./quality";
 
 const run = (q: AdaptiveQuality, ms: number, seconds: number) => {
   for (let t = 0; t < seconds * 1000; t += ms) q.frame(ms);
@@ -40,5 +40,27 @@ describe("adaptive quality", () => {
     for (let i = 0; i < 50; i++) q.frame(500);
     expect(q.tier).toBe("high");
     expect(q.scale).toBe(1);
+  });
+});
+
+describe("pixels per unit", () => {
+  const at = (setting: "low" | "medium" | "high" | "ultra", css: number, dpr: number) =>
+    pixelsPerUnit(css, dpr, 960, new AdaptiveQuality(setting));
+
+  it("follows the screen's own pixels under the tier's cap", () => {
+    expect(at("ultra", 960, 1)).toBe(1);
+    expect(at("ultra", 1920, 1)).toBe(2);
+    expect(at("high", 1920, 1)).toBe(2);
+  });
+
+  it("reaches 4K at Ultra and 1440p at High", () => {
+    expect(at("ultra", 1920, 2) * 960).toBe(3840); // a 4K screen at 200%
+    expect(at("ultra", 3840, 1) * 540).toBe(2160);
+    expect(Math.round(at("high", 3840, 1) * 540)).toBe(1440);
+    expect(QUALITY.medium.maxRes * 540).toBe(810);
+  });
+
+  it("never drops below half a pixel per unit", () => {
+    expect(at("low", 200, 1)).toBe(0.5);
   });
 });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AssetLoader } from "../engine/loader";
 import type { AtlasManifest } from "./manifest";
 import { atlasUrl } from "../data/art";
-import { atlasLoadItems, pageFiles, resolvePath } from "./pages";
+import { atlasLoadItems, colourFormat, pageFiles, resolvePath } from "./pages";
 
 const manifest = (): AtlasManifest => ({
   version: 1,
@@ -40,6 +40,20 @@ describe("pageFiles", () => {
     ]);
     expect(pageFiles(m, "/atlases/t/t.json", "webp")[0].path).toBe("/atlases/t/t-0.webp");
     expect(pageFiles(m, "/atlases/t/t.json", "png")[0].path).toBe("/atlases/t/t-0.png");
+  });
+});
+
+describe("auto format", () => {
+  it("fetches colour in the device's format and data (normal maps) as KTX2", () => {
+    const m = manifest();
+    m.pages[0].files.normal = { webp: "t-0.normal.webp", ktx2: "t-0.normal.ktx2", bytes: { webp: 50, ktx2: 45 } };
+    const kinds = (colour: "ktx2" | "webp") => pageFiles(m, "/atlases/t/t.json", "auto", ["beauty", "normal"], colour).map((f) => f.kind);
+    expect(kinds("webp")).toEqual(["webp", "ktx2"]); // a desktop: clean colour, compressed normals
+    expect(kinds("ktx2")).toEqual(["ktx2", "ktx2"]); // a phone: everything compressed
+  });
+
+  it("keeps KTX2 where there is no window to ask (build tools, tests)", () => {
+    expect(colourFormat()).toBe("ktx2");
   });
 });
 

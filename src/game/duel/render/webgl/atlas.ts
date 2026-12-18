@@ -50,7 +50,7 @@ function useLocalTranscoder(): void {
 export async function loadAtlas(
   manifestUrl: string,
   loader: AssetLoader,
-  format: PageFormat = "ktx2",
+  format: PageFormat | "auto" = "auto",
   onProgress?: (fraction: number) => void,
   passes: readonly Pass[] = DRAWN_PASSES,
 ): Promise<Atlas> {
@@ -87,6 +87,8 @@ export async function loadAtlas(
         sources.set(`${it.page}:${it.pass}`, new ImageSource({
           resource: bitmap,
           alphaMode: isData ? "no-premultiply-alpha" : "premultiply-alpha-on-upload",
+          // Drawn smaller than rendered (Low, the far horses, small screens): without mipmaps edges alias.
+          autoGenerateMipmaps: true,
           label: it.path,
         }));
       }),

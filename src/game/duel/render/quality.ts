@@ -3,7 +3,10 @@ export type Quality = "auto" | "low" | "medium" | "high" | "ultra";
 export type Tier = Exclude<Quality, "auto">;
 
 export interface QualitySpec {
-  /** Most pixels per logical unit (before the adaptive render scale). */
+  /**
+   * Most pixels per logical unit (before the adaptive render scale). The stage
+   * is 540 units tall, so 2 draws up to 1080p, 2.67 up to 1440p and 4 up to 4K.
+   */
   maxRes: number;
   bloom: boolean;
   /** Bloom blur passes: more is smoother and costlier. */
@@ -19,9 +22,18 @@ export interface QualitySpec {
 export const QUALITY: Record<Tier, QualitySpec> = {
   low: { maxRes: 1, bloom: false, bloomQuality: 0, grade: false, film: false, lighting: false },
   medium: { maxRes: 1.5, bloom: true, bloomQuality: 3, grade: true, film: false, lighting: true },
-  high: { maxRes: 2, bloom: true, bloomQuality: 4, grade: true, film: true, lighting: true },
-  ultra: { maxRes: 3, bloom: true, bloomQuality: 8, grade: true, film: true, lighting: true },
+  high: { maxRes: 1440 / 540, bloom: true, bloomQuality: 4, grade: true, film: true, lighting: true },
+  ultra: { maxRes: 2160 / 540, bloom: true, bloomQuality: 8, grade: true, film: true, lighting: true },
 };
+
+/**
+ * Pixels per logical unit for a stage drawn `cssWidth` CSS px wide on a screen
+ * of `dpr` device pixels per CSS px: the screen's own pixels, capped by the
+ * tier, times the adaptive render scale (never below half a pixel per unit).
+ */
+export function pixelsPerUnit(cssWidth: number, dpr: number, stageWidth: number, q: AdaptiveQuality): number {
+  return Math.max(0.5, Math.min(q.spec.maxRes, (cssWidth / stageWidth) * dpr) * q.scale);
+}
 
 const TIERS: Tier[] = ["low", "medium", "high", "ultra"];
 /** Frames slower than this on average (ms) step quality down… */

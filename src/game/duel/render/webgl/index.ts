@@ -1,5 +1,6 @@
 import { AdjustmentFilter, AdvancedBloomFilter, ColorMapFilter, OldFilmFilter } from "pixi-filters";
 import { Container, Graphics, Matrix, Rectangle, Sprite, Texture, autoDetectRenderer, type Filter, type Renderer } from "pixi.js";
+import { FULL_RES_FILTERS } from "./filters";
 import type { Pass } from "@/game/assets/manifest";
 import { ASTRA_ATLAS, FX_ATLAS, lateAtlases, sceneAtlases, type DuelScene } from "@/game/data/art";
 import { GRADES, lutStrip } from "../grade";
@@ -10,7 +11,7 @@ import { opponentOf } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
-import { AdaptiveQuality, type Quality } from "../quality";
+import { AdaptiveQuality, pixelsPerUnit, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ChariotActor } from "./actor";
 import { EnvLayer } from "./env";
@@ -70,8 +71,7 @@ export async function createWebglRenderer(
 
 /** Pixels per logical unit: the screen's, capped by the quality tier, times the adaptive scale. */
 function resolutionFor(el: HTMLElement, q: AdaptiveQuality): number {
-  const css = el.clientWidth || STAGE_W;
-  return Math.max(0.5, Math.min(q.spec.maxRes, (css / STAGE_W) * (window.devicePixelRatio || 1)) * q.scale);
+  return pixelsPerUnit(el.clientWidth || STAGE_W, window.devicePixelRatio || 1, STAGE_W, q);
 }
 
 /**
@@ -142,6 +142,7 @@ export class WebglRenderer implements WorldRenderer {
     private readonly onLost: () => void,
     quality: Quality,
   ) {
+    if (!FULL_RES_FILTERS) throw new Error("filters would render at 1 px per unit");
     this.quality = new AdaptiveQuality(quality);
     this.res = resolutionFor(measure, this.quality);
     this.stage.filterArea = new Rectangle(0, 0, STAGE_W, STAGE_H);
@@ -152,6 +153,7 @@ export class WebglRenderer implements WorldRenderer {
     this.flipbookPreview = q.has("flipbooks");
     if (q.has("astratest")) Object.assign(window, { __astraLayer: this.astraLayer }); // dev: inspect the GPU astras
     this.actorLayer.filters = [this.lighting.filter];
+    this.shadows.setResolution(this.res);
     this.applyFilters();
     this.world.addChild(
       this.background.sprite,
@@ -561,6 +563,7 @@ export class WebglRenderer implements WorldRenderer {
     if (Math.abs(res - this.res) > 0.01) {
       this.res = res;
       this.renderer.resize(STAGE_W, STAGE_H, res);
+      this.shadows.setResolution(res);
       this.frame = 0; // redraw the background at the new size
     }
   }

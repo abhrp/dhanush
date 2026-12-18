@@ -5,8 +5,33 @@ import { validateManifest } from "./validate.ts";
 /**
  * Page format: KTX2 (Basis Universal, transcoded to the GPU's compressed
  * format, ~4–6× less GPU memory) when the atlas has it, else WebP, else PNG.
+ * "auto" picks per pass and device (formatFor).
  */
 export type PageFormat = "ktx2" | "webp" | "png";
+
+/** Colour passes (vs data passes such as normal maps). */
+const COLOUR: ReadonlySet<Pass> = new Set<Pass>(["beauty", "emission"]);
+
+/**
+ * Where colour pages come from. Colour KTX2 is ETC1S: small, but blocky, with
+ * ragged alpha edges, which show now the stage draws at the screen's full
+ * resolution. The colour WebP is about the same download and decodes clean,
+ * but sits on the GPU uncompressed (about 4× the memory): fine on a desktop
+ * or laptop, too much for a phone or tablet, which keep KTX2. Normal maps are
+ * UASTC (clean) and stay KTX2 everywhere.
+ */
+export function colourFormat(): PageFormat {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "ktx2";
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return !touch && (memory === undefined || memory >= 4) ? "webp" : "ktx2";
+}
+
+/** The format to fetch a pass in: `format`, or for "auto" the device's choice for colour and KTX2 for data. */
+export function formatFor(pass: Pass, format: PageFormat | "auto", colour: PageFormat = colourFormat()): PageFormat {
+  if (format !== "auto") return format;
+  return COLOUR.has(pass) ? colour : "ktx2";
+}
 
 export interface PageFile {
   page: number;
@@ -40,14 +65,16 @@ export function resolvePath(base: string, file: string): string {
 export function pageFiles(
   manifest: AtlasManifest,
   manifestUrl: string,
-  format: PageFormat = "ktx2",
+  format: PageFormat | "auto" = "auto",
   passes: readonly Pass[] = DRAWN_PASSES,
+  colour: PageFormat = colourFormat(),
 ): PageFile[] {
   const base = manifestUrl.slice(0, manifestUrl.lastIndexOf("/") + 1);
   return manifest.pages.flatMap((page, i) =>
     manifest.passes.filter((p) => passes.includes(p)).map((pass) => {
       const f = page.files[pass]!;
-      const kind: PageFormat = format === "ktx2" && f.ktx2 ? "ktx2" : (format !== "png" || !f.png) && f.webp ? "webp" : "png";
+      const want = formatFor(pass, format, colour);
+      const kind: PageFormat = want === "ktx2" && f.ktx2 ? "ktx2" : (want !== "png" || !f.png) && f.webp ? "webp" : "png";
       return { page: i, pass, kind, path: resolvePath(base, f[kind]!), bytes: f.bytes[kind] ?? 0 };
     }),
   );
