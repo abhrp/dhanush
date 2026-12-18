@@ -7,7 +7,7 @@ import { GRADES, lutStrip } from "../grade";
 import { ATMOSPHERE } from "../atmosphere";
 import { LIGHTS, strongest } from "../lights";
 import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
-import { opponentOf } from "../../sim";
+import { opponentOf, stuckFade } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
 import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
@@ -363,8 +363,11 @@ export class WebglRenderer implements WorldRenderer {
       this.fighters[side].draw(res, f.x - 210, GROUND_Y - 290, 420, 330, (fg) => {
         drawFighter(fg, f, looks[side], time, wind, sim.time);
         for (const s of sim.stuck) {
-          if (s.on === side && s.zone === "chariot") drawArrowShape(fg, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
+          if (s.on !== side || s.zone !== "chariot") continue;
+          fg.globalAlpha = stuckFade(s, sim.time);
+          drawArrowShape(fg, f.x + s.dx, s.y, s.angle, shooter.banner, 38, 7);
         }
+        fg.globalAlpha = 1;
         drawBodyArrows(fg, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time, view.blood !== "off");
       });
     }

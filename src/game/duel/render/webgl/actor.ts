@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { ArcherDef } from "@/game/data/archers";
 import { FX_ATLAS, type ArtPart, type ArtSet } from "@/game/data/art";
 import { GROUND_Y, type Side } from "../../layout";
-import { CHARIOT_MAX_SPEED, type Fighter, type StuckArrow } from "../../sim";
+import { CHARIOT_MAX_SPEED, stuckFade, type Fighter, type StuckArrow } from "../../sim";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath, ArrowSprites } from "./arrows";
 import type { Atlas } from "./atlas";
@@ -397,8 +397,9 @@ export class ChariotActor {
       const ly = s.y - GROUND_Y;
       const angle = Math.atan2(Math.sin(s.angle), f.facing * Math.cos(s.angle));
       if (s.zone === "chariot") {
-        if (sp) sp.chariot.add(lx, ly, angle, shooter.banner, true);
-        else arrowPath(c, lx, ly, angle, shooter.banner, 38, 7);
+        const k = stuckFade(s, simTime);
+        if (sp) sp.chariot.add(lx, ly, angle, shooter.banner, true, k);
+        else arrowPath(c, lx, ly, angle, shooter.banner, 38, 7, k);
         continue;
       }
       if (wounds) {

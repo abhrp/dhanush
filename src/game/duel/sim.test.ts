@@ -5,7 +5,7 @@ import { AiArcher, INTERCEPT_DRAW_STEPS } from "./ai";
 import { solveIntercept } from "./intercept";
 import { integrate, solveAim, velocityFromAngle } from "./ballistics";
 import { GROUND_Y, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
-import { CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, NOCK_TIME, closestApproach, opponentOf, type SimEvent } from "./sim";
+import { CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, MISS_FADE, MISS_LINGER, NOCK_TIME, closestApproach, opponentOf, stuckFade, type SimEvent } from "./sim";
 import { createWind, type Wind } from "./wind";
 
 const DT = 1 / 60;
@@ -58,16 +58,33 @@ describe("DuelSim", () => {
 
   it("records where arrows lodge: body wounds, chariot, ground", () => {
     const sim = new DuelSim();
+    const lodged: string[] = [];
+    const shoot = (angle: number, speed: number) => {
+      sim.fighters.player.nock = 0;
+      sim.fire("player", angle, speed);
+      runUntilQuiet(sim);
+      lodged.push(sim.stuck[sim.stuck.length - 1].zone); // read as it lands: misses fade (below)
+    };
+    shoot(perfectAngle("player", 900), 900);
+    shoot(-0.08, 1000); // low and flat: into the chariot
+    shoot(-1.3, 500); // straight up: back into the ground
+    expect(lodged).toEqual(["body", "chariot", "ground"]);
+    expect(sim.stuck[0].on).toBe("enemy");
+  });
+
+  it("arrows that miss linger, fade and are gone; arrows in the body stay", () => {
+    const sim = new DuelSim();
     sim.fire("player", perfectAngle("player", 900), 900);
     runUntilQuiet(sim);
     sim.fighters.player.nock = 0;
-    sim.fire("player", -0.08, 1000); // low and flat: into the chariot
+    sim.fire("player", -0.08, 1000); // into the chariot
     runUntilQuiet(sim);
-    sim.fighters.player.nock = 0;
-    sim.fire("player", -1.3, 500); // straight up: back into the ground
-    runUntilQuiet(sim);
-    expect(sim.stuck.map((s) => s.zone)).toEqual(["body", "chariot", "ground"]);
-    expect(sim.stuck[0].on).toBe("enemy");
+    const miss = sim.stuck.find((s) => s.zone === "chariot")!;
+    expect(stuckFade(miss, miss.at + MISS_LINGER * 0.9)).toBe(1);
+    expect(stuckFade(miss, miss.at + MISS_LINGER + MISS_FADE / 2)).toBeCloseTo(0.5);
+    for (let t = 0; t < MISS_LINGER + MISS_FADE + 0.1; t += DT) sim.step(DT);
+    expect(sim.stuck.map((s) => s.zone)).toEqual(["body"]);
+    expect(stuckFade(sim.stuck[0], sim.time + 100)).toBe(1);
   });
 
   it("enforces nock time between shots", () => {

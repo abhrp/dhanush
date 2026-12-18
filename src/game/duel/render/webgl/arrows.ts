@@ -1,5 +1,5 @@
 import { Color, Container, Graphics, Sprite, type Texture } from "pixi.js";
-import type { Arrow } from "../../sim";
+import { MISS_SINK, stuckFade, type Arrow } from "../../sim";
 import type { DuelView } from "../../view";
 import type { Atlas } from "./atlas";
 
@@ -43,8 +43,10 @@ export class ArrowLayer {
     sp?.flying.begin();
     for (const s of view.sim.stuck) {
       if (s.on !== "ground") continue;
-      if (sp) sp.ground.add(s.dx, s.y, s.angle, "#888888", true);
-      else arrowPath(g0, s.dx, s.y, s.angle, "#888888", 38, 8);
+      const k = stuckFade(s, view.sim.time);
+      const y = s.y + (1 - k) * MISS_SINK; // settling into the earth as it fades
+      if (sp) sp.ground.add(s.dx, y, s.angle, "#888888", true, k);
+      else arrowPath(g0, s.dx, y, s.angle, "#888888", 38, 8, k);
     }
     for (const a of view.sim.arrows) {
       if (a.from && !owns?.(a)) continue;
@@ -90,7 +92,7 @@ export class ArrowSprites {
     this.used = 0;
   }
 
-  add(x: number, y: number, angle: number, fletch: string, stuck: boolean): void {
+  add(x: number, y: number, angle: number, fletch: string, stuck: boolean, alpha = 1): void {
     let a = this.pool[this.used];
     if (!a) {
       const make = (t: Texture) => {
@@ -113,6 +115,7 @@ export class ArrowSprites {
     if (tint === undefined) this.tints.set(fletch, (tint = new Color(fletch).toNumber()));
     for (const s of [a.body, a.fletch]) {
       s.visible = true;
+      s.alpha = alpha;
       s.position.set(x, y);
       s.rotation = angle;
     }
@@ -128,17 +131,17 @@ export class ArrowSprites {
 }
 
 /** Same geometry as drawArrowShape in render/fighter.ts. */
-export function arrowPath(g: Graphics, x: number, y: number, angle: number, fletch: string, length: number, embedded: number): void {
+export function arrowPath(g: Graphics, x: number, y: number, angle: number, fletch: string, length: number, embedded: number, alpha = 1): void {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const tipX = x - dx * embedded;
   const tipY = y - dy * embedded;
   const tailX = x - dx * length;
   const tailY = y - dy * length;
-  g.moveTo(tailX, tailY).lineTo(tipX, tipY).stroke({ width: 2, color: SHAFT });
+  g.moveTo(tailX, tailY).lineTo(tipX, tipY).stroke({ width: 2, color: SHAFT, alpha });
   if (!embedded) {
-    g.poly([x, y, x - dx * 9 - dy * 4, y - dy * 9 + dx * 4, x - dx * 9 + dy * 4, y - dy * 9 - dx * 4]).fill(HEAD);
+    g.poly([x, y, x - dx * 9 - dy * 4, y - dy * 9 + dx * 4, x - dx * 9 + dy * 4, y - dy * 9 - dx * 4]).fill({ color: HEAD, alpha });
   }
   // Fletching at the tail, in the archer's colour.
-  g.moveTo(tailX + dx * 2, tailY + dy * 2).lineTo(tailX + dx * 9, tailY + dy * 9).stroke({ width: 3, color: fletch });
+  g.moveTo(tailX + dx * 2, tailY + dy * 2).lineTo(tailX + dx * 9, tailY + dy * 9).stroke({ width: 3, color: fletch, alpha });
 }

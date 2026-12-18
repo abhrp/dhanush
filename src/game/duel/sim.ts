@@ -28,6 +28,21 @@ export const CHARIOT_MAX_SPEED = 200; // px/s
 export const CHARIOT_ACCEL = 900; // px/s² while driving
 export const CHARIOT_BRAKE = 1100; // px/s² when the reins are released
 const MAX_STUCK = 80;
+/**
+ * Arrows that miss (in the ground, the car, the wheel, the horses) stay a
+ * moment, so the miss reads, then fade and are gone; only arrows in an
+ * archer's body stay. Sim seconds, so slow motion slows them too.
+ */
+export const MISS_LINGER = 0.8;
+export const MISS_FADE = 0.4;
+/** How far (px) a ground arrow sinks into the earth as it fades. */
+export const MISS_SINK = 4;
+
+/** How visible a stuck arrow is at `time`: 1 while it lingers, then down to 0. Body arrows stay at 1. */
+export function stuckFade(s: StuckArrow, time: number): number {
+  if (s.zone === "body") return 1;
+  return Math.max(0, Math.min(1, 1 - (time - s.at - MISS_LINGER) / MISS_FADE));
+}
 /** Two arrows whose tips pass this close destroy each other. */
 export const CLASH_RADIUS = 14;
 
@@ -240,6 +255,7 @@ export class DuelSim {
   step(dt: number): void {
     const air = this.air;
     this.time += dt;
+    if (this.stuck.some((s) => stuckFade(s, this.time) <= 0)) this.stuck = this.stuck.filter((s) => stuckFade(s, this.time) > 0);
     for (const f of Object.values(this.fighters)) {
       f.nock = Math.max(0, f.nock - dt);
       f.recoil = Math.max(0, f.recoil - dt);
