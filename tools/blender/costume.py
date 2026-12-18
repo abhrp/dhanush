@@ -394,9 +394,9 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
             da, t = axis_distance(p, s0, d)
             if t > -0.045 * u:
                 f = max(f, 0.078 * u - da - max(0.0, -t) * 0.6)
-        return max(f, 1.07 * u - p.z)
+        return max(f, 1.04 * u - p.z)  # its foot tucked under the kamarbandh
 
-    plate, plate_rim = fitted(body, arm, rest, bones, torso_kinds | {"clavicle", "neck_01", "upperarm"}, inside, 0.012, 0.006, "armour", metal, collection, rim_mat=trim, rim_radius=0.0045 * u)
+    plate, plate_rim = fitted(body, arm, rest, bones, torso_kinds | {"clavicle", "neck_01", "upperarm", "thigh"}, inside, 0.012, 0.006, "armour", metal, collection, rim_mat=trim, rim_radius=0.0045 * u)
 
     rim = human.torus("kavacha_rim", neck + Vector((0, -0.005, -0.035 * u)), 0.072 * u, 0.008 * u, (0, -0.35, 1), trim, collection, sx=1.05, sy=1.15)
     human.skin_to_bone(rim, arm, "spine_03")
@@ -409,12 +409,7 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
     for o in (boss, gem):
         human.skin_to_bone(o, arm, "spine_03")
 
-    waist_z = 1.08 * u
-    c, sx, sy = girth(trunk, waist_z)
-    belt = human.lathe("kavacha_belt", [(1.08, -0.022 * u), (1.12, -0.012 * u), (1.12, 0.012 * u), (1.08, 0.022 * u)], c, sx, sy, filigree(kit.gold("belt_gold"), 220, 0.4), collection)
-    clasp = human.torus("kavacha_clasp", Vector((c.x, c.y - sy * 1.14, waist_z)), 0.022 * u, 0.008 * u, (0, -1, 0), trim, collection)
-    for o in (belt, clasp):
-        human.skin_to_bone(o, arm, "pelvis")
+    # The plate's foot goes under the kamarbandh (C3), which is its belt.
 
     aim = []
     for side, sgn in (("l", 1), ("r", -1)):
@@ -436,7 +431,7 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
         knob = sphere(f"pauldron_knob_{side}", s0 + up * 0.088 * u + out_ * 0.012 * u, 0.012 * u, edge_mat, collection)
         human.skin_to_bone(knob, arm, f"upperarm_{side}")
         aim.append(knob)
-    return [plate, rim, boss, gem, belt, clasp, plate_rim], aim
+    return [plate, rim, boss, gem, plate_rim], aim
 
 
 # ── C2: dhoti and uttariya ──────────────────────────────────────────────────
@@ -620,6 +615,189 @@ def haar(arm, rest, bones, gold_mat, collection, H, strands=3, pendant_mat=None,
         for o in (disc, gem):
             human.skin_to_bone(o, arm, "spine_03")
             out.append(o)
+    return out
+
+
+def limb_radius(rest, bones, bone, a, d, t_at, span):
+    """The limb's radius round its bone at `t_at` metres along it (80th percentile of the skin's distances)."""
+    ds = []
+    for i, b in enumerate(bones):
+        if b == bone:
+            dist, t = axis_distance(rest[i], a, d)
+            if abs(t - t_at) < span:
+                ds.append(dist)
+    ds.sort()
+    return ds[int(len(ds) * 0.8)] if ds else None
+
+
+def band_ring(name, r, half, swell, mat, collection, origin, axis):
+    """A wide ring (a short tube swelling outward in the middle), round `axis` at `origin`."""
+    profile = [(r, -half), (r + swell * 0.7, -half * 0.6), (r + swell, 0.0), (r + swell * 0.7, half * 0.6), (r, half), (r - 0.002, half), (r - 0.002, -half)]
+    o = human.lathe(name, profile, Vector(), 1.0, 1.0, mat, collection, segments=40)
+    return placed(o, origin, axis)
+
+
+def bead_ring(name, r, bead, count, mat, collection, origin, axis):
+    """A ring of `count` beads, radius r, round `axis` at `origin`: one mesh."""
+    bm = bmesh.new()
+    for k in range(count):
+        a = 2 * math.pi * k / count
+        m = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=5, radius=bead)
+        bmesh.ops.translate(bm, vec=Vector((r * math.cos(a), r * math.sin(a), 0)), verts=m["verts"])
+    o = kit.mesh_object(name, bm, mat, collection)
+    return placed(o, origin, axis)
+
+
+def beads_along(name, points, bead, mat, collection):
+    """A bead at each point: one mesh."""
+    bm = bmesh.new()
+    for p in points:
+        m = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=5, radius=bead)
+        bmesh.ops.translate(bm, vec=p, verts=m["verts"])
+    return kit.mesh_object(name, bm, mat, collection)
+
+
+def sag(a, b, depth, n):
+    """n points hanging from a to b, `depth` below the line at the middle."""
+    return [a.lerp(b, t) + Vector((0, 0, -depth * 4 * t * (1 - t))) for t in (k / (n - 1) for k in range(n))]
+
+
+def kamarbandh(body, arm, rest, bones, gold_mat, trim, gems, pearl_mat, collection, H, over):
+    """
+    The jewelled waist belt over the dhoti's top: a gold band with rolled
+    edges, a row of set stones, pearl festoons hanging between them, and a
+    medallion at the front with a drop. `over`: how far out from the skin
+    it lies. Body part. Returns (band, [the rest]).
+    """
+    u = H / 1.98
+    kinds = {"pelvis", "spine_01", "thigh"}
+    z0, z1 = 0.975 * u, 1.075 * u  # up under the kavacha's belt: no bare waist between
+    # Its top edge slopes in to lie on the kavacha, leaving no hollow under it.
+    hug = 0.024
+    lift = lambda p, n: n * (over - hug) * smooth01(z1, z1 - 0.03 * u, p.z)  # noqa: E731
+    band, rim = fitted(body, arm, rest, bones, kinds, lambda p: max(z0 - p.z, p.z - z1), hug, 0.006, "kamarbandh", gold_mat, collection, rim_mat=trim, rim_radius=0.0045 * u, push=lift)
+    out = [rim]
+    zc = z0 + 0.4 * (z1 - z0)  # the stones' row, on the band's upright part
+    c, _, _ = girth(torso_points(rest, bones, kinds), zc)
+    surface = [v.co.copy() for v in band.data.vertices]  # the band's inner face, before its thickness
+
+    def at(phi, z, extra=0.0):
+        """On the band's outer face at angle phi round the waist (0 the front, -Y), height z."""
+        near = [p for p in surface if abs(p.z - z) < 0.012 * u] or surface
+        best = min(near, key=lambda p: abs(math.atan2(p.x - c.x, -(p.y - c.y)) - phi))
+        radial = Vector((best.x - c.x, best.y - c.y, 0)).normalized()
+        return Vector((best.x, best.y, z)) + radial * (0.006 + extra)
+
+    stones = [math.radians(a) for a in range(-75, 76, 15)]
+    for k, phi in enumerate(stones):
+        if k == len(stones) // 2:
+            continue  # the medallion's place
+        g = sphere(f"kamarbandh_stone_{k}", at(phi, zc), 0.0075 * u, gems[k % len(gems)], collection, segments=10)
+        g.scale = (1, 1, 1)
+        out.append(g)
+    setting_ = human.torus("kamarbandh_medallion", at(0, zc, 0.004), 0.017 * u, 0.0045 * u, (0, -1, 0), trim, collection)
+    centre_gem = sphere("kamarbandh_medallion_gem", at(0, zc, 0.006), 0.012 * u, gems[0], collection)
+    out += [setting_, centre_gem]
+    # Pearl festoons between the stones, over the dhoti.
+    swags = []
+    for a, b in zip(stones, stones[1:]):
+        if abs(a) > math.radians(61) or abs(b) > math.radians(61):
+            continue
+        swags += sag(at(a, z0 + 0.004 * u, 0.006), at(b, z0 + 0.004 * u, 0.006), 0.035 * u, 7)
+    out.append(beads_along("kamarbandh_pearls", swags, 0.0045 * u, pearl_mat, collection))
+    # The drop: a short chain from the medallion to a pendant over the pleats.
+    top = at(0, zc - 0.018 * u, 0.008)
+    low = top + Vector((0, -0.006 * u, -0.08 * u))
+    out.append(open_tube("kamarbandh_chain", [[top, top.lerp(low, 0.5) + Vector((0, -0.003 * u, 0)), low]], 0.0022 * u, trim, collection))
+    out.append(human.torus("kamarbandh_drop", low + Vector((0, 0, -0.012 * u)), 0.011 * u, 0.0035 * u, (0, -1, 0), trim, collection))
+    out.append(sphere("kamarbandh_drop_gem", low + Vector((0, -0.002 * u, -0.012 * u)), 0.008 * u, gems[1 % len(gems)], collection))
+    out.append(sphere("kamarbandh_drop_pearl", low + Vector((0, 0, -0.031 * u)), 0.006 * u, pearl_mat, collection))
+    for o in out:
+        if o is not rim:
+            human.skin_to_bone(o, arm, "pelvis")
+    return band, out
+
+
+def bajuband(arm, rest, bones, gold_mat, trim, gem_mat, pearl_mat, collection, H, at=0.44):
+    """
+    Arm bands on the upper arms: a swelling band between beaded rims, and
+    on its outer side a set stone with a petal above and below, a finial
+    pointing up the arm and a short tassel of pearls. Aim part.
+    """
+    u = H / 1.98
+    out = []
+    for side, sgn in (("l", 1), ("r", -1)):
+        a0, a1 = human.bone_point(arm, f"upperarm_{side}", 0), human.bone_point(arm, f"upperarm_{side}", 1)
+        d, length = (a1 - a0).normalized(), (a1 - a0).length
+        centre = a0 + d * length * at
+        r = (limb_radius(rest, bones, f"upperarm_{side}", a0, d, length * at, 0.02 * u) or 0.045 * u) + 0.003 * u
+        pieces = [band_ring(f"bajuband_{side}", r, 0.011 * u, 0.004 * u, gold_mat, collection, centre, d)]
+        for k in (-1, 1):
+            pieces.append(bead_ring(f"bajuband_beads_{side}{k}", r + 0.002 * u, 0.0032 * u, 26, trim, collection, centre + d * k * 0.013 * u, d))
+        out_ = Vector((sgn, 0, 0))
+        out_ = (out_ - d * out_.dot(d)).normalized()
+        face = centre + out_ * (r + 0.006 * u)
+        pieces.append(human.torus(f"bajuband_setting_{side}", face, 0.012 * u, 0.0035 * u, out_, trim, collection))
+        pieces.append(sphere(f"bajuband_gem_{side}", face + out_ * 0.002 * u, 0.0095 * u, gem_mat, collection))
+        for k in (-1, 1):  # petals above and below the stone
+            pieces.append(sphere(f"bajuband_petal_{side}{k}", face - d * k * 0.02 * u - out_ * 0.002 * u, 0.0065 * u, trim, collection, segments=10))
+        tip0 = face - d * 0.026 * u
+        pieces.append(kit.rod(f"bajuband_finial_{side}", tip0, tip0 - d * 0.03 * u + out_ * 0.004 * u, 0.006 * u, trim, collection, taper=0.1))
+        # The tassel: three short strings of pearls from below the stone, down the arm.
+        strings = []
+        for k in (-1, 0, 1):
+            side_v = d.cross(out_).normalized()
+            p0 = face + d * 0.026 * u + side_v * k * 0.007 * u
+            strings += [p0 + d * j * 0.008 * u + out_ * 0.001 * u for j in range(4)]
+        pieces.append(beads_along(f"bajuband_tassel_{side}", strings, 0.003 * u, pearl_mat, collection))
+        for o in pieces:
+            human.skin_to_bone(o, arm, f"upperarm_{side}")
+        out += pieces
+    return out
+
+
+def kada(arm, rest, bones, gold_mat, trim, collection, H, at=0.86):
+    """Wrist cuffs: a wide gold band between rows of beads. Aim part."""
+    u = H / 1.98
+    out = []
+    for side in ("l", "r"):
+        a0, a1 = human.bone_point(arm, f"lowerarm_{side}", 0), human.bone_point(arm, f"lowerarm_{side}", 1)
+        d, length = (a1 - a0).normalized(), (a1 - a0).length
+        centre = a0 + d * length * at
+        r = (limb_radius(rest, bones, f"lowerarm_{side}", a0, d, length * at, 0.02 * u) or 0.03 * u) + 0.003 * u
+        pieces = [band_ring(f"kada_{side}", r, 0.012 * u, 0.0035 * u, gold_mat, collection, centre, d)]
+        for k in (-1, 1):
+            pieces.append(bead_ring(f"kada_beads_{side}{k}", r + 0.0015 * u, 0.003 * u, 22, trim, collection, centre + d * k * 0.0135 * u, d))
+        for o in pieces:
+            human.skin_to_bone(o, arm, f"lowerarm_{side}")
+        out += pieces
+    return out
+
+
+def garland(arm, rest, bones, collection, H, colours=((0.95, 0.42, 0.04), (1.0, 0.72, 0.08))):
+    """
+    A flower garland (marigolds) round the neck, its loop hanging over the
+    chest to the waist, over the armour and the uttariya. Body part.
+    """
+    u = H / 1.98
+    neck = human.bone_point(arm, "neck_01")
+    trunk = torso_points(rest, bones, {"spine_01", "spine_02", "spine_03", "clavicle", "neck_01"})
+    mats = [kit.cloth(f"marigold_{k}", c, roughness=0.85) for k, c in enumerate(colours)]
+    pts = [[], []]
+    n = 44
+    for side, sgn in ((0, 1), (1, -1)):
+        for k in range(n):
+            t = k / (n - 1)
+            x = sgn * 0.085 * u * (1 - t) ** 0.7 + sgn * 0.012 * u * math.sin(math.pi * t)
+            z = neck.z - 0.04 * u - (0.48 * u) * t ** 1.1
+            y = front_at(trunk, x, z, dx=0.03, dz=0.02) - 0.06 - 0.012 * u * math.sin(math.pi * t)
+            pts[k % 2].append(Vector((x, y, z)))
+    out = []
+    for k, (ps, m) in enumerate(zip(pts, mats)):
+        o = beads_along(f"garland_{k}", ps, 0.0145 * u, m, collection)
+        o.modifiers.new("petals", "DISPLACE").strength = 0.004 * u
+        human.skin_to_bone(o, arm, "spine_03")
+        out.append(o)
     return out
 
 

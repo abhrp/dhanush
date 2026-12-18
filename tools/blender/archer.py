@@ -132,10 +132,10 @@ if V2:
     armour = kav_body[0]
     v2_body += kav_body[1:]
     v2_aim += kav_aim
-    v2_holdout.append(kav_body[4])  # the belt
 else:
     armour = human.shell(body, "armour", "dress.armour", 0.012, 0.008, metal)
-sash = human.shell(body, "sash", "dress.sash", 0.022, 0.01, sash_mat)
+if not V2:  # in the redesign the kamarbandh takes the sash's place, over the dhoti (below)
+    sash = human.shell(body, "sash", "dress.sash", 0.022, 0.01, sash_mat)
 if V2:
     zari = kit.gold("zari")  # the gold thread woven into a cloth's border
     costume.filigree(zari, 240, 0.15)
@@ -144,6 +144,14 @@ if V2:
     drape, drape_end = costume.uttariya(body, arm, rest, skin_bones, TORSO, kit.cloth("uttariya", srgb(LOOK.get("uttariya", LOOK["trim"])), roughness=0.7), zari, dress, HEIGHT)
     v2_body += drape + drape_end
     v2_holdout += drape
+    gems = [costume.jewel("ruby", (0.45, 0.02, 0.04)), costume.jewel("emerald", (0.02, 0.3, 0.12))]
+    fine_gold = costume.filigree(kit.gold("fine_gold"), 260, 0.2)
+    sash, belt_parts = costume.kamarbandh(body, arm, rest, skin_bones, fine_gold, trim, gems, costume.pearl("belt_pearl"), dress, HEIGHT, over=0.03 + 0.006 * HEIGHT / 1.98 + 0.005)
+    v2_body += belt_parts
+    v2_aim += costume.bajuband(arm, rest, skin_bones, fine_gold, trim, gems[1], costume.pearl("arm_pearl"), dress, HEIGHT)
+    v2_aim += costume.kada(arm, rest, skin_bones, fine_gold, trim, dress, HEIGHT)
+    if LOOK.get("garland"):
+        v2_body += costume.garland(arm, rest, skin_bones, dress, HEIGHT)
 else:
     dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.03, 0.008, robe)
 
@@ -277,6 +285,8 @@ else:
     necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
     human.skin_to_bone(necklace, arm, "spine_03")
 for side, sgn in (("l", 1), ("r", -1)):
+    if V2:
+        continue  # bajuband and kada, above
     a0, a1 = human.bone_point(arm, f"upperarm_{side}", 0), human.bone_point(arm, f"upperarm_{side}", 1)
     band_ = human.torus(f"armlet_{side}", a0.lerp(a1, 0.38), 0.05, 0.008, a1 - a0, trim, dress)
     human.skin_to_bone(band_, arm, f"upperarm_{side}")
