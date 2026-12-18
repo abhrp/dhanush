@@ -52,6 +52,39 @@ def filigree(mat, scale=180.0, strength=0.25):
     return mat
 
 
+def scales(mat, scale=110.0, strength=0.55, glow=0.0):
+    """
+    Scale armour in a metal's surface: overlapping rounded scales (Voronoi
+    cells in the bump), and if `glow`, a light of its own, as of the sun.
+    """
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.feature = "F1"
+    vor.inputs["Scale"].default_value = scale
+    ramp = nt.nodes.new("ShaderNodeMath")
+    ramp.operation = "POWER"
+    ramp.inputs[1].default_value = 0.6
+    nt.links.new(vor.outputs["Distance"], ramp.inputs[0])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.invert = True  # each scale domed, its edges sunk
+    bump.inputs["Strength"].default_value = strength
+    nt.links.new(ramp.outputs[0], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    if glow:
+        bsdf.inputs["Emission Color"].default_value = bsdf.inputs["Base Color"].default_value
+        bsdf.inputs["Emission Strength"].default_value = glow
+    return mat
+
+
+def glowing(mat, colour, strength):
+    """Give a material a light of its own."""
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Emission Color"].default_value = (*colour, 1)
+    bsdf.inputs["Emission Strength"].default_value = strength
+    return mat
+
+
 def jewel(name, colour):
     m = kit.plain(name, colour, roughness=0.08)
     p = m.node_tree.nodes["Principled BSDF"]
@@ -369,7 +402,7 @@ def petal_plate(name, r, h, arc, petals, mat, collection):
     return obj
 
 
-def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, H):
+def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, H, pauldrons=True, hug=0.012):
     """
     A breastplate that reaches the neck and over the collarbones (no
     straight edge under bare shoulders), a gold rim at the neck, a boss on
@@ -397,7 +430,7 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
                 f = max(f, 0.078 * u - da - max(0.0, -t) * 0.6)
         return max(f, 1.04 * u - p.z)  # its foot tucked under the kamarbandh
 
-    plate, plate_rim = fitted(body, arm, rest, bones, torso_kinds | {"clavicle", "neck_01", "upperarm", "thigh"}, inside, 0.012, 0.006, "armour", metal, collection, rim_mat=trim, rim_radius=0.0045 * u)
+    plate, plate_rim = fitted(body, arm, rest, bones, torso_kinds | {"clavicle", "neck_01", "upperarm", "thigh"}, inside, hug, 0.006, "armour", metal, collection, rim_mat=trim, rim_radius=0.0045 * u)
 
     rim = human.torus("kavacha_rim", neck + Vector((0, -0.005, -0.035 * u)), 0.072 * u, 0.008 * u, (0, -0.35, 1), trim, collection, sx=1.05, sy=1.15)
     human.skin_to_bone(rim, arm, "spine_03")
@@ -413,7 +446,7 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
     # The plate's foot goes under the kamarbandh (C3), which is its belt.
 
     aim = []
-    for side, sgn in (("l", 1), ("r", -1)):
+    for side, sgn in (("l", 1), ("r", -1)) if pauldrons else ():
         # Shoulder guards: three petal-edged plates over the outside of the shoulder, each lower one
         # tucked under the one above, stepping down the arm (they turn with it).
         s0 = human.bone_point(arm, f"upperarm_{side}", 0.0)
@@ -775,7 +808,7 @@ def kada(arm, rest, bones, gold_mat, trim, collection, H, at=0.86):
     return out
 
 
-def garland(arm, rest, bones, collection, H, colours=((0.95, 0.42, 0.04), (1.0, 0.72, 0.08))):
+def garland(arm, rest, bones, collection, H, colours=((0.95, 0.42, 0.04), (1.0, 0.72, 0.08)), bead=0.0145, drop=0.48, name="garland", n=44):
     """
     A flower garland (marigolds) round the neck, its loop hanging over the
     chest to the waist, over the armour and the uttariya. Body part.
@@ -783,20 +816,19 @@ def garland(arm, rest, bones, collection, H, colours=((0.95, 0.42, 0.04), (1.0, 
     u = H / 1.98
     neck = human.bone_point(arm, "neck_01")
     trunk = torso_points(rest, bones, {"spine_01", "spine_02", "spine_03", "clavicle", "neck_01"})
-    mats = [kit.cloth(f"marigold_{k}", c, roughness=0.85) for k, c in enumerate(colours)]
+    mats = [kit.cloth(f"{name}_bead_{k}", c, roughness=0.85) for k, c in enumerate(colours)]
     pts = [[], []]
-    n = 44
     for side, sgn in ((0, 1), (1, -1)):
         for k in range(n):
             t = k / (n - 1)
             x = sgn * 0.085 * u * (1 - t) ** 0.7 + sgn * 0.012 * u * math.sin(math.pi * t)
-            z = neck.z - 0.04 * u - (0.48 * u) * t ** 1.1
+            z = neck.z - 0.04 * u - (drop * u) * t ** 1.1
             y = front_at(trunk, x, z, dx=0.03, dz=0.02) - 0.06 - 0.012 * u * math.sin(math.pi * t)
             pts[k % 2].append(Vector((x, y, z)))
     out = []
     for k, (ps, m) in enumerate(zip(pts, mats)):
-        o = beads_along(f"garland_{k}", ps, 0.0145 * u, m, collection)
-        o.modifiers.new("petals", "DISPLACE").strength = 0.004 * u
+        o = beads_along(f"{name}_{k}", ps, bead * u, m, collection)
+        o.modifiers.new("petals", "DISPLACE").strength = bead * 0.28 * u
         human.skin_to_bone(o, arm, "spine_03")
         out.append(o)
     return out
@@ -1203,3 +1235,82 @@ def tilak(arm, rest, bones, H, collection, kind="line"):
     for o in pieces:
         human.skin_to_bone(o, arm, "head")
     return pieces
+
+
+# ── C7: signatures ──────────────────────────────────────────────────────────
+def mani(arm, rest, bones, H, collection):
+    """
+    Ashwatthama's gem, set in his forehead from birth: a pale stone with a
+    light of its own in a small gold setting of petals. Aim part.
+    """
+    u = H / 1.98
+    face = [rest[i] for i, b in enumerate(bones) if b == "head"]
+    mid = [p for p in face if abs(p.x) < 0.012 * u]
+    tip = min(mid, key=lambda p: p.y)
+    z = tip.z + 0.062 * u
+    y = front_at(face, 0.0, z, dx=0.004 * u, dz=0.004 * u)
+    at = Vector((0.0, y - 0.002 * u, z))
+    gold = kit.gold("mani_gold")
+    stone = glowing(kit.plain("mani", (0.8, 0.9, 1.0), roughness=0.05), (0.75, 0.88, 1.0), 4.0)
+    out = [sphere("mani", at + Vector((0, -0.004 * u, 0)), 0.0085 * u, stone, collection, segments=16),
+           human.torus("mani_setting", at, 0.0095 * u, 0.0022 * u, (0, -1, 0.15), gold, collection)]
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        out.append(sphere(f"mani_petal_{k}", at + Vector((math.cos(a) * 0.0135 * u, 0.001 * u, math.sin(a) * 0.0135 * u)), 0.003 * u, gold, collection, segments=8))
+    for o in out:
+        human.skin_to_bone(o, arm, "head")
+    return out
+
+
+def yajnopavita(arm, rest, bones, collection, H, over=0.062):
+    """
+    The sacred thread of a Brahmin: three fine white cords from the left
+    shoulder across the chest to the right hip, over the armour and the
+    uttariya, and down the back the same way. Body part.
+    """
+    u = H / 1.98
+    trunk = torso_points(rest, bones, {"spine_01", "spine_02", "spine_03", "clavicle", "neck_01", "pelvis"})
+    top = human.bone_point(arm, "clavicle_l", 0.3)  # nearer the neck than the uttariya, crossing it
+    low = Vector((-0.17 * u, 0, 1.1 * u))
+    cotton = kit.plain("thread_cotton", (0.92, 0.9, 0.84), roughness=0.9)
+    lines = []
+    for k in range(3):
+        dx = (k - 1) * 0.0035 * u
+        front, back = [], []
+        for j in range(16):
+            t = j / 15
+            x = top.x + (low.x - top.x) * t + dx
+            z = top.z + (low.z - top.z) * t
+            front.append(Vector((x, front_at(trunk, x, z, dx=0.03, dz=0.02) - over, z)))
+            back.append(Vector((x, -front_at([Vector((p.x, -p.y, p.z)) for p in trunk], x, z, dx=0.03, dz=0.02) + over * 0.7, z)))
+        over_top = [Vector((top.x + dx, front[0].y + (back[0].y - front[0].y) * f, top.z + 0.035 * u * math.sin(math.pi * f))) for f in (0.25, 0.5, 0.75)]
+        lines.append(back[::-1] + over_top[::-1] + front)  # up his back, over the shoulder, down his front
+    obj = tapered_tube("yajnopavita", lines, [[0.0022 * u] * len(line) for line in lines], cotton, collection)
+    human.skin_to_bone(obj, arm, "spine_03")
+    return [obj]
+
+
+def eye_band(arm, rest, bones, H, collection, colour=(0.85, 0.78, 0.6)):
+    """
+    Bhagadatta's band: so old his eyelids fell over his eyes, he bound them
+    up with a cloth round his brow. A band of cloth over the brows, knotted
+    at the back with its ends hanging. Aim part.
+    """
+    u = H / 1.98
+    head = [rest[i] for i, b in enumerate(bones) if b == "head"]
+    mid = [p for p in head if abs(p.x) < 0.012 * u]
+    tip = min(mid, key=lambda p: p.y)
+    z = tip.z + 0.07 * u  # over the brow ridge, lifting the lids: not over the eyes
+    c, sx, sy = girth(head, z, dz=0.006 * u)
+    cloth = kit.cloth("eye_band", colour, roughness=0.8)
+    band = human.lathe("eye_band", [(1.0, -0.011 * u), (1.06, -0.006 * u), (1.075, 0.0), (1.06, 0.006 * u), (1.0, 0.011 * u)], c, sx, sy, cloth, collection)
+    back = Vector((c.x, c.y + sy * 1.06, z))
+    knot = sphere("eye_band_knot", back + Vector((0, 0.004 * u, 0)), 0.011 * u, cloth, collection, segments=10)
+    ends = []
+    for sgn in (1, -1):
+        spine = [back + Vector((sgn * 0.01 * u * t, (0.01 + 0.02 * t) * u, -0.07 * u * t)) for t in (k / 6 for k in range(7))]
+        ends += cloth_strip(f"eye_band_end_{sgn}", spine, [0.016 * u] * 7, [Vector((1, 0, 0))] * 7, cloth, collection, folds=0.5, depth=0.002 * u, cols=5, thickness=0.002)
+    out = [band, knot, *ends]
+    for o in out:
+        human.skin_to_bone(o, arm, "head")
+    return out

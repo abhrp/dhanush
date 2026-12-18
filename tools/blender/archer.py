@@ -128,7 +128,8 @@ sash_mat = kit.cloth("sash", srgb(LOOK["trim"]), roughness=0.6)
 v2_body, v2_aim, v2_holdout = [], [], []
 skin_bones = costume.solid_bones(body, bones) if V2 else bones
 if V2:
-    kav_body, kav_aim = costume.kavacha(body, arm, rest, skin_bones, band, TORSO, metal, trim, dress, HEIGHT)
+    NATURAL = LOOK.get("kavacha") == "natural"  # Karna's, born with him: close to the body, no shoulder guards
+    kav_body, kav_aim = costume.kavacha(body, arm, rest, skin_bones, band, TORSO, metal, trim, dress, HEIGHT, pauldrons=not NATURAL, hug=0.006 if NATURAL else 0.012)
     armour = kav_body[0]
     v2_body += kav_body[1:]
     v2_aim += kav_aim
@@ -168,7 +169,10 @@ nt.links.new(bump.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"
 if V2:  # a plate, not lamellar bands: engraved scrollwork instead
     for n in (wave, bump):
         nt.nodes.remove(n)
-    costume.filigree(metal, 60, 0.08)
+    if LOOK.get("kavacha") == "natural":  # gold scales with a light of their own, as of the sun
+        costume.scales(metal, 70, 0.75, glow=0.3)
+    else:
+        costume.filigree(metal, 60, 0.08)
 
 head_pts = [rest[i] for i, b in enumerate(bones) if b == "head"]
 hair = extras.get(LOOK["hair"])
@@ -249,7 +253,11 @@ else:
 for o in crown_parts:
     human.skin_to_bone(o, arm, "head")
 crown = crown_parts[0]
-if LOOK["gem"]:
+beard_extra = []  # pieces that follow the head (the aim part)
+if LOOK["gem"] and V2:
+    beard_extra = costume.mani(arm, rest, skin_bones, HEIGHT, dress)
+    jewel = None
+elif LOOK["gem"]:
     # Ashwatthama's gem, set in his brow from birth: pale and shining.
     brow = Vector((centre.x, centre.y - sy * 1.02, ring_z - 0.02))
     jewel = human.torus("crown_jewel", brow, 0.011, 0.009, (0, -1, 0), kit.plain("mani", (0.8, 0.9, 1.0), roughness=0.05), dress)
@@ -267,7 +275,7 @@ if jewel:
 # The beard, modelled (MPFB has none): grown out of the face itself along the
 # jaw, cheeks and lip (a shell of the head mesh, so it follows his face), and
 # for a long beard a fall of it from the chin to the chest.
-beard = []
+beard = list(beard_extra)
 if LOOK["beard"]:
     face = [p for p in head_pts if p.y < centre.y - sy * 0.3]
     jaw_z = min(p.z for p in face)
@@ -292,7 +300,13 @@ if V2:
     haar = costume.haar(arm, rest, skin_bones, trim, dress, HEIGHT, pendant_mat=costume.jewel("pendant_ruby", (0.45, 0.02, 0.04)))
     necklace = haar[0]
     v2_body += haar[1:]
-    v2_aim += costume.kundala(arm, trim, costume.jewel("kundala_ruby", (0.45, 0.02, 0.04)), dress, HEIGHT)
+    ear_gold = costume.glowing(kit.gold("kundala_gold"), (1.0, 0.62, 0.22), 0.9) if LOOK.get("kundala_glow") else trim  # Karna's, shining always
+    v2_aim += costume.kundala(arm, ear_gold, costume.jewel("kundala_ruby", (0.45, 0.02, 0.04)), dress, HEIGHT)
+    if LOOK.get("brahmin"):  # the sacred thread and a mala of rudraksha
+        v2_body += costume.yajnopavita(arm, rest, skin_bones, dress, HEIGHT)
+        v2_body += costume.garland(arm, rest, skin_bones, dress, HEIGHT, colours=((0.26, 0.11, 0.05), (0.33, 0.15, 0.07)), bead=0.0075, drop=0.3, name="mala", n=60)
+    if LOOK.get("eye_band"):
+        v2_aim += costume.eye_band(arm, rest, skin_bones, HEIGHT, dress)
 else:
     necklace = human.torus("necklace", neck + Vector((0, -0.02, -0.06)), 0.085, 0.009, (0, -0.4, 1), trim, dress, sx=1.0, sy=1.12)
     human.skin_to_bone(necklace, arm, "spine_03")
