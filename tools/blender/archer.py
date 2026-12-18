@@ -225,8 +225,9 @@ CROWNS = {
     "helm": [(1.04, -0.03), (1.06, 0.01), (0.98, 0.06), (0.78, 0.11), (0.5, 0.145), (0.16, 0.16), (0.06, 0.2), (0.01, 0.23)],
 }
 crown_parts = []
-if V2 and LOOK["crown"] in costume.TIERS:
-    crown_parts += costume.crown(LOOK["crown"], arm, centre, sx, sy, ring_z, dress, HEIGHT)
+scene["crown_fit"] = [centre.x, centre.y, centre.z, sx, sy, ring_z, HEIGHT]  # for crown sheets
+if V2 and LOOK["crown"] in costume.CROWN_KINDS:
+    crown_parts += costume.crown(LOOK["crown"], arm, centre, sx, sy, ring_z, dress, HEIGHT, metal=metal, hair_colour=srgb(LOOK["hair_colour"] or "#1c120c"))
 elif LOOK["crown"] == "jata":
     # A brahmin warrior's jata: the hair gathered high in a knot, bound with a gold band.
     top_c = Vector((centre.x, centre.y + sy * 0.1, top - 0.03))
@@ -246,7 +247,7 @@ if LOOK["gem"]:
     em = jewel.data.materials[0].node_tree.nodes["Principled BSDF"]
     em.inputs["Emission Color"].default_value = (0.75, 0.88, 1.0, 1)
     em.inputs["Emission Strength"].default_value = 3.0
-elif LOOK["crown"] in ("jata", "helm") or (V2 and LOOK["crown"] in costume.TIERS):
+elif LOOK["crown"] in ("jata", "helm") or (V2 and LOOK["crown"] in costume.CROWN_KINDS):
     jewel = None
 else:
     front = Vector((centre.x, centre.y - sy * 1.04, ring_z + 0.035))

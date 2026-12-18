@@ -816,42 +816,60 @@ def kundala(arm, gold_mat, gem_mat, collection, H):
 
 
 # ── C4: the crown ───────────────────────────────────────────────────────────
-TIERS = {
-    # Arjuna's kirita: tall, in rings that step in, a lotus bud at the top.
-    "kirita": [(1.0, 0.045), (0.92, 0.05), (0.94, 0.07), (0.98, 0.078), (0.8, 0.086), (0.82, 0.104), (0.86, 0.11),
-               (0.66, 0.118), (0.68, 0.134), (0.71, 0.14), (0.5, 0.148), (0.52, 0.162), (0.54, 0.167), (0.34, 0.176),
-               (0.3, 0.2), (0.2, 0.215)],
-}
+def petal_ring(name, c, rx, ry, z, n, h, mat, collection, lean=0.3, width=0.9, cup=0.25):
+    """
+    n pointed petals standing up round an ellipse (rx, ry) at height z,
+    leaning out by `lean` of their height and cupped: one mesh.
+    """
+    bm = bmesh.new()
+    up = Vector((0, 0, 1))
+    for k in range(n):
+        a = 2 * math.pi * (k + 0.5) / n
+        o = Vector((math.cos(a) * ry, math.sin(a) * rx, 0)).normalized()  # the ellipse's outward normal
+        p = Vector((c.x + rx * math.cos(a), c.y + ry * math.sin(a), z))
+        t = Vector((-math.sin(a) * rx, math.cos(a) * ry, 0)).normalized()
+        w = 2 * math.pi * (rx + ry) / 2 / n * width
+        pts = [
+            p - t * w / 2,
+            p - t * w * 0.42 + up * h * 0.45 + o * lean * h * 0.4,
+            p + up * h + o * lean * h,
+            p + t * w * 0.42 + up * h * 0.45 + o * lean * h * 0.4,
+            p + t * w / 2,
+        ]
+        mid = p + up * h * 0.38 + o * (lean * h * 0.35 - cup * w * 0.3)
+        vs = [bm.verts.new(q) for q in pts]
+        m = bm.verts.new(mid)
+        for a_, b_ in zip(vs, vs[1:]):
+            bm.faces.new((m, a_, b_))
+    obj = kit.mesh_object(name, bm, mat, collection)
+    obj.modifiers.new("thick", "SOLIDIFY").thickness = 0.0025
+    return obj
 
 
-def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 0.02, 0.04), (0.02, 0.3, 0.12))):
-    """
-    A crown in parts (the caller skins them to the head; aim part): a jewelled band,
-    the tiers, a lotus finial, a front plate with a great jewel, and side
-    wings over the ears.
-    """
-    u = H / 1.98
-    gold_c = filigree(kit.gold("crown_gold"), 120, 0.2)
-    edge = kit.gold("crown_edge")
-    gems = [jewel(f"crown_gem_{i}", c) for i, c in enumerate(gem_colours)]
-    c0 = Vector((centre.x, centre.y, ring_z))
+def bead_ellipse(name, c, rx, ry, bead, count, mat, collection):
+    """Beads round an ellipse (rx, ry) in the horizontal plane at c: one mesh."""
+    return beads_along(name, [Vector((c.x + rx * math.cos(2 * math.pi * k / count), c.y + ry * math.sin(2 * math.pi * k / count), c.z)) for k in range(count)], bead, mat, collection)
+
+
+def gem_row(name, c, rx, ry, z, n, r, gems, collection, phase=0.0):
+    """n stones round an ellipse at height z, colours alternating: one mesh per colour."""
     out = []
-    band = human.lathe("crown", [(1.04, -0.008), (1.08, 0.0), (1.08, 0.045), (1.0, 0.05)], c0, sx, sy, gold_c, collection)
-    out.append(band)
-    for z in (0.0, 0.045):
-        out.append(human.torus(f"crown_bead_{z}", c0 + Vector((0, 0, z)), 1.0, 0.0045 * u, (0, 0, 1), edge, collection, sx=sx * 1.09, sy=sy * 1.09))
-    for i in range(10):
-        th = 2 * math.pi * i / 10 - math.pi / 2
-        p = c0 + Vector((math.cos(th) * sx * 1.1, math.sin(th) * sy * 1.1, 0.0225))
-        out.append(sphere(f"crown_gem_{i}", p, 0.0075 * u, gems[i % 2], collection, segments=10))
-    tiers = TIERS[kind]
-    out.append(human.lathe("crown_tiers", tiers, c0, sx, sy, gold_c, collection))
-    top = c0 + Vector((0, 0, tiers[-1][1]))
-    out.append(human.lathe("crown_finial", [(0.18, 0.0), (0.24, 0.012), (0.2, 0.03), (0.1, 0.05), (0.0, 0.07)], top, sx, sy, edge, collection, segments=24))
+    for g, mat in enumerate(gems):
+        bm = bmesh.new()
+        for k in range(g, n, len(gems)):
+            a = 2 * math.pi * (k + phase) / n
+            m = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=r)
+            bmesh.ops.translate(bm, vec=Vector((c.x + rx * math.cos(a), c.y + ry * math.sin(a), z)), verts=m["verts"])
+        out.append(kit.mesh_object(f"{name}_{g}", bm, mat, collection))
+    return out
 
-    # The front plate: a pointed arch rising over the band, leaning back with the tiers.
-    # Wrapped round the crown's front: a pointed arch, its sides following the band, leaning back with the tiers.
-    w, h, cols, rows = 0.6, 0.15 * u, 17, 8  # w: half-width in radians round the band
+
+def wrapped_plate(name, centre, sx, sy, ring_z, h, top, mat, collection, w=0.6, lean_in=0.35, base=1.12, cols=25, rows=10):
+    """
+    A plate wrapped round the front of a crown, rising over its band: `top(t)`
+    (t 0..1 across) gives its height as a fraction of h; it leans in as it rises.
+    Returns (plate, function giving a point on its face at (t, z above ring)).
+    """
     bm = bmesh.new()
     grid = []
     for j in range(rows + 1):
@@ -859,33 +877,201 @@ def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 
         for i in range(cols):
             t = i / (cols - 1)
             th = -w + 2 * w * t
-            top_h = h * max(0.0, 1 - abs(2 * t - 1) ** 1.6) ** 0.8 + 0.01
-            zz = -0.008 + (top_h + 0.008) * j / rows
-            lean = 1.12 - 0.35 * (max(0.0, zz) / h) ** 1.4  # draws in toward the tiers as it rises
+            zz = -0.008 + (h * top(t) + 0.008) * j / rows
+            lean = base - lean_in * (max(0.0, zz) / h) ** 1.4
             row.append(bm.verts.new((centre.x + math.sin(th) * sx * lean, centre.y - math.cos(th) * sy * lean, ring_z + zz)))
         grid.append(row)
     for r0, r1 in zip(grid, grid[1:]):
         for i in range(cols - 1):
             bm.faces.new((r0[i], r0[i + 1], r1[i + 1], r1[i]))
-    plate = kit.mesh_object("crown_plate", bm, gold_c, collection)
+    plate = kit.mesh_object(name, bm, mat, collection)
     plate.modifiers.new("thick", "SOLIDIFY").thickness = 0.003
-    out.append(plate)
-    gz = ring_z + 0.05 * u
-    gy = centre.y - sy * (1.12 - 0.35 * (0.05 * u / h) ** 1.4) - 0.006
-    out.append(sphere("crown_great_gem", Vector((centre.x, gy - 0.004, gz)), 0.016 * u, gems[0], collection, segments=14))
-    out.append(human.torus("crown_gem_setting", Vector((centre.x, gy, gz)), 0.018 * u, 0.0035 * u, (0, -1, 0.25), edge, collection))
 
-    # Side wings: a fan of three petals over each ear.
-    for side, sgn in (("l", 1), ("r", -1)):
-        pts = []
-        for i in range(13):
-            th = math.pi * i / 12
-            r = 0.05 * u * (0.75 + 0.25 * abs(math.sin(3 * th)))
-            pts.append((r * math.cos(th), r * math.sin(th)))
-        wing = kit.extrude_outline(f"crown_wing_{side}", [(0.05 * u, 0.0), *pts, (-0.05 * u, 0.0)], -0.002, 0.002, gold_c, collection, bevel_w=0.001)
-        m = Matrix.Translation(Vector((centre.x + sgn * sx * 1.08, centre.y + sy * 0.1, ring_z + 0.01))) @ Matrix.Rotation(math.radians(90), 4, "Z") @ Matrix.Rotation(math.radians(sgn * 12), 4, "Y")
-        wing.data.transform(m)
-        out.append(wing)
+    def on(t, zz, out=0.004):
+        th = -w + 2 * w * t
+        lean = base - lean_in * (max(0.0, zz) / h) ** 1.4
+        return Vector((centre.x + math.sin(th) * (sx * lean + out), centre.y - math.cos(th) * (sy * lean + out), ring_z + zz))
+    return plate, on
+
+
+def arch(t, k=1.6):
+    return max(0.0, 1 - abs(2 * t - 1) ** k) ** 0.8
+
+
+def flame(t):
+    """Three tongues of fire, the middle one tallest."""
+    x = 2 * t - 1
+    tongues = 0.55 + 0.45 * abs(math.cos(1.5 * math.pi * x)) ** 2.5
+    return max(0.0, 1 - abs(x) ** 1.3) ** 0.6 * tongues
+
+
+def lotus(t):
+    """A lotus leaf: a pointed arch with scalloped shoulders."""
+    return arch(t, 1.4) * (0.85 + 0.15 * abs(math.cos(4 * math.pi * t)))
+
+
+def rayed_disc(name, n, r_in, r_out, mat, collection, thickness=0.003):
+    """A sun: a disc with n pointed rays, flat in XZ, facing -Y."""
+    pts = []
+    for k in range(2 * n):
+        a = math.pi * k / n
+        r = r_out if k % 2 == 0 else r_in
+        pts.append((r * math.cos(a), r * math.sin(a)))
+    return kit.extrude_outline(name, pts, -thickness / 2, thickness / 2, mat, collection, bevel_w=0.0008)
+
+
+# The crowns: each a sequence of tiers [(r at its foot, r at its top, its height)], with how many
+# petals stand at each tier's foot, then the finial; and its front.
+CROWN_KINDS = {"kirita", "mukut", "mukut_grand", "sun", "flame", "band", "spiked", "tall", "jata", "helm"}
+TIER_SETS = {
+    # Arjuna's kirita: tall and tapering, in four tiers of upturned petals, a slender spire.
+    "kirita": [(1.0, 0.84, 0.058, 16), (0.84, 0.66, 0.052, 14), (0.66, 0.48, 0.048, 12), (0.48, 0.3, 0.042, 10)],
+    # A king's mukut: a broad crown that rounds over, in two petal tiers.
+    "mukut": [(1.02, 0.98, 0.04, 18), (0.98, 0.0, 0.1, 14)],
+    # The grandest: broader and higher, a band of petals, a great dome, a tall finial.
+    "mukut_grand": [(1.06, 1.02, 0.05, 22), (1.02, 0.0, 0.13, 16)],
+    "sun": [(1.0, 0.86, 0.05, 16), (0.86, 0.56, 0.05, 12)],
+    "flame": [(1.0, 0.86, 0.045, 14), (0.86, 0.56, 0.05, 12)],
+    # The old style: an upright gold drum in three stages, barely narrowing, a crown of petals on top.
+    "tall": [(1.0, 0.97, 0.075, 0), (0.97, 0.94, 0.07, 0), (0.94, 0.9, 0.06, 0), (0.9, 0.62, 0.03, 16)],
+}
+
+
+def crown(kind, arm, centre, sx, sy, ring_z, collection, H, gem_colours=((0.45, 0.02, 0.04), (0.02, 0.3, 0.12)), metal=None, hair_colour=(0.03, 0.022, 0.018)):
+    """
+    A crown in parts (the caller skins them to the head; aim part). Most
+    are built from one kit: a jewelled band with beaded rims, tiers with
+    a ring of upturned petals at the foot of each and a row of stones on
+    each, a finial, a plate at the front with a great stone, and wings over
+    the ears. Kinds: kirita, mukut, mukut_grand, sun (a rayed disc at the
+    front), flame (a crest of fire), band (a diadem), spiked, tall (the old
+    upright crown), jata (the hair in a knot, bound in gold) and helm.
+    """
+    u = H / 1.98
+    gold_c = filigree(kit.gold("crown_gold"), 220, 0.12)
+    edge = kit.gold("crown_edge")
+    gems = [jewel(f"crown_gem_{i}", c) for i, c in enumerate(gem_colours)]
+    c0 = Vector((centre.x, centre.y, ring_z))
+    out = []
+
+    if kind == "jata":
+        # The hair gathered high in a knot, bound with gold and a string of rudraksha beads.
+        top_c = c0 + Vector((0, sy * 0.1, 0.035 * u))
+        out.append(human.lathe("crown", [(0.56, 0.0), (0.62, 0.03 * u), (0.58, 0.06 * u), (0.44, 0.09 * u), (0.22, 0.11 * u), (0.04, 0.12 * u)], top_c, sx, sy, filigree(kit.plain("jata_hair", hair_colour, roughness=0.55), 400, 0.6), collection))
+        for k, z in enumerate((0.022, 0.034)):
+            out.append(human.torus(f"crown_jata_bind_{k}", top_c + Vector((0, 0, z * u)), 1.0, 0.004 * u, (0, 0, 1), edge, collection, sx=sx * 0.63, sy=sy * 0.63))
+        rud = kit.plain("rudraksha", (0.28, 0.12, 0.06), roughness=0.8)
+        out.append(bead_ellipse("crown_jata_beads", top_c + Vector((0, 0, 0.05 * u)), sx * 0.6, sy * 0.6, 0.006 * u, 22, rud, collection))
+        return out
+
+    if kind == "helm":
+        iron = metal or kit.plain("helm_iron", (0.3, 0.31, 0.33), metallic=1.0, roughness=0.45)
+        out.append(human.lathe("crown", [(1.06, -0.03 * u), (1.08, 0.0), (1.02, 0.05 * u), (0.84, 0.1 * u), (0.56, 0.14 * u), (0.2, 0.16 * u), (0.06, 0.17 * u), (0.0, 0.172 * u)], c0, sx, sy, iron, collection))
+        out.append(human.torus("crown_helm_rim", c0 + Vector((0, 0, -0.03 * u)), 1.0, 0.006 * u, (0, 0, 1), edge, collection, sx=sx * 1.07, sy=sy * 1.07))
+        for k in range(8):  # gold bands up the dome
+            a = 2 * math.pi * k / 8
+            pts = []
+            for j in range(9):
+                f = j / 8
+                prof = [(1.08, 0.0), (1.02, 0.05), (0.84, 0.1), (0.56, 0.14), (0.2, 0.16)]
+                r_, z_ = prof[min(int(f * 4), 3)]
+                r2, z2 = prof[min(int(f * 4) + 1, 4)]
+                ff = f * 4 - min(int(f * 4), 3)
+                rr, zz = r_ + (r2 - r_) * ff, (z_ + (z2 - z_) * ff) * u
+                pts.append(c0 + Vector((math.cos(a) * sx * rr * 1.01, math.sin(a) * sy * rr * 1.01, zz)))
+            out.append(open_tube(f"crown_helm_band_{k}", [pts], 0.0035 * u, edge, collection))
+        out.append(kit.rod("crown_helm_spike", c0 + Vector((0, 0, 0.165 * u)), c0 + Vector((0, 0, 0.23 * u)), 0.012 * u, edge, collection, taper=0.05))
+        return out
+
+    # The band, its beaded rims and its stones.
+    band_h = 0.05 * u
+    out.append(human.lathe("crown", [(1.04, -0.008 * u), (1.08, 0.0), (1.08, band_h - 0.005 * u), (1.0, band_h)], c0, sx, sy, gold_c, collection))
+    for k, z in enumerate((0.0, band_h - 0.004 * u)):
+        out.append(bead_ellipse(f"crown_beads_{k}", c0 + Vector((0, 0, z)), sx * 1.09, sy * 1.09, 0.0038 * u, 64, edge, collection))
+    out += gem_row("crown_band_gems", c0 + Vector((0, 0, 0)), sx * 1.1, sy * 1.1, ring_z + band_h * 0.5, 12, 0.0072 * u, gems, collection, phase=0.25)
+
+    z = ring_z + band_h
+    if kind == "spiked":
+        out.append(human.lathe("crown_cap", [(1.0, 0.0), (0.9, 0.03 * u), (0.6, 0.06 * u), (0.2, 0.075 * u), (0.0, 0.078 * u)], Vector((centre.x, centre.y, z)), sx, sy, gold_c, collection))
+        for k in range(10):
+            a = 2 * math.pi * (k + 0.5) / 10
+            foot = Vector((centre.x + math.cos(a) * sx * 1.02, centre.y + math.sin(a) * sy * 1.02, z - 0.005 * u))
+            tip = foot + Vector((math.cos(a) * 0.025 * u, math.sin(a) * 0.025 * u, (0.07 if k % 2 else 0.1) * u))
+            out.append(kit.rod(f"crown_spike_{k}", foot, tip, 0.011 * u, metal or edge, collection, taper=0.05))
+    elif kind == "band":
+        pass  # a diadem: the band and its front, the hair showing above
+    else:
+        tiers = TIER_SETS[kind]
+        for k, (r0, r1, h, petals) in enumerate(tiers):
+            hz = h * u
+            prof = [(r0, 0.0), (r0 * 0.985 + r1 * 0.015, hz * 0.3), (r1 * 1.02, hz * 0.85), (r1, hz)]
+            if kind in ("mukut", "mukut_grand") and k == len(tiers) - 1:  # a king's crown rounds over in a dome
+                prof = [(r0, 0.0)] + [(r0 * math.cos(a) ** 0.8, hz * math.sin(a)) for a in (math.pi / 2 * f for f in (0.2, 0.4, 0.6, 0.75, 0.88, 0.96, 1.0))]
+            c = Vector((centre.x, centre.y, z))
+            out.append(human.lathe(f"crown_tier_{k}", prof, c, sx, sy, gold_c, collection))
+            dome = kind in ("mukut", "mukut_grand") and k == len(tiers) - 1
+            gem_r = (r0 + r1) / 2 * 1.02 if not dome else r0 * 0.93
+            gem_z = z + hz * (0.62 if not dome else 0.3)
+            if petals:
+                out.append(petal_ring(f"crown_petals_{k}", c, sx * r0 * 1.03, sy * r0 * 1.03, z - 0.004 * u, petals, (0.034 - 0.004 * k) * u, edge, collection, lean=0.12))
+                out += gem_row(f"crown_tier_gems_{k}", c, sx * gem_r, sy * gem_r, gem_z, petals, 0.0055 * u, gems, collection, phase=0.5)
+            else:  # the old crown's drums: a row of stones between beaded rims
+                out.append(bead_ellipse(f"crown_drum_beads_{k}", c + Vector((0, 0, 0.006 * u)), sx * r0 * 1.03, sy * r0 * 1.03, 0.0032 * u, 56, edge, collection))
+                out += gem_row(f"crown_tier_gems_{k}", c, sx * (r0 + r1) / 2 * 1.03, sy * (r0 + r1) / 2 * 1.03, z + hz * 0.5, 14, 0.0065 * u, gems, collection, phase=0.5 * k)
+            out.append(human.torus(f"crown_tier_rim_{k}", c + Vector((0, 0, hz)), 1.0, 0.0035 * u, (0, 0, 1), edge, collection, sx=sx * r1 * 1.03, sy=sy * r1 * 1.03))
+            z += hz
+        top = Vector((centre.x, centre.y, z))
+        if kind == "kirita":  # a slender spire with a lotus bud
+            out.append(human.lathe("crown_finial", [(0.3, 0.0), (0.22, 0.012 * u), (0.14, 0.03 * u), (0.12, 0.045 * u), (0.2, 0.06 * u), (0.16, 0.075 * u), (0.06, 0.095 * u), (0.0, 0.11 * u)], top, sx, sy, edge, collection, segments=24))
+            out.append(petal_ring("crown_finial_petals", top + Vector((0, 0, 0.045 * u)), sx * 0.13, sy * 0.13, top.z + 0.045 * u, 8, 0.03 * u, edge, collection, lean=0.35))
+        elif kind == "mukut_grand":  # a tall finial: a stone on a lotus, a spike above
+            out.append(human.lathe("crown_finial", [(0.12, 0.0), (0.18, 0.012 * u), (0.1, 0.03 * u), (0.05, 0.08 * u), (0.0, 0.1 * u)], top, sx, sy, edge, collection, segments=24))
+            out.append(sphere("crown_finial_gem", top + Vector((0, 0, 0.02 * u)), 0.012 * u, gems[0], collection))
+        elif kind != "mukut":
+            out.append(human.lathe("crown_finial", [(0.2, 0.0), (0.24, 0.014 * u), (0.18, 0.03 * u), (0.08, 0.045 * u), (0.0, 0.06 * u)], top, sx, sy, edge, collection, segments=24))
+        else:
+            out.append(sphere("crown_finial", top + Vector((0, 0, 0.012 * u)), 0.014 * u, gems[0], collection))
+
+    # The front.
+    fronts = {"kirita": (0.17, arch, 0.6), "mukut": (0.15, lotus, 0.7), "mukut_grand": (0.2, lotus, 0.75), "sun": (0.09, arch, 0.5),
+              "flame": (0.24, flame, 0.6), "band": (0.075, arch, 0.55), "spiked": (0.06, arch, 0.45), "tall": (0.12, arch, 0.55)}
+    fh, shape, fw = fronts[kind]
+    plate, on = wrapped_plate("crown_plate", centre, sx, sy, ring_z, fh * u, shape, gold_c, collection, w=fw, lean_in=0.1 if kind == "tall" else 0.35)
+    out.append(plate)
+    gz = 0.05 * u if fh > 0.08 else 0.035 * u
+    out.append(sphere("crown_great_gem", on(0.5, gz, 0.008 * u), 0.015 * u, gems[0], collection, segments=14))
+    out.append(human.torus("crown_gem_setting", on(0.5, gz, 0.005 * u), 0.017 * u, 0.0035 * u, (0, -1, 0.25), edge, collection))
+    if fh > 0.12:  # smaller stones up the plate
+        for k, (t, zz) in enumerate(((0.5, 0.1), (0.3, 0.06), (0.7, 0.06))):
+            if zz * u < fh * u * shape(t) - 0.015 * u:
+                out.append(sphere(f"crown_plate_gem_{k}", on(t, zz * u, 0.005 * u), 0.008 * u, gems[(k + 1) % 2], collection, segments=10))
+    if kind == "mukut_grand":  # two lesser plates beside the great one
+        for k, t0 in enumerate((-0.95, 0.95)):
+            side_plate, _ = wrapped_plate(f"crown_plate_side_{k}", centre, sx, sy, ring_z, 0.12 * u, lotus, gold_c, collection, w=0.3)
+            side_plate.data.transform(Matrix.Translation(c0) @ Matrix.Rotation(t0, 4, "Z") @ Matrix.Translation(-c0))
+            out.append(side_plate)
+    if kind == "sun":
+        # Karna's sun: a rayed disc standing over the front of the crown, a ruby at its heart.
+        sun_c = Vector((centre.x, centre.y - sy * 0.95, ring_z + 0.13 * u))
+        disc = rayed_disc("crown_sun", 16, 0.07 * u, 0.1 * u, edge, collection)
+        disc.data.transform(Matrix.Translation(sun_c) @ Matrix.Rotation(math.radians(-12), 4, "X"))
+        face = rayed_disc("crown_sun_face", 16, 0.05 * u, 0.06 * u, gold_c, collection, thickness=0.006)
+        face.data.transform(Matrix.Translation(sun_c + Vector((0, -0.003, 0))) @ Matrix.Rotation(math.radians(-12), 4, "X"))
+        out += [disc, face, sphere("crown_sun_heart", sun_c + Vector((0, -0.007, 0)), 0.02 * u, gems[0], collection, segments=16)]
+
+    # Wings: a fan of petals over each ear (not on the diadem or the spiked crown).
+    if kind not in ("band", "spiked"):
+        big = 1.3 if kind == "mukut_grand" else 1.0
+        for side, sgn in (("l", 1), ("r", -1)):
+            pts = []
+            for i in range(13):
+                th = math.pi * i / 12
+                r = 0.05 * u * big * (0.75 + 0.25 * abs(math.sin(3 * th)))
+                pts.append((r * math.cos(th), r * math.sin(th)))
+            wing = kit.extrude_outline(f"crown_wing_{side}", [(0.05 * u * big, 0.0), *pts, (-0.05 * u * big, 0.0)], -0.002, 0.002, gold_c, collection, bevel_w=0.001)
+            m = Matrix.Translation(Vector((centre.x + sgn * sx * 1.08, centre.y + sy * 0.1, ring_z + 0.01))) @ Matrix.Rotation(math.radians(90), 4, "Z") @ Matrix.Rotation(math.radians(sgn * 12), 4, "Y")
+            wing.data.transform(m)
+            out.append(wing)
     return out  # archer.py skins the crown's parts to the head
 
 
