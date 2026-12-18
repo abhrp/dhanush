@@ -136,12 +136,16 @@ if V2:
 else:
     armour = human.shell(body, "armour", "dress.armour", 0.012, 0.008, metal)
 sash = human.shell(body, "sash", "dress.sash", 0.022, 0.01, sash_mat)
-dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.036 if V2 else 0.03, 0.008, robe)
 if V2:
-    v2_body += costume.dhoti_pleats(rest, skin_bones, robe, trim, arm, dress, HEIGHT)
-    drape = costume.uttariya(body, arm, rest, skin_bones, TORSO, kit.cloth("uttariya", srgb(LOOK.get("uttariya", LOOK["trim"])), roughness=0.7), dress, HEIGHT)
-    v2_body += drape
-    v2_holdout.append(drape[0])
+    zari = kit.gold("zari")  # the gold thread woven into a cloth's border
+    costume.filigree(zari, 240, 0.15)
+    dhoti, dhoti_parts = costume.dhoti(body, arm, rest, skin_bones, robe, zari, dress, HEIGHT)
+    v2_body += dhoti_parts
+    drape, drape_end = costume.uttariya(body, arm, rest, skin_bones, TORSO, kit.cloth("uttariya", srgb(LOOK.get("uttariya", LOOK["trim"])), roughness=0.7), zari, dress, HEIGHT)
+    v2_body += drape + drape_end
+    v2_holdout += drape
+else:
+    dhoti = human.shell(body, "dhoti", "dress.dhoti", 0.03, 0.008, robe)
 
 # Plates on the armour: horizontal bands in the bump.
 nt = metal.node_tree

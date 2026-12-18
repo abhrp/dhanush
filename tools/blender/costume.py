@@ -131,12 +131,71 @@ def ribbon(name, spine, widths, mat, collection, side=Vector((1, 0, 0))):
     return obj
 
 
+def cloth_strip(name, spine, widths, sides, mat, collection, folds=3.0, depth=0.006, border_mat=None, border_r=0.0025, cols=9, thickness=0.003):
+    """
+    A strip of cloth along `spine` (points), `widths` across along `sides`
+    (unit vectors, one per point), with `folds` soft folds running its
+    length and, if border_mat, a gold edge along both sides. Returns
+    [strip] or [strip, border].
+    """
+    bm = bmesh.new()
+    grid = []
+    for k, (p, w, sd) in enumerate(zip(spine, widths, sides)):
+        t = (spine[min(k + 1, len(spine) - 1)] - spine[max(k - 1, 0)]).normalized()
+        n = sd.cross(t).normalized()
+        row = []
+        for i in range(cols):
+            s = i / (cols - 1)
+            fold = depth * math.sin(math.pi * 2 * folds * s) * math.sin(math.pi * s) ** 0.3
+            row.append(bm.verts.new(p + sd * (s - 0.5) * w + n * fold))
+        grid.append(row)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(cols - 1):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    edges = [[v.co.copy() for v in (row[0] for row in grid)], [v.co.copy() for v in (row[-1] for row in grid)]]
+    obj = kit.mesh_object(name, bm, mat, collection)
+    sm = obj.modifiers.new("thick", "SOLIDIFY")
+    sm.thickness = thickness
+    obj.modifiers.new("smooth", "SUBSURF").levels = 1
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    if border_mat is None:
+        return [obj]
+    return [obj, open_tube(f"{name}_border", edges, border_r, border_mat, collection)]
+
+
+def open_tube(name, lines, radius, mat, collection):
+    """A round tube along each open line of points, as a mesh."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth, cu.bevel_resolution = radius, 2
+    cu.use_fill_caps = True
+    for line in lines:
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(line) - 1)
+        for p, co in zip(sp.points, line):
+            p.co = (*co, 1.0)
+    tmp = bpy.data.objects.new(name + "_curve", cu)
+    collection.objects.link(tmp)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(tmp)
+    obj = bpy.data.objects.new(name, me)
+    collection.objects.link(obj)
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    return obj
+
+
 # ── C1: the kavacha ─────────────────────────────────────────────────────────
-def fitted(body, arm, rest, bones, kinds, inside, offset, thickness, name, mat, collection, rim_mat=None, rim_radius=0.004):
+def fitted(body, arm, rest, bones, kinds, inside, offset, thickness, name, mat, collection, rim_mat=None, rim_radius=0.004, push=None):
     """
     A plate made to fit: the skin of `kinds` where inside(p) < 0 (at rest,
     with the body's shape), pushed out by `offset`, given `thickness`, and
     its rig weights copied from the nearest skin so it follows the body.
+    push(p, normal), if given, moves each point further (folds, looseness).
 
     Its edges are exact: a face that crosses the boundary is kept, and its
     vertices outside are moved along their edges onto inside(p) = 0. (A
@@ -170,7 +229,8 @@ def fitted(body, arm, rest, bones, kinds, inside, offset, thickness, name, mat, 
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
     bm.normal_update()
     for v in bm.verts:
-        v.co += v.normal * offset
+        extra = push(v.co, v.normal) if push else Vector()
+        v.co += v.normal * offset + extra
     loops = boundary_loops(bm)
     obj = kit.mesh_object(name, bm, mat, collection)
     s = obj.modifiers.new("thick", "SOLIDIFY")
@@ -380,69 +440,145 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
 
 
 # ── C2: dhoti and uttariya ──────────────────────────────────────────────────
-def dhoti_pleats(rest, bones, robe_mat, border_mat, arm, collection, H):
-    """The dhoti's front pleats: a fan of folds from the waist to below the knee, with a gold edge."""
+def smooth01(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def dhoti(body, arm, rest, bones, robe_mat, zari_mat, collection, H):
+    """
+    The dhoti: close at the hips, loose from the thigh down in long
+    vertical folds, ending at mid-calf in an uneven hem with a gold (zari)
+    border and a rolled edge; its front pleats fall between the legs.
+    Returns (dhoti, [border, hem, pleats...]); all body part.
+    """
     u = H / 1.98
-    z0, z1 = 1.04 * u, 0.5 * u
-    c, sx, sy = girth(torso_points(rest, bones, {"pelvis", "spine_01"}), z0)
-    y = c.y - sy * 1.05
-    bm = bmesh.new()
-    n = 9
-    rows = []
-    for t in (0.0, 0.5, 1.0):
+    legs = {}
+    for side in ("l", "r"):
+        a = human.bone_point(arm, f"thigh_{side}", 0.0)
+        b = human.bone_point(arm, f"calf_{side}", 1.0)
+        legs[side] = (a, (b - a).normalized(), 1 if a.x > 0 else -1)
+
+    def leg_of(p):
+        side = "l" if p.x > 0 else "r"
+        return legs[side]
+
+    def radial(p):
+        a, d, sgn = leg_of(p)
+        _, t = axis_distance(p, a, d)
+        r = p - (a + d * t)
+        r.z = 0
+        return (r.normalized() if r.length > 1e-6 else Vector((sgn, 0, 0))), sgn
+
+    def theta(p):
+        r, sgn = radial(p)
+        return math.atan2(r.y, r.x * sgn)
+
+    def push(p, n):
+        r, sgn = radial(p)
+        # Looseness: none at the hips, most at the knee, a little less at the gathered hem.
+        loose = smooth01(0.98 * u, 0.62 * u, p.z) * (1 - 0.15 * smooth01(0.5 * u, 0.3 * u, p.z))
+        th = theta(p)
+        wave = 0.75 * math.sin(9 * th + p.z / u * 5) + 0.3 * math.sin(4 * th - p.z / u * 3)
+        amount = (0.006 + 0.048 * loose) * (1 + 0.8 * loose * wave)
+        if r.x * sgn < 0:  # the inner thigh: the legs would cut into each other
+            amount *= 0.3
+        return r * amount * u
+
+    def hem(p):
+        return 0.3 * u + 0.025 * u * math.sin(3 * theta(p) + (1.0 if p.x > 0 else 0.0))
+
+    kinds = {"pelvis", "thigh", "calf"}
+    cloth, rim = fitted(body, arm, rest, bones, kinds, lambda p: max(hem(p) - p.z, p.z - 1.03 * u), 0.03, 0.006, "dhoti", robe_mat, collection, rim_mat=zari_mat, rim_radius=0.005 * u, push=push)
+    border, _ = fitted(body, arm, rest, bones, kinds, lambda p: max(hem(p) - p.z, p.z - hem(p) - 0.05 * u), 0.034, 0.004, "dhoti_border", zari_mat, collection, push=push)
+    border.modifiers.new("smooth", "SUBSURF").levels = 1
+    cloth.modifiers.new("smooth", "SUBSURF").levels = 1
+
+    # The front pleats: a fan from the navel to the hem, between and in front of the legs.
+    pts = [p for p, b in zip(rest, bones) if b and kind_of(b) in kinds]
+    rows, spine, widths, sides = 8, [], [], []
+    z0, z1 = 1.0 * u, 0.29 * u
+    for k in range(rows + 1):
+        t = k / rows
         z = z0 + (z1 - z0) * t
-        half = (0.05 + 0.04 * t) * u
-        rows.append([bm.verts.new((c.x - half + 2 * half * i / (n - 1), y - (0.012 if i % 2 else 0.0) * u - 0.02 * t * u, z)) for i in range(n)])
-    for a, b in zip(rows, rows[1:]):
-        for i in range(n - 1):
-            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
-    pleats = kit.mesh_object("dhoti_pleats", bm, robe_mat, collection)
-    pleats.modifiers.new("thick", "SOLIDIFY").thickness = 0.003
-    edge = kit.rod("dhoti_border", Vector((c.x + 0.05 * u, y, z0)), Vector((c.x + 0.09 * u, y - 0.02 * u, z1)), 0.006 * u, border_mat, collection)
-    for o in (pleats, edge):
+        near = [p.y for p in pts if abs(p.z - z) < 0.03 * u and abs(p.x) < 0.14 * u]
+        y = (min(near) if near else spine[-1].y + 0.03 * u) - (0.035 + 0.035 * smooth01(0.95 * u, 0.6 * u, z)) * u
+        spine.append(Vector((0.012 * u * math.sin(t * 2.4), y, z)))
+        widths.append((0.07 + 0.11 * t) * u)
+        sides.append(Vector((1, 0, 0)))
+    pleats = cloth_strip("dhoti_pleats", spine, widths, sides, robe_mat, collection, folds=4.5, depth=0.012 * u, cols=19, thickness=0.004)
+    # A gold edge down one side of the fan and along its foot.
+    foot = [spine[-1] + Vector(((s - 0.5) * widths[-1], -0.004 * u, 0)) for s in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    side_edge = [p + Vector((widths[k] / 2, -0.003 * u, 0)) for k, p in enumerate(spine)]
+    edge = open_tube("dhoti_pleat_border", [side_edge, foot], 0.004 * u, zari_mat, collection)
+
+    # The kachcha: the end passed between the legs and tucked in at the back, in a few deep folds.
+    spine, widths = [], []
+    for k in range(7):
+        t = k / 6
+        z = 1.0 * u + (0.56 * u - 1.0 * u) * t
+        near = [p.y for p in pts if abs(p.z - z) < 0.03 * u and abs(p.x) < 0.1 * u]
+        y = (max(near) if near else spine[-1].y) + (0.03 + 0.03 * t) * u
+        spine.append(Vector((0, y, z)))
+        widths.append((0.06 + 0.03 * t) * u)
+    tuck = cloth_strip("dhoti_kachcha", spine, widths, [Vector((1, 0, 0))] * len(spine), robe_mat, collection, folds=2.0, depth=0.012 * u, cols=13, thickness=0.004)
+    for o in (*pleats, edge, *tuck):
         human.skin_to_bone(o, arm, "pelvis")
-    return [pleats, edge]
+    return cloth, [rim, border, *pleats, edge, *tuck]
 
 
-def uttariya(body, arm, rest, bones, torso_kinds, cloth_mat, collection, H):
+def uttariya(body, arm, rest, bones, torso_kinds, cloth_mat, border_mat, collection, H):
     """
     The shoulder cloth: across the chest from the left shoulder to the
-    right hip (a band of the body, over the armour), and its end falling
-    from the left shoulder behind him, lifting in the wind. Body part.
+    right hip (over the armour), in soft folds with a gold border, over the
+    shoulder, and its end falling down his back, swinging out behind and
+    turning as cloth does. Body part. Returns (drape objects, end objects).
     """
     u = H / 1.98
     trunk = torso_points(rest, bones, torso_kinds | {"clavicle"})
     a = human.bone_point(arm, "clavicle_l", 0.75)
     b = Vector((-0.12 * u, 0, 1.0 * u))
-    # Across the front: a ribbon laid on the body (on the armour), from the shoulder to the hip, in soft folds.
     across = Vector((b.x - a.x, 0, b.z - a.z)).normalized()
     side = Vector((-across.z, 0, across.x))
     spine, widths = [], []
-    for k in range(15):
-        t = k / 14
+    for k in range(17):
+        t = k / 16
         x, z = a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t
-        y = front_at(trunk, x, z, dx=0.03, dz=0.02) - 0.03 - 0.006 * math.sin(t * 19)
+        y = front_at(trunk, x, z, dx=0.03, dz=0.02) - 0.032
         spine.append(Vector((x, y, z)))
-        widths.append((0.1 + 0.03 * t) * u)
-    # Over the shoulder: from the front of the collarbone up and over to the back.
+        widths.append((0.09 + 0.04 * t) * u)
     top = human.bone_point(arm, "clavicle_l", 0.75)
     back_y = -front_at([Vector((p.x, -p.y, p.z)) for p in trunk], top.x, top.z, dx=0.04, dz=0.03) + 0.03
     over = [Vector((top.x, back_y - (back_y - spine[0].y) * f, top.z + 0.045 * u * math.sin(math.pi * f))) for f in (0.0, 0.35, 0.7)]
     spine = over + spine
-    widths = [0.1 * u] * 3 + widths
-    drape = ribbon("uttariya", spine, widths, cloth_mat, collection, side=side)
-    human.skin_to_bone(drape, arm, "spine_02")
+    widths = [0.09 * u] * 3 + widths
+    drape = cloth_strip("uttariya", spine, widths, [side] * len(spine), cloth_mat, collection, folds=2.5, depth=0.011 * u, border_mat=border_mat, border_r=0.0028 * u)
+    for o in drape:
+        human.skin_to_bone(o, arm, "spine_02")
 
-    # The end: from behind the left shoulder, down his back and out behind, rippling.
-    start = Vector((top.x, back_y, top.z - 0.01 * u))
-    spine, widths = [], []
-    for k in range(13):
-        t = k / 12
-        spine.append(start + Vector((0.03 * math.sin(t * 5.0) * u, (0.06 + 0.32 * t * t) * u, -0.62 * t * u)))
-        widths.append((0.13 - 0.05 * t) * u)
-    end = ribbon("uttariya_end", spine, widths, cloth_mat, collection)
-    human.skin_to_bone(end, arm, "spine_03")
-    return [drape, end]
+    # The end: down his back from behind the left shoulder, narrowing, swinging out and turning.
+    start = Vector((top.x - 0.01 * u, back_y + 0.005 * u, top.z - 0.01 * u))
+    spine, widths, sides = [], [], []
+    n = 20
+    for k in range(n + 1):
+        t = k / n
+        # Down his back to the waist, then out behind on the wind in an S, its tip lifting.
+        out = 0.3 * smooth01(0.3, 1.0, t) ** 1.2
+        spine.append(start + Vector((
+            (0.05 * math.sin(t * 5.5) - 0.04 * t) * u,
+            (0.02 + out + 0.03 * math.sin(t * 8)) * u,
+            (-0.75 * t + 0.25 * out) * u,
+        )))
+        widths.append((0.1 - 0.03 * t + 0.015 * math.sin(t * 9)) * u)
+        twist = 1.1 * t * t + 0.35 * math.sin(t * 7)
+        sides.append(Vector((math.cos(twist), math.sin(twist), 0)))
+    end = cloth_strip("uttariya_end", spine, widths, sides, cloth_mat, collection, folds=2.0, depth=0.016 * u, border_mat=border_mat, border_r=0.0028 * u)
+    # A gold band across its tip.
+    tip = spine[-1]
+    end.append(open_tube("uttariya_tip", [[tip - sides[-1] * widths[-1] * 0.5, tip, tip + sides[-1] * widths[-1] * 0.5]], 0.005 * u, border_mat, collection))
+    for o in end:
+        human.skin_to_bone(o, arm, "spine_03")
+    return drape, end
 
 
 # ── C3: jewellery ───────────────────────────────────────────────────────────
