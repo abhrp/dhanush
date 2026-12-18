@@ -16,6 +16,8 @@ rest and skinned to one bone (or is a shell of the body, which follows it).
 import math
 
 import bmesh
+import bpy
+from mathutils.kdtree import KDTree
 
 from mathutils import Matrix, Vector
 
@@ -130,6 +132,183 @@ def ribbon(name, spine, widths, mat, collection, side=Vector((1, 0, 0))):
 
 
 # ── C1: the kavacha ─────────────────────────────────────────────────────────
+def fitted(body, arm, rest, bones, kinds, inside, offset, thickness, name, mat, collection, rim_mat=None, rim_radius=0.004):
+    """
+    A plate made to fit: the skin of `kinds` where inside(p) < 0 (at rest,
+    with the body's shape), pushed out by `offset`, given `thickness`, and
+    its rig weights copied from the nearest skin so it follows the body.
+
+    Its edges are exact: a face that crosses the boundary is kept, and its
+    vertices outside are moved along their edges onto inside(p) = 0. (A
+    masked shell of the skin ends on the mesh's stair-stepped edges.)
+    """
+    cand = {i for i, b in enumerate(bones) if b and kind_of(b) in kinds}
+    val = {i: inside(rest[i]) for i in cand}
+    faces = [poly.vertices[:] for poly in body.data.polygons if all(v in cand for v in poly.vertices) and any(val[v] < 0 for v in poly.vertices)]
+    # Where each outside vertex goes: the mean of the crossings toward the inside vertices of its
+    # faces (across the diagonal too, or a quad's far corner would stay out as a spike).
+    pull = {}
+    for vs in faces:
+        for o in vs:
+            if val[o] < 0:
+                continue
+            for i_ in vs:
+                if val[i_] < 0:
+                    t = val[i_] / (val[i_] - val[o])  # 0 at the inside vertex, 1 at the outside one
+                    pull.setdefault(o, []).append(rest[i_].lerp(rest[o], t))
+    bm = bmesh.new()
+    vmap = {}
+    for vs in faces:
+        for v in vs:
+            if v not in vmap:
+                co = sum(pull[v], Vector()) / len(pull[v]) if v in pull else rest[v]
+                vmap[v] = bm.verts.new(co)
+        try:
+            bm.faces.new([vmap[v] for v in vs])
+        except ValueError:
+            pass
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * offset
+    loops = boundary_loops(bm)
+    obj = kit.mesh_object(name, bm, mat, collection)
+    s = obj.modifiers.new("thick", "SOLIDIFY")
+    s.thickness, s.offset = thickness, 1.0
+    follow_skin(obj, body, arm, rest)
+    obj.modifiers.move(len(obj.modifiers) - 1, 0)  # deform first, then thicken
+    if rim_mat is not None:
+        # A rolled rim along every edge, as plate armour is finished.
+        rim = tube(f"{name}_rim", [[p + n * thickness * 0.5 for p, n in loop] for loop in loops], rim_radius, rim_mat, collection)
+        follow_skin(rim, body, arm, rest)
+        return obj, rim
+    return obj, None
+
+
+def boundary_loops(bm):
+    """The mesh's open edges, chained into loops of (point, normal)."""
+    bm.verts.ensure_lookup_table()
+    edges = [e for e in bm.edges if e.is_boundary]
+    nxt = {}
+    for e in edges:
+        a, b = e.verts
+        nxt.setdefault(a.index, []).append(b.index)
+        nxt.setdefault(b.index, []).append(a.index)
+    seen, loops = set(), []
+    for start in list(nxt):
+        if start in seen:
+            continue
+        loop, prev, cur = [start], None, start
+        seen.add(start)
+        while True:
+            options = [v for v in nxt[cur] if v != prev and v not in seen]
+            if not options:
+                break
+            prev, cur = cur, options[0]
+            seen.add(cur)
+            loop.append(cur)
+        if len(loop) > 4:
+            loops.append([(bm.verts[i].co.copy(), bm.verts[i].normal.copy()) for i in loop])
+    return loops
+
+
+def tube(name, loops, radius, mat, collection):
+    """A round tube along each loop of points (closed), as a mesh."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth, cu.bevel_resolution = radius, 2
+    for loop in loops:
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(loop) - 1)
+        for p, co in zip(sp.points, loop):
+            p.co = (*co, 1.0)
+        sp.use_cyclic_u = True
+    tmp = bpy.data.objects.new(name + "_curve", cu)
+    collection.objects.link(tmp)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(tmp)
+    obj = bpy.data.objects.new(name, me)
+    collection.objects.link(obj)
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    return obj
+
+
+def follow_skin(obj, body, arm, rest):
+    """Rig an object made at rest by copying each vertex's weights from the nearest skin."""
+    tree = KDTree(len(rest))
+    for i, p in enumerate(rest):
+        tree.insert(p, i)
+    tree.balance()
+    names = {g.index: g.name for g in body.vertex_groups}
+    deform = {b.name for b in arm.data.bones if b.use_deform}
+    src = body.data.vertices
+    groups = {}
+    for v in obj.data.vertices:
+        _, i, _ = tree.find(v.co)
+        for e in src[i].groups:
+            n = names[e.group]
+            if n in deform and e.weight > 0.01:
+                g = groups.get(n) or obj.vertex_groups.new(name=n)
+                groups[n] = g
+                g.add([v.index], e.weight, "REPLACE")
+    obj.parent = arm
+    obj.matrix_parent_inverse = arm.matrix_world.inverted()
+    obj.modifiers.new("rig", "ARMATURE").object = arm
+    return obj
+
+
+def axis_distance(p, a, d):
+    """Distance from p to the line through a along unit d, and how far along it p lies."""
+    t = (p - a).dot(d)
+    return (p - (a + d * t)).length, t
+
+
+def cylinder(name, a, b, rx, ry, collection, segments=48, up=Vector((0, 0, 1))):
+    """A closed elliptical cylinder from a to b (a cutter)."""
+    d = (b - a)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=segments, radius1=1.0, radius2=1.0, depth=d.length)
+    bmesh.ops.scale(bm, vec=Vector((rx, ry, 1.0)), verts=bm.verts)
+    rot = d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    bmesh.ops.transform(bm, matrix=Matrix.Translation((a + b) / 2) @ rot, verts=bm.verts)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    collection.objects.link(o)
+    return o
+
+
+def petal_plate(name, r, h, arc, petals, mat, collection):
+    """
+    A shoulder plate: part of a dome (`arc` radians round, opening to +X),
+    its lower edge cut in `petals` rounded lobes. Made round +Z at the origin.
+    """
+    bm = bmesh.new()
+    cols, rows = 4 * petals + 1, 6
+    grid = []
+    for j in range(rows + 1):
+        t = j / rows  # 0 at the rim, 1 at the crown of the dome
+        row = []
+        for i in range(cols):
+            a = -arc / 2 + arc * i / (cols - 1)
+            lobe = 0.18 * max(0.0, math.sin(math.pi * (i / (cols - 1)) * petals)) * (1 - t)
+            rr = r * math.cos(t * math.pi / 2 * 0.85) * (1 + 0.05 * (1 - t))
+            z = h * math.sin(t * math.pi / 2) - lobe * h
+            row.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), z)))
+        grid.append(row)
+    for r0, r1 in zip(grid, grid[1:]):
+        for i in range(cols - 1):
+            bm.faces.new((r0[i], r0[i + 1], r1[i + 1], r1[i]))
+    obj = kit.mesh_object(name, bm, mat, collection)
+    obj.modifiers.new("thick", "SOLIDIFY").thickness = 0.004
+    return obj
+
+
 def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, H):
     """
     A breastplate that reaches the neck and over the collarbones (no
@@ -138,10 +317,27 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
     (body-part objects, aim-part objects).
     """
     u = H / 1.98  # MPFB's metres for a man 1.98 tall
-    human.vertex_group(body, "dress.kavacha", band(1.07, 1.66, torso_kinds))
-    plate = human.shell(body, "armour", "dress.kavacha", 0.012, 0.008, metal)
-
     neck = human.bone_point(arm, "neck_01")
+    # The plate's edges, cut clean: a scooped neckline (lower at the front) and the armholes.
+    # The plate's edge: a scooped neckline, lower in front; armholes round each arm; the waist.
+    n_axis = Vector((0, -0.28, 1)).normalized()
+    n_base = neck + Vector((0, 0.02 * u, 0))
+    arms = []
+    for side in ("l", "r"):
+        s0 = human.bone_point(arm, f"upperarm_{side}", 0.0)
+        arms.append((s0, (human.bone_point(arm, f"upperarm_{side}", 1.0) - s0).normalized()))
+
+    def inside(p):
+        dn, _ = axis_distance(Vector((p.x, (p.y - n_base.y) * 0.85 + n_base.y, p.z)), n_base, n_axis)
+        f = (0.09 * u) - dn  # within the neck hole: outside the plate
+        for s0, d in arms:
+            da, t = axis_distance(p, s0, d)
+            if t > -0.045 * u:
+                f = max(f, 0.078 * u - da - max(0.0, -t) * 0.6)
+        return max(f, 1.07 * u - p.z)
+
+    plate, plate_rim = fitted(body, arm, rest, bones, torso_kinds | {"clavicle", "neck_01", "upperarm"}, inside, 0.012, 0.006, "armour", metal, collection, rim_mat=trim, rim_radius=0.0045 * u)
+
     rim = human.torus("kavacha_rim", neck + Vector((0, -0.005, -0.035 * u)), 0.072 * u, 0.008 * u, (0, -0.35, 1), trim, collection, sx=1.05, sy=1.15)
     human.skin_to_bone(rim, arm, "spine_03")
 
@@ -162,20 +358,25 @@ def kavacha(body, arm, rest, bones, band, torso_kinds, metal, trim, collection, 
 
     aim = []
     for side, sgn in (("l", 1), ("r", -1)):
-        top = human.bone_point(arm, f"upperarm_{side}", 0.06)
-        down = (human.bone_point(arm, f"upperarm_{side}", 1) - human.bone_point(arm, f"upperarm_{side}", 0)).normalized()
-        up = (Vector((sgn * 0.55, 0, 1)).normalized() - down * 0.4).normalized()
-        # Three lames, each a shallow cap, stepping down the arm and overlapping.
+        # Shoulder guards: three petal-edged plates over the outside of the shoulder, each lower one
+        # tucked under the one above, stepping down the arm (they turn with it).
+        s0 = human.bone_point(arm, f"upperarm_{side}", 0.0)
+        down = (human.bone_point(arm, f"upperarm_{side}", 1.0) - s0).normalized()
+        out_ = Vector((sgn, 0, 0))
+        up = (out_ * 0.35 + Vector((0, 0, 1)) - down * 0.55).normalized()
         for k in range(3):
-            r = (0.07 + 0.006 * k) * u
-            cap = human.lathe(f"pauldron_{side}{k}", [(1.0, 0.0), (0.96, 0.012), (0.8, 0.028), (0.5, 0.04), (0.0, 0.046)], Vector(), r / 1.0, r / 1.0, metal, collection, segments=32)
-            placed(cap, top + down * (0.026 * k * u) + up * (0.012 - 0.01 * k) * u, up)
-            edge = human.torus(f"pauldron_edge_{side}{k}", Vector(), r, 0.004 * u, (0, 0, 1), trim, collection)
-            placed(edge, top + down * (0.026 * k * u) + up * (0.012 - 0.01 * k) * u, up)
-            for o in (cap, edge):
-                human.skin_to_bone(o, arm, f"upperarm_{side}")
-                aim.append(o)
-    return [plate, rim, boss, gem, belt, clasp], aim
+            plate_k = petal_plate(f"pauldron_{side}{k}", (0.078 - 0.004 * k) * u, 0.05 * u, math.radians(200), 5, metal, collection)
+            edge_mat = trim
+            # +X of the plate (its open side) faces out from the body.
+            spin = Matrix.Rotation(math.atan2(0.0, sgn) if sgn > 0 else math.pi, 4, "Z")
+            plate_k.data.transform(spin)
+            placed(plate_k, s0 + down * (0.012 + 0.03 * k) * u + up * (0.035 - 0.012 * k) * u + out_ * 0.01 * u, up)
+            human.skin_to_bone(plate_k, arm, f"upperarm_{side}")
+            aim.append(plate_k)
+        knob = sphere(f"pauldron_knob_{side}", s0 + up * 0.088 * u + out_ * 0.012 * u, 0.012 * u, edge_mat, collection)
+        human.skin_to_bone(knob, arm, f"upperarm_{side}")
+        aim.append(knob)
+    return [plate, rim, boss, gem, belt, clasp, plate_rim], aim
 
 
 # ── C2: dhoti and uttariya ──────────────────────────────────────────────────
