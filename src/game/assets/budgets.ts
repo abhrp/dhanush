@@ -19,8 +19,11 @@ export const BUDGETS = {
   atlasPageSide: 4096,
   /** What Begin waits for before the first rendered-art duel: its drawn atlas pages and the sounds (not the music, which streams). */
   beginWait: 4 * MB,
-  /** Everything one duel downloads for its art (every pass of its atlases, preferred format): plan G6. */
-  perDuel: 6 * MB,
+  /**
+   * Everything one duel downloads for its art (every pass of its atlases, preferred format): plan G6.
+   * 8 MB since the character redesign, whose archers carry more detail (the user's call, C9).
+   */
+  perDuel: 8 * MB,
 } as const;
 
 export interface SiteFile {

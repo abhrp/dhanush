@@ -92,7 +92,7 @@ describe("budgets", () => {
       undefined,
       [{ name: "white vs bay", atlases: ["horse-white", "horse-bay"] }, { name: "vs nobody", atlases: ["horse-grey"] }],
     );
-    // 4 MB of normals once, not twice (which would be over the 6 MB a duel may download).
+    // 4 MB of normals once, not twice (which would count 8 MB).
     expect(r.failures).toEqual(["vs nobody: atlas horse-grey not built"]);
     expect(r.lines.some((l) => l.includes("heaviest duel (white vs bay)") && l.includes("4.0 MB"))).toBe(true);
   });
