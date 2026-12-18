@@ -3,6 +3,7 @@ import type { ArcherDef } from "@/game/data/archers";
 import { FX_ATLAS, type ArtPart, type ArtSet } from "@/game/data/art";
 import { GROUND_Y, type Side } from "../../layout";
 import { CHARIOT_MAX_SPEED, lodged, stuckFade, type Fighter, type StuckArrow } from "../../sim";
+import { woundBlood, woundSeed, type WoundBlood } from "../wound";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath, ArrowSprites } from "./arrows";
 import { twin, type Atlas } from "./atlas";
@@ -149,12 +150,21 @@ export class ChariotActor {
   /** The rendered archer: arms, head and bow by aim (frames, with their anchors), and the live string. */
   private archer: { body: Sprite; aim: Sprite; frames: Texture[]; anchors: AimAnchors[]; string: Graphics } | null = null;
   /** His death (I7), once its atlas is in: the clip, its rate, and the chest anchor in each frame (local px). */
-  private fall: { sprite: Sprite; frames: Texture[]; fps: number; chest: { x: number; y: number }[] } | null = null;
+  private fall: { sprite: Sprite; frames: Texture[]; fps: number; chest: { x: number; y: number }[]; turn: number[] } | null = null;
+  /** The ground's direction in the wounds' frame (from straight down): blood runs that way. */
+  private woundDown = 0;
   /** How this archer is falling: by the clip, or (its atlas not in when he fell) by the lean. */
   private falling: "clip" | "lean" | null = null;
   /** Arrows stuck in the chariot (local space) and in the body (leaning with it). */
   private readonly chariotArrows = new Graphics();
   private readonly bodyArrows = new Graphics();
+  /**
+   * The wounds' blood, kept on him: clipped to his rendered figure (the body,
+   * and the arms and head, each by its own mask; the fall alone while he
+   * falls), so a wound where the arrow met his outline never shows in the air.
+   */
+  private readonly blood = { body: new Graphics(), arms: new Graphics() };
+  private bloodMasks: { body: Sprite; arms: Sprite } | null = null;
   private readonly chariotStuck = new Container();
   /** The same, as rendered arrows once the fx atlas is in. */
   private stuckSprites: { chariot: ArrowSprites; body: ArrowSprites } | null = null;
@@ -168,7 +178,7 @@ export class ChariotActor {
     parts.horses.art.addChild(this.team.pole, this.team.horses); // the pole runs between them, hidden but for its ends
     lean.archer.addChild(parts.archer.view);
     lean.arms.addChild(parts.arms.view);
-    lean.wounds.addChild(this.bodyArrows);
+    lean.wounds.addChild(this.blood.body, this.blood.arms, this.bodyArrows);
     this.chariotStuck.addChild(this.chariotArrows);
     for (const c of Object.values(lean)) {
       c.pivot.set(LEAN_PIVOT.x, LEAN_PIVOT.y);
@@ -209,9 +219,14 @@ export class ChariotActor {
     const pose: FighterPose = fighterPose(f, wind);
     this.root.position.set(f.x, GROUND_Y);
     this.root.scale.set(f.facing, 1);
-    const clip = this.playFall(f, simTime);
-    const lean = clip ? 0 : archerLean(f, simTime);
+    const lean = archerLean(f, simTime);
     for (const c of Object.values(this.lean)) c.rotation = lean;
+    const clip = this.playFall(f, simTime); // (turns the wounds itself)
+    if (clip) {
+      this.lean.archer.rotation = 0;
+      this.lean.arms.rotation = 0;
+    }
+    this.woundDown = -this.lean.wounds.rotation;
 
     const { parts } = this;
     const ratha = this.buildRatha();
@@ -331,6 +346,9 @@ export class ChariotActor {
     if (!atlas) return false;
     const body = frameSprite(atlas, "body");
     this.parts.archer.art.addChild(body);
+    const bodyMask = frameSprite(atlas, "body");
+    this.parts.archer.art.addChild(bodyMask);
+    this.blood.body.setMask({ mask: bodyMask, channel: "alpha" });
     const { manifest } = atlas;
     const names = manifest.animations.aim.frames;
     const anchors = names.map((n) => {
@@ -346,6 +364,11 @@ export class ChariotActor {
     aim.scale.set(1 / manifest.scale);
     const string = new Graphics();
     this.parts.arms.art.addChild(string, aim);
+    const armsMask = new Sprite(frames[0]);
+    armsMask.scale.set(1 / manifest.scale);
+    this.parts.arms.art.addChild(armsMask);
+    this.blood.arms.setMask({ mask: armsMask, channel: "alpha" });
+    this.bloodMasks = { body: bodyMask, arms: armsMask };
     this.archer = { body, aim, frames, anchors, string };
     return true;
   }
@@ -357,17 +380,21 @@ export class ChariotActor {
     if (!atlas || !atlas.manifest.animations.fall) return false;
     const { manifest } = atlas;
     const names = manifest.animations.fall.frames;
-    const chest = names.map((n) => {
+    const point = (n: string, k: string) => {
       const fr = manifest.frames[n];
-      const a = fr.anchors?.chest ?? fr.pivot;
+      const a = fr.anchors?.[k] ?? fr.pivot;
       return { x: (a[0] - fr.pivot[0]) / manifest.scale, y: (a[1] - fr.pivot[1]) / manifest.scale };
-    });
+    };
+    const chest = names.map((n) => point(n, "chest"));
+    // The trunk's turn in each frame (pelvis to chest), from where it stood.
+    const trunk = names.map((n, i) => Math.atan2(chest[i].y - point(n, "pelvis").y, chest[i].x - point(n, "pelvis").x));
+    const turn = trunk.map((a) => a - trunk[0]);
     const frames = atlas.animation("fall");
     const sprite = new Sprite(frames[0]);
     sprite.scale.set(1 / manifest.scale);
     sprite.visible = false;
     this.parts.archer.art.addChild(sprite);
-    this.fall = { sprite, frames, fps: manifest.animations.fall.fps, chest };
+    this.fall = { sprite, frames, fps: manifest.animations.fall.fps, chest, turn };
     return true;
   }
 
@@ -386,6 +413,14 @@ export class ChariotActor {
         this.fall!.sprite.visible = false;
         this.archer!.body.visible = true;
         this.parts.arms.art.visible = true;
+        const masks = this.bloodMasks!;
+        const body = this.archer!.body;
+        masks.body.texture = body.texture;
+        masks.body.anchor.copyFrom(body.anchor);
+        masks.body.scale.copyFrom(body.scale);
+        this.blood.body.setMask({ mask: masks.body, channel: "alpha" });
+        this.blood.arms.visible = true;
+        lean.wounds.pivot.set(LEAN_PIVOT.x, LEAN_PIVOT.y);
         lean.wounds.position.set(LEAN_PIVOT.x, LEAN_PIVOT.y);
         this.root.removeChild(lean.wounds);
         this.root.addChildAt(lean.wounds, this.root.getChildIndex(this.chariotStuck) + 1); // where it was
@@ -405,8 +440,19 @@ export class ChariotActor {
     fl.sprite.visible = true;
     this.archer!.body.visible = false;
     this.parts.arms.art.visible = false;
-    const d = { x: fl.chest[i].x - fl.chest[0].x, y: fl.chest[i].y - fl.chest[0].y };
-    lean.wounds.position.set(LEAN_PIVOT.x + d.x, LEAN_PIVOT.y + d.y);
+    // The blood keeps to his trunk as he falls, under his head and arms as they come
+    // in front of it (the clip's mask pass); without it, to his whole figure.
+    const mask = this.bloodMasks!.body;
+    const trunk = twin(t, "mask");
+    mask.texture = trunk ?? t;
+    mask.anchor.copyFrom(fl.sprite.anchor);
+    mask.scale.copyFrom(fl.sprite.scale);
+    this.blood.body.setMask({ mask, channel: trunk ? "red" : "alpha" });
+    this.blood.arms.visible = false;
+    // The wounds (and the arrows in them) ride on his trunk: carried with the chest, turned with it.
+    lean.wounds.pivot.set(fl.chest[0].x, fl.chest[0].y);
+    lean.wounds.position.set(fl.chest[i].x, fl.chest[i].y);
+    lean.wounds.rotation = fl.turn[i];
     if (this.root.getChildIndex(lean.wounds) > this.root.getChildIndex(this.parts.chariot.view)) {
       this.root.removeChild(lean.wounds);
       this.root.addChildAt(lean.wounds, this.root.getChildIndex(this.parts.chariot.view)); // behind the car, with him
@@ -426,6 +472,13 @@ export class ChariotActor {
     const g = aimGeometry(a.anchors[index], rotation, pose.power);
     a.aim.position.set(g.pivot.x, g.pivot.y);
     a.aim.rotation = rotation;
+    const m = this.bloodMasks?.arms;
+    if (m) {
+      m.texture = a.aim.texture;
+      m.anchor.copyFrom(a.aim.anchor);
+      m.position.copyFrom(a.aim.position);
+      m.rotation = rotation;
+    }
     const nocked = f.nock <= 0 && f.fallenAt === null;
     const s = a.string.clear();
     s.moveTo(g.tipA.x, g.tipA.y);
@@ -542,6 +595,8 @@ export class ChariotActor {
   private drawStuck(f: Fighter, shooter: ArcherDef, stuck: readonly StuckArrow[], simTime: number, wounds: boolean): void {
     const c = this.chariotArrows.clear();
     const b = this.bodyArrows.clear();
+    const onBody = this.blood.body.clear();
+    const onArms = this.blood.arms.clear();
     const fx = this.atlases.get(FX_ATLAS);
     if (fx && !this.stuckSprites) {
       this.stuckSprites = { chariot: new ArrowSprites(fx), body: new ArrowSprites(fx) };
@@ -563,9 +618,9 @@ export class ChariotActor {
         continue;
       }
       if (wounds) {
-        const drip = Math.min(16, (simTime - s.at) * 9);
-        b.circle(lx, ly, 3.2).fill({ color: 0x6e080c, alpha: 0.9 });
-        b.moveTo(lx, ly).lineTo(lx + 0.6, ly + drip).stroke({ width: 2, color: 0x6e080c, alpha: 0.8, cap: "round" });
+        const w = woundBlood(woundSeed(s.at, s.dx, s.y), simTime - s.at, this.woundDown);
+        paintWound(onBody, lx, ly, w);
+        if (this.bloodMasks && onArms.visible) paintWound(onArms, lx, ly, w);
       }
       if (!lodged(s, f, simTime)) continue; // worked loose: the arrow layer draws it falling
       if (sp) sp.body.add(lx, ly, angle, shooter.banner, true);
@@ -580,4 +635,15 @@ export class ChariotActor {
     for (const p of Object.values(this.parts)) p.destroy();
     this.root.destroy({ children: true });
   }
+}
+
+/** A wound's blood (render/wound.ts) at (x, y): the soak, the trickle tapering as it runs, its bead. */
+function paintWound(g: Graphics, x: number, y: number, w: WoundBlood): void {
+  for (const o of w.blots) g.circle(x + o.x, y + o.y, o.r).fill({ color: w.color, alpha: o.alpha });
+  for (let i = 1; i < w.run.length; i++) {
+    const a = w.run[i - 1];
+    const b = w.run[i];
+    g.moveTo(x + a.x, y + a.y).lineTo(x + b.x, y + b.y).stroke({ width: b.w, color: w.color, alpha: 0.9, cap: "round" });
+  }
+  if (w.bead) g.circle(x + w.bead.x, y + w.bead.y, w.bead.r).fill({ color: w.color, alpha: 0.95 });
 }

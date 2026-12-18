@@ -542,8 +542,10 @@ export class WebglRenderer implements WorldRenderer {
         .then(async () => {
           for (const n of lateAtlases(scene)) {
             await this.ensureAtlas(n);
-            // A death is lit like the archer it replaces: its normal maps too.
-            if (on && n !== ASTRA_ATLAS) await this.atlases.get(n)?.loadPass("normal").catch((e: unknown) => console.warn(`Normal maps of ${n}:`, e));
+            if (n === ASTRA_ATLAS) continue;
+            // A death: its trunk mask (the blood keeps to it), and lit like the archer it replaces, its normal maps.
+            await this.atlases.get(n)?.loadPass("mask").catch((e: unknown) => console.warn(`Mask of ${n}:`, e));
+            if (on) await this.atlases.get(n)?.loadPass("normal").catch((e: unknown) => console.warn(`Normal maps of ${n}:`, e));
           }
         });
     }

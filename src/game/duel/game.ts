@@ -17,7 +17,8 @@ import { BLOOD_RGB, Fx, type BurstOptions } from "./fx";
 import type { SoundName, SoundSink } from "./sfx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./layout";
 import { AstraFx, CALM_FLASH, drawAstraTitle, drawFoeInvocation, drawInvocation } from "./render/astras";
-import { bodyPointToWorld } from "./render/fighter";
+import { archerLean, bodyPointToWorld } from "./render/fighter";
+import { dripsBy, woundSeed, woundTip } from "./render/wound";
 import { FallbackRenderer } from "./render/fallback";
 import { drawHitboxes } from "./render/hitboxes";
 import type { WorldRenderer } from "./render/renderer";
@@ -155,7 +156,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   /** Intended aim before sway, for the current draw. */
   let intended: { angle: number; power: number } | null = null;
   let dustTimer = 0;
-  let dripTimer = 0;
+  /** Drops each wound has let fall (render/wound.ts dripsBy). */
+  let dripped = new WeakMap<object, number>();
   let shake = 0;
   let flash = 0;
   let endTimer = 0;
@@ -418,9 +420,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         // The fallen archer: a heavier spray, and a pool spreading under the chariot.
         const loser = sim.fighters[opponentOf(e.winner)];
         const chest = aimPointOf(loser.side, loser.x);
-        spill(chest.x, chest.y, 40, {
+        spill(chest.x, chest.y, 20, {
           // Up and back, never forward over his charioteer.
-          dir: -Math.PI / 2 - loser.facing * 0.75, spread: 1.2, speed: 220, gravity: 900, life: 3, size: 3.2,
+          dir: -Math.PI / 2 - loser.facing * 0.75, spread: 0.7, speed: 220, gravity: 900, life: 3, size: 3,
           stainBand: [GROUND_Y + 2, GROUND_Y + 40],
         });
         if (bloodLevel() === "full") fx.stain(loser.x - loser.facing * 30, GROUND_Y + 10, 4, 0.6, 34);
@@ -440,8 +442,11 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
           const facing = sim.fighters[opponentOf(e.shooter)].facing;
           const stainBand: [number, number] = [GROUND_Y - 2, GROUND_Y + 45];
           const on = Math.cos(e.angle) * facing > 0 ? Math.PI - e.angle : e.angle;
-          spill(e.x, e.y, 24, { dir: on, spread: 1.1, speed: 260, gravity: 900, life: 3, size: 3, stainBand });
-          spill(e.x, e.y, 10, { dir: -Math.PI / 2 - facing * 0.7, spread: 1.0, speed: 120, gravity: 900, life: 3, size: 2.5, stainBand });
+          // A tight jet along the arrow's path (few large drops, many fine ones), a little
+          // fine spatter thrown back up, and blood welling out that falls almost at once.
+          spill(e.x, e.y, 14, { dir: on, spread: 0.45, speed: 300, gravity: 900, life: 3, size: 2.6, stainBand });
+          spill(e.x, e.y, 6, { dir: -Math.PI / 2 - facing * 0.7, spread: 0.8, speed: 140, gravity: 900, life: 3, size: 1.6, stainBand });
+          spill(e.x, e.y, 5, { dir: Math.PI / 2 - facing * 0.4, spread: 0.6, speed: 50, gravity: 900, life: 3, size: 3, stainBand });
           fx.burst(e.x, e.y, 6, ["#fff1c1"], { dir: back, spread: 1.8, speed: 200, life: 0.15, size: 2, kind: "spark" });
           shake = Math.max(shake, 6);
         } else if (e.zone === "guard") {
@@ -484,19 +489,28 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     }
   }
 
-  /** Fresh wounds keep dripping for a few seconds. */
-  function bleed(dt: number): void {
+  /**
+   * Fresh wounds drip: each drop gathers at the front of the wound's trickle
+   * and falls from there, quickly at first, then further apart. Not once he
+   * has fallen (the rendered fall moves him where the sim cannot follow; the
+   * pool under the car takes over).
+   */
+  function bleed(): void {
     if (bloodLevel() !== "full") return;
-    dripTimer -= dt;
-    if (dripTimer > 0) return;
-    dripTimer = 0.35;
     for (const s of sim.stuck) {
-      if (s.zone !== "body" || s.on === "ground" || sim.time - s.at > 6) continue;
+      if (s.zone !== "body" || s.on === "ground") continue;
       const f = sim.fighters[s.on];
-      const p = bodyPointToWorld(f, s.dx, s.y + 6, sim.time);
+      if (f.fallenAt !== null) continue;
+      const seed = woundSeed(s.at, s.dx, s.y);
+      const n = dripsBy(seed, sim.time - s.at);
+      if (n <= (dripped.get(s) ?? 0)) continue;
+      dripped.set(s, n);
+      const tip = woundTip(seed, sim.time - s.at, -archerLean(f, sim.time));
+      const p = bodyPointToWorld(f, s.dx + tip.x * f.facing, s.y + tip.y, sim.time);
+      // It lets go of the bead with no speed of its own, and carries the chariot's.
       fx.burst(p.x, p.y, 1, BLOOD, {
-        dir: Math.PI / 2, spread: 0.3, speed: 30, gravity: 900, life: 3, size: 2.2, kind: "drop",
-        stainBand: [GROUND_Y + 2, GROUND_Y + 20],
+        dir: Math.PI / 2, spread: 0.1, speed: 8, gravity: 900, life: 3, size: 2.6, kind: "drop",
+        stainBand: [GROUND_Y + 2, GROUND_Y + 20], carry: f.vx,
       });
     }
   }
@@ -668,6 +682,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       shake = 0;
       flash = 0;
       endTimer = 0;
+      dripped = new WeakMap();
       endDelay = END_DELAY;
       ended = false;
       silenced = false;
@@ -716,7 +731,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       drift += sim.air.wind * scaled * 0.9;
       kickUpDust(scaled);
-      bleed(scaled);
+      bleed();
       for (const f of Object.values(sim.fighters)) {
         options.sound?.hooves?.(f.side, silenced ? 0 : Math.abs(f.vx), ((f.x / STAGE_W) * 2 - 1) * 0.7, f.horses);
       }
@@ -829,7 +844,8 @@ function drawWindGauge(g: CanvasRenderingContext2D, wind: number, peak: number):
   g.fill();
 }
 
-const BLOOD = ["#7a0a0f", "#9b111e", "#5c0609", "#b3141f"];
+/** Fresh blood: deep crimson, never bright red. */
+const BLOOD = ["#7c0a10", "#8e0d15", "#5e0709", "#6b080d"];
 const BLOOD_LOW = ["#4a0608", "#5c0609"];
 /** With blood off, a strike throws up dust and a glint from the armour. */
 const NO_BLOOD = ["#d9c7a3", "#bfa77a", "#fff1c1"];

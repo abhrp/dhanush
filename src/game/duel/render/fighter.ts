@@ -1,4 +1,5 @@
 import type { ArcherDef } from "../../data/archers";
+import { woundBlood, woundSeed } from "./wound";
 import { GROUND_Y, LOCAL } from "../layout";
 import { lodged, type Fighter, type StuckArrow } from "../sim";
 import { poleEnd, poleRest } from "./pole";
@@ -153,20 +154,30 @@ export function drawBodyArrows(
       if (inBody) drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
       continue;
     }
-    // Wound: a dark blot and a trickle that lengthens for a few seconds.
-    const age = simTime - s.at;
-    const drip = Math.min(16, age * 9);
-    g.fillStyle = "rgba(110,8,12,0.9)";
-    g.beginPath();
-    g.arc(lx, ly, 3.2, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = "rgba(110,8,12,0.8)";
-    g.lineWidth = 2;
+    // The wound's blood (render/wound.ts): soaking in, running down toward the ground.
+    const w = woundBlood(woundSeed(s.at, s.dx, s.y), simTime - s.at, -archerLean(f, simTime));
+    const rgb = `${(w.color >> 16) & 255},${(w.color >> 8) & 255},${w.color & 255}`;
+    for (const o of w.blots) {
+      g.fillStyle = `rgba(${rgb},${o.alpha})`;
+      g.beginPath();
+      g.arc(lx + o.x, ly + o.y, o.r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = `rgba(${rgb},0.9)`;
     g.lineCap = "round";
-    g.beginPath();
-    g.moveTo(lx, ly);
-    g.lineTo(lx + 0.6, ly + drip);
-    g.stroke();
+    for (let i = 1; i < w.run.length; i++) {
+      g.lineWidth = w.run[i].w;
+      g.beginPath();
+      g.moveTo(lx + w.run[i - 1].x, ly + w.run[i - 1].y);
+      g.lineTo(lx + w.run[i].x, ly + w.run[i].y);
+      g.stroke();
+    }
+    if (w.bead) {
+      g.fillStyle = `rgba(${rgb},0.95)`;
+      g.beginPath();
+      g.arc(lx + w.bead.x, ly + w.bead.y, w.bead.r, 0, Math.PI * 2);
+      g.fill();
+    }
     if (inBody) drawArrowShape(g, lx, ly, angle, fletch, 38, 7);
   }
   g.restore();

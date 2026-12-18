@@ -535,7 +535,100 @@ def pose_fall(f, k):
         human.rotate_world(arm, b, r)
     move_world("pelvis", k.get("drop", (0, 0, 0)))
     arm.pose.bones["pelvis"].keyframe_insert("location", frame=f)
-    human.key_pose(arm, f, set(k["turns"]) | {"neck_01", "head"})
+    human.key_pose(arm, f, set(k["turns"]))
+
+
+def simulate_head(f0, idle_neck, idle_head):
+    """
+    Key the neck and head of the fall frame by frame from physics, not by hand.
+
+    The head is a pendulum on the neck (pivot at the base of the neck, its mass
+    at the middle of the skull), carried by the chest as the keys move it. It
+    feels gravity and the neck base's acceleration (dropping, the head goes light;
+    landing, it is thrown down), and lags the chest's turns (the arrow throws the
+    chest back, so the head first stays where it was, then whips back). The neck
+    muscles hold it as he is struck, then let go within a few frames; after that
+    only the neck's tissues damp it, until it reaches the end of its range, the
+    chin on the chest. Rolls to the side the same way, after the chest.
+    """
+    fps, sub = scene.render.fps, 24
+    dt = 1.0 / fps
+    rest = arm.data.bones
+    scale = mw.to_scale()[0]
+    stature = ((rest["head"].tail_local.z - rest["foot_l"].head_local.z) * scale) * 1.06  # BU, the ankle to the crown
+    metres = 1.75 / stature  # BU to metres: a man of 1.75 m
+
+    def head_centre():
+        pb = arm.pose.bones["head"]
+        return mw @ ((pb.head + pb.tail) / 2)
+
+    track = []  # per frame: chest pitch, chest roll, neck base (m)
+    for i in range(FALL_FRAMES + 1):
+        scene.frame_set(f0 + min(i, FALL_FRAMES - 1))
+        up = (mw.to_3x3() @ arm.pose.bones["spine_03"].matrix.to_3x3() @ Vector((0, 1, 0))).normalized()
+        base = mw @ arm.pose.bones["neck_01"].head
+        if i == 0:
+            d = head_centre() - base
+            reach = d.length * metres
+            # The skull's mass sits in front of the spine (why a sleeper's head nods forward).
+            offset = math.atan2(d.x, d.z) - math.atan2(up.x, up.z) + math.atan2(0.025, reach)
+        track.append((math.atan2(up.x, up.z), math.atan2(-up.y, up.z), base * metres))
+
+    def at(i, k):
+        """Frame i's value k, and its first and second derivative, by finite differences."""
+        a, b, c = track[max(0, i - 1)][k], track[i][k], track[min(len(track) - 1, i + 1)][k]
+        return b, (c - a) / (2 * dt), (c - 2 * b + a) / (dt * dt)
+
+    g = 9.81
+    TONE = 0.3  # s: a dying man's neck holds a moment before it goes
+    gyr = 0.09  # the skull's radius of gyration, m
+    G = reach / (reach * reach + gyr * gyr)
+    FLEX, EXTEND, SIDE = math.radians(50), math.radians(-45), math.radians(35)  # the neck's range from his stance
+
+    def limit(x, v, lo, hi):
+        if x > hi:
+            return -1500 * (x - hi) - 40 * v
+        if x < lo:
+            return -1500 * (x - lo) - 40 * v
+        return 0.0
+
+    pitch = roll = vp = vr = 0.0
+    out = []
+    for i in range(FALL_FRAMES):
+        chest, _, chest_acc = at(i, 0)
+        side, _, side_acc = at(i, 1)
+        base = track[i][2]
+        prev, nxt = track[max(0, i - 1)][2], track[min(FALL_FRAMES, i + 1)][2]
+        acc = (nxt - 2 * base + prev) / (dt * dt)
+        out.append((pitch, roll))
+        for _ in range(sub):
+            t = i * dt
+            tone = 300 * math.exp(-t / TONE)  # the neck's muscles, letting go
+            k = tone + 3  # what the tissues alone give back
+            c = 2 * 0.7 * math.sqrt(k) + 3
+            phi = chest + offset + pitch
+            psi = side + roll
+            # Gravity and the base's acceleration, along the swing (forward +x, up +z).
+            swing = G * (-acc.x * math.cos(phi) + (g + acc.z) * math.sin(phi))
+            sway = G * (g + acc.z) * math.sin(psi) * math.cos(phi) + G * acc.y * math.cos(psi)
+            ap = swing - chest_acc - k * pitch - c * vp + limit(pitch, vp, EXTEND, FLEX)
+            ar = sway - side_acc - k * roll - c * vr + limit(roll, vr, -SIDE, SIDE)
+            h = dt / sub
+            vp += ap * h
+            vr += ar * h
+            pitch += vp * h
+            roll += vr * h
+    for i, (p, r) in enumerate(out):
+        # Shared by the two joints of the neck: the lower takes a little less.
+        for b, idle, share in (("neck_01", idle_neck, 0.45), ("head", idle_head, 0.55)):
+            m = mw.to_3x3().normalized() @ rest[b].matrix_local.to_3x3()
+            turn_ = human.world_rot((0, 1, 0), math.degrees(p * share)) @ human.world_rot((1, 0, 0), math.degrees(r * share))
+            pb = arm.pose.bones[b]
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = (m.inverted() @ turn_ @ m).to_quaternion() @ idle
+            pb.keyframe_insert("rotation_quaternion", frame=f0 + i)
+    print("chest", " ".join(f"{math.degrees(track[i][0] + offset):.0f}" for i in range(FALL_FRAMES)))
+    print("head", " ".join(f"{math.degrees(p):.0f}/{math.degrees(r):.0f}" for p, r in out))
 
 
 if FALL:
@@ -570,23 +663,26 @@ if FALL:
     arm.pose.bones["head"].rotation_quaternion = idle_head
     human.key_pose(arm, F0, {"neck_01", "head"})
 
-    def key_body(f, pelvis, s1, s2, s3, neck, head, thigh, calf, drop):
+    def key_body(f, pelvis, s1, s2, s3, thigh, calf, drop, roll):
         pose_fall(f, {"turns": {
             "pelvis": turn("pelvis", pelvis), "spine_01": turn("spine_01", s1), "spine_02": turn("spine_02", s2),
-            "spine_03": turn("spine_03", s3), "neck_01": turn("neck_01", neck, 6), "head": turn("head", head, 10),
+            "spine_03": turn("spine_03", s3, roll),
             "thigh_l": turn("thigh_l", thigh), "thigh_r": turn("thigh_r", thigh * 0.85),
             "calf_l": turn("calf_l", calf), "calf_r": turn("calf_r", calf * 0.9),
         }, "drop": drop})
 
-    # (frame, pelvis, spine 1-3, neck, head, thigh, calf, pelvis drop): leaning back is negative.
+    # (frame, pelvis, spine 1-3, thigh, calf, pelvis drop, chest roll): leaning back is negative.
+    # The arrow arches him back; as he goes limp the pelvis rolls back and the spine
+    # rounds forward over it, as a body does slumping into a seat. The neck and head
+    # are not keyed: simulate_head (below) hangs them from the chest.
     KEYS = [
-        (3, -4, -6, -8, -10, -12, -22, 0, 0, (-0.03, 0, 0.0)),  # struck: thrown back, head snapped
-        (7, -6, -4, -6, -6, -4, -8, -12, 18, (-0.04, 0, -0.04)),  # the knees start to go
-        (13, -10, -5, -6, -4, 6, 10, -48, 70, (-0.08, 0, -0.17)),  # buckling, sinking
-        (19, -18, -8, -7, -3, 20, 30, -78, 105, (-0.12, 0, -0.30)),  # down, back against the staff
-        (23, -20, -9, -8, -2, 28, 44, -84, 110, (-0.13, 0, -0.35)),  # lands: the deepest, the head lolls
-        (27, -19, -8, -7, -2, 24, 38, -82, 108, (-0.13, 0, -0.33)),  # a small settle back up
-        (FALL_FRAMES - 1, -21, -10, -9, -3, 30, 48, -84, 110, (-0.13, 0, -0.35)),  # still, chin on his chest
+        (3, -4, -6, -8, -10, 0, 0, (-0.03, 0, 0.0), 0),  # struck: thrown back, arched
+        (7, -6, -4, -5, -4, -12, 18, (-0.04, 0, -0.04), 1),  # the knees start to go
+        (13, -12, -1, 3, 5, -48, 70, (-0.08, 0, -0.17), 3),  # buckling, sinking, the back rounding
+        (19, -20, 4, 8, 10, -78, 105, (-0.12, 0, -0.30), 5),  # down, slumped against the staff
+        (23, -24, 6, 10, 12, -84, 110, (-0.13, 0, -0.35), 6),  # lands: the deepest
+        (27, -22, 5, 9, 11, -82, 108, (-0.13, 0, -0.33), 6),  # a small settle back up
+        (FALL_FRAMES - 1, -24, 6, 10, 12, -84, 110, (-0.13, 0, -0.345), 6),  # still
     ]
     for (df, *k) in KEYS:
         key_body(F0 + df, *k)
@@ -634,6 +730,8 @@ if FALL:
                 if kp.co.x >= F0:
                     kp.interpolation = "BEZIER" if not fc.data_path.endswith("hide_render") else "CONSTANT"
 
+    simulate_head(F0, idle_neck, idle_head)
+
     # Anchors on the body, for the deciding arrow and the camera.
     fall_anchors = []
     for name, bone in (("pelvis", "pelvis"), ("chest", "spine_03"), ("head", "head")):
@@ -651,9 +749,13 @@ if FALL:
     c_fall = kit.part("fall", scene)
     whole = [torso, armour, sash, dhoti, quiver, necklace, *v2_body, upper, *crown_parts, *([jewel] if jewel else []), *beard,
              *extras.values(), *v2_aim, *[o for o in dress.objects if o.name.startswith(("fletch", "armlet", "bracelet", "bow")) or (not V2 and o.name.startswith("kundala"))]]
+    # The mask pass: red where his trunk shows (head, arms, hair and crown black, so whatever
+    # passes in front of it hides it), for keeping the blood of his wounds on his trunk.
+    trunk = {torso, armour, sash, dhoti, quiver, necklace, *v2_body}
     for o in dict.fromkeys(whole):  # each once
         if o.name not in c_fall.objects:
             c_fall.objects.link(o)
+        o["mask"] = (1.0, 0.0, 0.0) if o in trunk else (0.0, 0.0, 0.0)
         if o.type == "MESH" and o.parent is arm:
             human.cut_below(o, CAR_FLOOR_Z)  # nothing shows under the car
     for o in (*fall_anchors, pivot_body, arm, wrist_l, wrist_r, pole_l, pole_r):

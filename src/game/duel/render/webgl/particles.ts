@@ -41,7 +41,8 @@ export class ParticleLayer {
         const pool = sprites[i % sprites.length];
         if (p.kind === "drop") {
           // Stretched along its flight, longer the faster it goes.
-          const stretch = 1 + Math.min(1.5, Math.hypot(p.vx, p.vy) / 300);
+          // Fine drops are specks; the large ones show their shape.
+          const stretch = 1 + Math.min(1.5, Math.hypot(p.vx, p.vy) / 300) * Math.min(1, p.size / 2.5);
           pool.next(p.x, p.y, p.size * 1.6, c.tint, alpha, Math.atan2(p.vy, p.vx), stretch);
         } else if (p.kind === "chip") {
           pool.next(p.x, p.y, p.size * 2.2, c.tint, alpha, p.life * 14 + i);
@@ -95,13 +96,16 @@ export class StainLayer {
 
   update(stains: readonly Stain[]): void {
     let sum = 0;
-    for (const s of stains) sum += s.r;
+    for (const s of stains) sum += s.r + (s.stretch ?? 1);
     const sig = `${stains.length}:${sum.toFixed(1)}`;
     if (sig === this.signature) return;
     this.signature = sig;
     const g = this.shapes.clear();
     if (!this.frames.length) {
-      for (const s of stains) g.ellipse(s.x, s.y, s.r, s.r * 0.35).fill({ color: `rgb(${s.rgb})`, alpha: s.alpha });
+      for (const s of stains) {
+        const k = s.stretch ?? 1;
+        g.ellipse(s.x + (s.dir ?? 1) * s.r * (k - 1) * 0.5, s.y, s.r * k, s.r * 0.35).fill({ color: `rgb(${s.rgb})`, alpha: s.alpha });
+      }
       return;
     }
     const sprites = this.splats.children as Sprite[];
@@ -116,9 +120,11 @@ export class StainLayer {
       }
       sp.texture = this.frames[k % this.frames.length];
       sp.visible = true;
-      sp.position.set(s.x, s.y);
+      const st = s.stretch ?? 1;
+      sp.position.set(s.x + (s.dir ?? 1) * s.r * (st - 1) * 0.5, s.y);
       const w = (s.r * 2.3) / sp.texture.width;
-      sp.scale.set(k % 2 ? w : -w, w * 0.35);
+      // A slanting drop's splat is drawn out the way it was going.
+      sp.scale.set((st > 1.15 ? (s.dir ?? 1) : k % 2 ? 1 : -1) * w * st, w * 0.35);
       sp.tint = new Color(`rgb(${s.rgb})`).toNumber();
       sp.alpha = Math.min(1, s.alpha * 1.25);
     });
