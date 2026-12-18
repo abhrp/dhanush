@@ -904,6 +904,24 @@ export function drawAstraTitle(
   g.restore();
 }
 
+let titlesWarm = false;
+
+/**
+ * Shape and rasterise every astra's title once, off screen, so the first
+ * one shown in a duel doesn't stall a frame (Devanagari shaping with a
+ * glow took ~40 ms the first time on a slow CPU). Call it while the
+ * introduction is on screen; it runs once per page.
+ */
+export function warmAstraTitles(defs: readonly AstraDef[]): void {
+  if (titlesWarm || typeof document === "undefined") return;
+  titlesWarm = true;
+  const g = document.createElement("canvas").getContext("2d");
+  if (!g) return;
+  g.canvas.width = STAGE_W;
+  g.canvas.height = 140;
+  for (const def of defs) drawAstraTitle(g, def, "Strike him to break the mantra, or answer with it", 1);
+}
+
 function hexA(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a))})`;

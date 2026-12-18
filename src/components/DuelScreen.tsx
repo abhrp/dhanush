@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS, HEROES, isHero, type HeroId } from "@/game/data/archers";
-import { ASTRA, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
+import { ASTRA, ASTRAS, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
 import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS, sentences } from "@/game/data/duels";
 import { cueAt, voiceLine } from "@/game/data/voice";
@@ -19,6 +19,7 @@ import { createDuelGame, type BloodLevel, type DuelEvent, type DuelGame, type Du
 import { STAGE_H, STAGE_W, aimPointOf, shoulderOf, type Side } from "@/game/duel/layout";
 import { SOUND_LENGTH, playSound, type SoundName, type SoundSink } from "@/game/duel/sfx";
 import { FieldBed } from "@/game/duel/ambience";
+import { warmAstraTitles } from "@/game/duel/render/astras";
 import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, RECORDED, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
 import { HITS_TO_WIN, MAX_SPEED } from "@/game/duel/sim";
@@ -91,6 +92,13 @@ export default function DuelScreen() {
   const engineRef = useRef<Engine<DuelEvent> | null>(null);
   const gameRef = useRef<DuelGame | null>(null);
   const [status, setStatus] = useState<Status>("choose");
+  // While the introduction is read: the HUD's astra titles shaped once, off screen (G8.4).
+  useEffect(() => {
+    if (status !== "intro") return;
+    const t = window.setTimeout(() => warmAstraTitles(ASTRAS), 300);
+    return () => window.clearTimeout(t);
+  }, [status]);
+
   const [score, setScore] = useState({ player: 0, enemy: 0 });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
