@@ -4,7 +4,7 @@ assets): build a rigged human, tint its skin, split its body into sprite
 layers, dress it, pose it by world-space rotations, and place it in the
 game. Shared by archer.py and the charioteers.
 
-MPFB must be installed in Blender (see README: art pipeline). A human is
+MPFB must be installed in Blender (see GUIDE.md: art pipeline). A human is
 built in MPFB's own space (facing -Y, feet on the ground, about 2 units
 tall), dressed there, then the rig is turned, scaled and moved into the
 game's space, everything else following it.
@@ -27,7 +27,7 @@ def mpfb():
     try:
         from bl_ext.user_default.mpfb.services.humanservice import HumanService
     except ImportError as e:
-        raise SystemExit("MPFB is not installed in Blender: see README (art pipeline)") from e
+        raise SystemExit("MPFB is not installed in Blender: see GUIDE.md (art pipeline)") from e
     return HumanService
 
 
