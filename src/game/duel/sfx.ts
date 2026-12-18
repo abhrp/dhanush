@@ -254,12 +254,17 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     g.gain.linearRampToValueAtTime(0.25, t + 0.06);
     g.gain.setValueAtTime(0.22, t + 0.9);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+    // The whinny's flutter: a gain of 1 ± 0.1 before the envelope, so the
+    // envelope's fade takes it down too (added to the envelope itself it
+    // outlasted the fade and the sound ended on a click).
     const trem = v.ctx.createOscillator();
     trem.frequency.value = 22;
+    const flutter = v.ctx.createGain();
+    flutter.gain.value = 1;
     const depth = v.ctx.createGain();
     depth.gain.value = 0.1;
-    trem.connect(depth).connect(g.gain);
-    osc.connect(g).connect(f);
+    trem.connect(depth).connect(flutter.gain);
+    osc.connect(flutter).connect(g).connect(f);
     osc.start(t);
     trem.start(t);
     osc.stop(t + 1.3);

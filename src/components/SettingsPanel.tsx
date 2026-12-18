@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BloodLevel } from "@/game/duel/game";
 import type { Quality } from "@/game/duel/render/quality";
 import type { VolumeGroup, Volumes } from "@/game/engine/audio";
@@ -79,11 +79,20 @@ export function SettingsPanel({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
+  // Focus goes back to what opened the panel (the Settings button) when it
+  // closes. Taken at the first render, before autoFocus moves it to Done;
+  // given back on closing rather than in an effect's cleanup, which React's
+  // development double-mount would also run, just after autoFocus.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  const close = useCallback(() => {
+    onClose();
+    opener?.focus?.();
+  }, [onClose, opener]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.stopPropagation();
-        onClose();
+        close();
       } else if (e.code === "Tab" && dialog.current) {
         // A modal dialog: Tab and Shift+Tab go round its own controls.
         const stops = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
@@ -100,14 +109,11 @@ export function SettingsPanel({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
-  // Focus goes back to what opened the panel (the Settings button) when it
-  // closes. Taken at the first render, before autoFocus moves it to Done.
-  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
-  useEffect(() => () => opener?.focus?.(), [opener]);
+  }, [close]);
+
 
   return (
-    <div className={styles.settingsBackdrop} onClick={onClose}>
+    <div className={styles.settingsBackdrop} onClick={close}>
       <div
         ref={dialog}
         className={styles.settings}
@@ -214,7 +220,7 @@ export function SettingsPanel({
             </label>
           ))}
         </fieldset>
-        <button className={styles.button} onClick={onClose} autoFocus>
+        <button className={styles.button} onClick={close} autoFocus>
           Done
         </button>
       </div>

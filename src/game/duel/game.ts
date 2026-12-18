@@ -16,7 +16,7 @@ import { solveAim, tracePath } from "./ballistics";
 import { BLOOD_RGB, Fx, type BurstOptions } from "./fx";
 import type { SoundName, SoundSink } from "./sfx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf, shoulderOf, type Side } from "./layout";
-import { AstraFx, drawAstraTitle, drawFoeInvocation, drawInvocation } from "./render/astras";
+import { AstraFx, CALM_FLASH, drawAstraTitle, drawFoeInvocation, drawInvocation } from "./render/astras";
 import { bodyPointToWorld } from "./render/fighter";
 import { FallbackRenderer } from "./render/fallback";
 import { drawHitboxes } from "./render/hitboxes";
@@ -108,6 +108,8 @@ export interface DuelGame extends Game<DuelEvent> {
     score: [number, number];
     /** Blood stains on the ground (tests of the blood setting). */
     bloodStains: number;
+    /** The whole-screen flash of the killing blow (drawn at 0.6 of it). */
+    flash: number;
     particles: number;
     arrows: number;
     draw: { angle: number; power: number } | null;
@@ -396,7 +398,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
           stainBand: [GROUND_Y + 2, GROUND_Y + 40],
         });
         if (bloodLevel() === "full") fx.stain(loser.x - loser.facing * 30, GROUND_Y + 10, 4, 0.6, 34);
-        flash = 1;
+        // Drawn at 0.6 of this; with Reduce flashes, no brighter than an astra's (CALM_FLASH).
+        flash = options.reduceFlashes ? CALM_FLASH / 0.6 : 1;
         shake = 10;
       }
       if (e.type === "hit") {
@@ -598,6 +601,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         pointer: { ...lastPointer },
         score: [sim.fighters.player.score, sim.fighters.enemy.score],
         bloodStains: fx.stains.filter((st) => st.rgb === BLOOD_RGB).length,
+        flash,
         particles: fx.particles.length,
         arrows: sim.arrows.length,
         /** The live simulation, for dev-only scripted checks. */

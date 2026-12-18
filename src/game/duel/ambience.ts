@@ -172,19 +172,24 @@ export class FieldBed {
     insects.connect(out);
     const cricket = ctx.createOscillator();
     cricket.frequency.value = 4400;
-    const trill = ctx.createGain();
-    trill.gain.value = 0;
-    const pulse = ctx.createGain();
-    pulse.gain.value = 0;
-    cricket.connect(trill).connect(pulse).connect(insects);
-    const trillLfo = ctx.createOscillator();
-    trillLfo.type = "square";
-    trillLfo.frequency.value = 28;
-    trillLfo.connect(trill.gain);
-    const pulseLfo = ctx.createOscillator();
-    pulseLfo.type = "square";
-    pulseLfo.frequency.value = 0.9;
-    pulseLfo.connect(pulse.gain);
+    // A gate is a gain of 0.5 plus a square wave of ±0.5: it opens (1) and
+    // shuts (0). (A gain is its value plus what drives it, so from 0 a ±1
+    // square would only flip the tone's polarity, never silence it.)
+    const gate = (hz: number) => {
+      const g = ctx.createGain();
+      g.gain.value = 0.5;
+      const lfo = ctx.createOscillator();
+      lfo.type = "square";
+      lfo.frequency.value = hz;
+      const half = ctx.createGain();
+      half.gain.value = 0.5;
+      lfo.connect(half).connect(g.gain);
+      return { g, lfo };
+    };
+    const trill = gate(28);
+    const pulse = gate(0.9);
+    cricket.connect(trill.g).connect(pulse.g).connect(insects);
+    const [trillLfo, pulseLfo] = [trill.lfo, pulse.lfo];
     for (const o of [cricket, trillLfo, pulseLfo]) {
       o.start();
       sources.push(o);

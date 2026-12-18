@@ -4,6 +4,7 @@ import { Input } from "../engine/input";
 import type { GameContext } from "../engine/types";
 import { createDuelGame, type BloodLevel, type DuelEvent } from "./game";
 import { STAGE_H, STAGE_W } from "./layout";
+import { CALM_FLASH } from "./render/astras";
 import type { SoundName } from "./sfx";
 
 describe("duel sounds", () => {
@@ -94,5 +95,27 @@ describe("duel sounds", () => {
     expect(stains("full")).toBeGreaterThan(0);
     expect(stains("low")).toBe(0);
     expect(stains("off")).toBe(0);
+  });
+
+  it("the killing blow's flash is no brighter than an astra's with Reduce flashes", () => {
+    const brightest = (reduceFlashes: boolean) => {
+      const events: DuelEvent[] = [];
+      const game = createDuelGame({ duel: FIRST_DUEL, slot: 10, seed: 2, reduceFlashes });
+      const ctx: GameContext<DuelEvent> = {
+        width: STAGE_W,
+        height: STAGE_H,
+        input: new Input(() => ({ x: 0, y: 0 })),
+        emit: (e) => events.push(e),
+      };
+      game.reset(ctx);
+      let most = 0;
+      for (let i = 0; i < 60 * 120 && !events.some((e) => e.type === "end"); i++) {
+        game.update(1 / 60, ctx);
+        most = Math.max(most, game.debug().flash);
+      }
+      return most * 0.6; // as the renderers draw it
+    };
+    expect(brightest(false)).toBeGreaterThan(0.5); // 0.6, less the frame's fade
+    expect(brightest(true)).toBeLessThanOrEqual(CALM_FLASH + 1e-9);
   });
 });
