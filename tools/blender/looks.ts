@@ -79,11 +79,60 @@ interface Variation {
   tintHair?: boolean;
   /** Skin tone (hue, saturation, value multipliers on MPFB's skin texture). */
   tone?: [number, number, number];
+  /** The redesigned look (docs/CHARACTER_PLAN.md, C0–C8): its costume, face and build replace the old. */
+  redesign?: Redesign;
+}
+
+/** What the redesign adds to a look (tools/blender/costume.py). */
+interface Redesign {
+  /** MPFB face targets that make his face his own. */
+  face: Target[];
+  tone: keyof typeof SKIN_TONES;
+  /** The shoulder cloth's colour. */
+  uttariya: string;
+  hairColour?: string;
+  hairStyle?: "wavy";
+  eyebrows?: string;
+  moustache?: "upturned" | "full";
+  tilak?: "line" | "urdhva" | "tripundra";
+  race?: { asian: number; caucasian: number; african: number };
+  /** Signatures (C7) and anything else archer.py reads: kavacha, kundala_glow, brahmin, eye_band, garland. */
+  extra?: Record<string, unknown>;
 }
 
 export const VARIATIONS: Record<ArcherId, Variation> = {
   // ── Pandava army ──
-  arjuna: { build: "hero", skin: "young", hair: "long01", crown: "kirita", armour: "gold", bow: "gandiva", tone: [0.49, 1.1, 0.78] },
+  arjuna: {
+    build: "hero",
+    skin: "young",
+    hair: "long01",
+    crown: "kirita",
+    armour: "gold",
+    bow: "gandiva",
+    tone: [0.49, 1.1, 0.78],
+    redesign: {
+      // A firm square jaw and chin, strong brows and cheekbones, a straight nose with a slight hump.
+      face: t({
+        "head-square": 0.5,
+        "chin-width-incr": 0.5,
+        "chin-prominent-incr": 0.35,
+        "chin-height-incr": 0.2,
+        "eyebrows-trans-down": 0.4,
+        "nose-scale-vert-incr": 0.25,
+        "nose-hump-incr": 0.2,
+        "l-cheek-bones-incr": 0.4,
+        "r-cheek-bones-incr": 0.4,
+      }),
+      tone: "dusky",
+      uttariya: "#e2852b",
+      hairColour: "#120d0a",
+      hairStyle: "wavy",
+      eyebrows: "eyebrow010",
+      moustache: "upturned",
+      tilak: "line",
+      race: { asian: 0.45, caucasian: 0.3, african: 0.25 },
+    },
+  },
   abhimanyu: { build: "youth", skin: "young", hair: "short03", crown: "band", armour: "gold", bow: "bamboo" },
   yudhishthira: { build: "standard", skin: "middleage", hair: "long01", crown: "mukut", armour: "gold", bow: "horn", beard: "short" },
   bhima: { build: "broad", skin: "young", hair: "short02", crown: "band", armour: "bronze", bow: "dark" },
@@ -119,6 +168,33 @@ export const VARIATIONS: Record<ArcherId, Variation> = {
 export function lookOf(id: ArcherId): Record<string, unknown> {
   const v = VARIATIONS[id];
   const a = ARCHERS[id];
+  const r = v.redesign;
+  if (r) {
+    const b = BUILDS_V2[v.build];
+    return {
+      costume: 2,
+      phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: r.race ?? { asian: 0.5, caucasian: 0.3, african: 0.2 }, ...b.phenotype },
+      targets: [...r.face, ...b.targets],
+      size: b.size,
+      skin: `${v.skin}_asian_male`,
+      hair: v.hair,
+      hair_colour: r.hairColour ?? (v.tintHair ? a.hair : null),
+      hair_style: r.hairStyle ?? null,
+      eyebrows: r.eyebrows ?? "eyebrow001",
+      tone: SKIN_TONES[r.tone],
+      robe: a.robe,
+      trim: a.trim,
+      uttariya: r.uttariya,
+      armour: v.armour,
+      crown: v.crown,
+      bow: v.bow,
+      beard: v.beard ?? null,
+      moustache: r.moustache ?? null,
+      tilak: r.tilak ?? null,
+      gem: !!v.gem,
+      ...r.extra,
+    };
+  }
   return {
     phenotype: { gender: 1.0, cupsize: 0.5, firmness: 0.5, race: { asian: 0.5, caucasian: 0.3, african: 0.2 }, ...BUILDS[v.build] },
     skin: `${v.skin}_asian_male`,
