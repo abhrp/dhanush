@@ -2,6 +2,7 @@
   "name": "dhanush",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "dev": "next dev",
     "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/sw/versions.ts && next build",
@@ -11,8 +12,8 @@
     "test:watch": "vitest",
     "bench": "node scripts/bench.mjs",
     "pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/pack/pack.ts",
-    "predev": "node scripts/copy-transcoders.mjs",
-    "prebuild": "node scripts/copy-transcoders.mjs",
+    "predev": "node scripts/copy-transcoders.mjs && node scripts/notices.mjs",
+    "prebuild": "node scripts/copy-transcoders.mjs && node scripts/notices.mjs",
     "budgets": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/budget/check.ts",
     "smoke": "node tools/smoke/smoke.mjs out",
     "art:test-chariot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/blender/test-chariot.ts",

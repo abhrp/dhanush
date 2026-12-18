@@ -1,8 +1,10 @@
 # Credits
 
-Every asset in Dhanush is free to use: CC0, CC-BY or OFL. Each one is
-listed here with its source, its author, its licence and what was changed.
-An asset not listed here was made for this project.
+Every third-party asset in Dhanush is free to use: CC0, CC-BY or OFL. Each
+one is listed here with its source, its author, its licence and what was
+changed. An asset not listed here was made for this project and is all
+rights reserved (see LICENSE). Third-party software shipped with the game is
+listed, with its licence, in THIRD_PARTY_NOTICES.txt on the site.
 
 ## Music
 
