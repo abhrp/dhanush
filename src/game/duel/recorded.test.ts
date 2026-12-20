@@ -51,9 +51,9 @@ describe("astra recordings", () => {
     expect(OVER_SYNTH.has("shoot")).toBe(false); // the bow's recordings replace its synth
   });
 
-  it("duck the music most for Brahmastra", () => {
-    const levels = Object.values(DUCK_UNDER) as number[];
-    expect(Math.min(...levels)).toBe(DUCK_UNDER.brahma);
+  it("duck the music most for two Brahmastras meeting, then for one landing", () => {
+    const levels = (Object.values(DUCK_UNDER) as number[]).sort((a, b) => a - b);
+    expect(levels.slice(0, 2)).toEqual([DUCK_UNDER.cataclysm, DUCK_UNDER.brahma]);
     for (const l of levels) expect(l).toBeGreaterThan(0);
   });
 });

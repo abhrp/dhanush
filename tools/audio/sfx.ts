@@ -1,6 +1,7 @@
 /**
  * Recorded sound effects, cut from free sound libraries into small mono
- * MP3s in public/sfx (see CREDITS.md), in one command: `npm run sfx`.
+ * MP3s in public/sfx (see CREDITS.md), in one command: `npm run sfx`
+ * (or only some of them: `npm run sfx -- astra-cataclysm`).
  *
  * Sources are fetched into .art/sources and checked against their MD5
  * (tools/blender/sources.ts); each sound is one take cut from a longer
@@ -76,6 +77,50 @@ export const CUTS: Record<string, Cut> = {
   "grunt-3": { source: "yelling_sounds.zip", member: "yelling sounds/3grunt5.wav", trim: true, fadeOut: 0.1, peak: -4 },
 };
 
+/** A sound built from several recordings: each slowed or quickened, placed and levelled, in one long reverberant tail. */
+interface Mix {
+  source: SourceName;
+  length: number;
+  fadeOut: number;
+  peak: number;
+  layers: {
+    member: string;
+    /** Playback rate: below 1 it is slower and deeper. */
+    rate: number;
+    /** Seconds into the mix. */
+    at: number;
+    /** dB. */
+    gain: number;
+    /** Swells in backwards. */
+    reverse?: boolean;
+    /** Keep only what is below this (Hz). */
+    lowpass?: number;
+  }[];
+}
+
+export const MIXES: Record<string, Mix> = {
+  // Two Brahmastras meet: the sky cracks, the blast rolls out far below its recorded pitch, and the
+  // earth grinds open under the field (all CC0: lentikula's lightning, Kenney's explosions).
+  "astra-cataclysm": {
+    source: SPELLS, length: 7.5, fadeOut: 2.2, peak: -1,
+    layers: [
+      // The crack itself, sharp and at once; everything after it is slowed.
+      { member: blast("explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04"), rate: 0.8, at: 0, gain: 5 },
+      { member: spell("Lightning Spell Impact 5_s06"), rate: 1, at: 0, gain: 3 },
+      { member: spell("Lightning Spell Impact 5_s06"), rate: 0.62, at: 0, gain: -2 },
+      { member: spell("Lightning Spell Impact 3_s06"), rate: 0.45, at: 0.06, gain: -5 },
+      { member: blast("low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04"), rate: 0.42, at: 0.02, gain: 3 },
+      { member: blast("low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04"), rate: 0.3, at: 1.1, gain: 1 },
+      { member: blast("explosion_crunch_003_48kHz_16bit_1.55s_4b973e9c_s04"), rate: 0.5, at: 0.05, gain: -4 },
+      // The earth tearing: crunches slowed until they are rock, running on as the crack does.
+      { member: blast("explosion_crunch_004_48kHz_16bit_1.98s_b6838d5c_s04"), rate: 0.34, at: 0.7, gain: -3, lowpass: 1600 },
+      { member: blast("explosion_crunch_002_48kHz_16bit_1.26s_e0852ce0_s04"), rate: 0.4, at: 1.5, gain: -3, lowpass: 1400 },
+      { member: blast("explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04"), rate: 0.28, at: 2.3, gain: -6, lowpass: 1000 },
+      { member: blast("explosion_crunch_004_48kHz_16bit_1.98s_b6838d5c_s04"), rate: 0.24, at: 3.2, gain: -8, lowpass: 700 },
+    ],
+  },
+};
+
 const OUT = "public/sfx";
 
 function ffmpeg(args: string[]): string {
@@ -89,14 +134,32 @@ function peakOf(file: string): number {
   return Number(m[1]);
 }
 
-const dir = await ensureSources([...new Set(Object.values(CUTS).map((c) => c.source))]);
+function unpack(archive: string, member: string, to: string): void {
+  execFileSync("sh", ["-c", `bsdtar -xOf "$0" "$1" > "$2"`, archive, member, to]);
+}
+
+/** Level a WAV to a peak and write it as a sound of the game. */
+function publish(name: string, wav: string, peak: number): void {
+  const gain = peak - peakOf(wav);
+  const out = join(OUT, `${name}.mp3`);
+  ffmpeg(["-i", wav, "-af", `volume=${gain.toFixed(2)}dB`, "-c:a", "libmp3lame", "-b:a", "96k", out]);
+  console.log(`${out}  (${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB)`);
+}
+
+const only = process.argv.slice(2);
+for (const n of only) if (!(n in CUTS) && !(n in MIXES)) throw new Error(`no sound called ${n}`);
+const wanted = <T>(all: Record<string, T>) => Object.entries(all).filter(([n]) => !only.length || only.includes(n));
+const cuts = wanted(CUTS);
+const mixes = wanted(MIXES);
+
+const dir = await ensureSources([...new Set([...cuts, ...mixes].map(([, c]) => c.source))]);
 const work = mkdtempSync(join(tmpdir(), "dhanush-sfx-"));
 mkdirSync(OUT, { recursive: true });
 try {
-  for (const [name, c] of Object.entries(CUTS)) {
+  for (const [name, c] of cuts) {
     const archive = join(dir, c.source);
     const raw = join(work, `${name}.src`);
-    if (c.member) execFileSync("sh", ["-c", `bsdtar -xOf "$0" "$1" > "$2"`, archive, c.member, raw]);
+    if (c.member) unpack(archive, c.member, raw);
     else execFileSync("cp", [archive, raw]);
     const cut = join(work, `${name}.wav`);
     const filters = ["aformat=channel_layouts=mono", "aresample=44100"];
@@ -106,10 +169,35 @@ try {
     else if (c.fadeOut) filters.push(`areverse,afade=t=in:d=${c.fadeOut},areverse`);
     const span = [...(c.start !== undefined ? ["-ss", String(c.start)] : []), ...(c.length ? ["-t", String(c.length)] : [])];
     ffmpeg([...span, "-i", raw, "-af", filters.join(","), cut]); // seek before the input: the fades count from the cut
-    const gain = (c.peak ?? -2) - peakOf(cut);
-    const out = join(OUT, `${name}.mp3`);
-    ffmpeg(["-i", cut, "-af", `volume=${gain.toFixed(2)}dB`, "-c:a", "libmp3lame", "-b:a", "96k", out]);
-    console.log(`${out}  (${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB)`);
+    publish(name, cut, c.peak ?? -2);
+  }
+  for (const [name, m] of mixes) {
+    const inputs: string[] = [];
+    const chains = m.layers.map((l, i) => {
+      const raw = join(work, `${name}-${i}.src`);
+      unpack(join(dir, m.source), l.member, raw);
+      inputs.push("-i", raw);
+      const f = ["aformat=channel_layouts=mono", "aresample=44100", `asetrate=${Math.round(44100 * l.rate)}`, "aresample=44100"];
+      if (l.reverse) f.push("areverse");
+      if (l.lowpass) f.push(`lowpass=f=${l.lowpass}`);
+      f.push(`volume=${l.gain}dB`, `adelay=${Math.round(l.at * 1000)}`);
+      return `[${i}:a]${f.join(",")}[l${i}]`;
+    });
+    const all = m.layers.map((_, i) => `[l${i}]`).join("");
+    const master = [
+      `amix=inputs=${m.layers.length}:normalize=0:duration=longest`,
+      "aecho=0.8:0.75:97|173|311|523:0.35|0.28|0.22|0.16", // the field answering, off hills and armies
+      "bass=g=5:f=70",
+      "highpass=f=24",
+      "acompressor=threshold=-16dB:ratio=3.5:attack=4:release=260",
+      "apad",
+      `atrim=0:${m.length}`,
+      `afade=t=out:st=${m.length - m.fadeOut}:d=${m.fadeOut}`,
+    ];
+    const mixed = join(work, `${name}.wav`);
+    // Float until it is levelled: the layers together pass full scale.
+    ffmpeg([...inputs, "-filter_complex", `${chains.join(";")};${all}${master.join(",")}[out]`, "-map", "[out]", "-c:a", "pcm_f32le", mixed]);
+    publish(name, mixed, m.peak);
   }
 } finally {
   rmSync(work, { recursive: true, force: true });

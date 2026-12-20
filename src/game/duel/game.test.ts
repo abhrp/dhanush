@@ -3,9 +3,11 @@ import { FIRST_DUEL } from "../data/duels";
 import { Input } from "../engine/input";
 import type { GameContext } from "../engine/types";
 import { createDuelGame, endSlowMo, type BloodLevel, type DuelEvent } from "./game";
-import { STAGE_H, STAGE_W } from "./layout";
+import { solveAim } from "./ballistics";
+import { STAGE_H, STAGE_W, aimPointOf, shoulderOf } from "./layout";
 import { CALM_FLASH } from "./render/astras";
 import type { SoundName } from "./sfx";
+import { MAX_SPEED } from "./sim";
 
 describe("duel sounds", () => {
   it("after the death call only the conch and the horses sound, through the slow-motion ending", () => {
@@ -117,6 +119,36 @@ describe("duel sounds", () => {
     };
     expect(brightest(false)).toBeGreaterThan(0.5); // 0.6, less the frame's fade
     expect(brightest(true)).toBeLessThanOrEqual(CALM_FLASH + 1e-9);
+  });
+});
+
+describe("two Brahmastras meeting", () => {
+  it("has a sound of its own, tells the UI the chariots are held, and is gone on a new round", () => {
+    const played: SoundName[] = [];
+    const events: DuelEvent[] = [];
+    const game = createDuelGame({ duel: FIRST_DUEL, slot: 10, seed: 1, sound: { play: (name) => played.push(name) } });
+    const ctx: GameContext<DuelEvent> = {
+      width: STAGE_W,
+      height: STAGE_H,
+      input: new Input(() => ({ x: 0, y: 0 })),
+      emit: (e) => events.push(e),
+    };
+    game.reset(ctx);
+    const { sim } = game.debug();
+    for (const side of ["player", "enemy"] as const) {
+      const from = shoulderOf(side, sim.fighters[side].x);
+      const to = aimPointOf(side === "player" ? "enemy" : "player", sim.fighters[side === "player" ? "enemy" : "player"].x);
+      sim.fire(side, solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, sim.air)!, MAX_SPEED, "brahma");
+    }
+    for (let i = 0; i < 60; i++) game.update(1 / 60, ctx);
+    expect(played.filter((n) => n === "cataclysm")).toHaveLength(1);
+    expect(played).not.toContain("brahma"); // not the sound of one landing, nor of a lesser clash
+    expect(played).not.toContain("thunder");
+    expect(events.filter((e) => e.type === "held")).toHaveLength(1);
+    expect(sim.fighters.player.held).toBe(true);
+    game.reset(ctx);
+    expect(game.debug().sim.fighters.player.held).toBe(false);
+    expect(game.debug().sim.earthSplitAt).toBeNull();
   });
 });
 

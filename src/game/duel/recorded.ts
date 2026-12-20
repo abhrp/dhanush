@@ -53,6 +53,8 @@ export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
     { sample: "astra-blast", gain: 0.5, delay: 0.05 },
     { sample: "astra-fire", gain: 0.4, delay: 0.25 },
   ],
+  // Two Brahmastras meeting: the loudest thing in the game.
+  cataclysm: [{ sample: "astra-cataclysm", gain: 1.15 }],
   // A real shankha; the far army's is lower and softer. Levels (RMS of the sound with its gain,
   // measured in the G7 mix): conch -19 dB, under Brahmastra's -16; the far conch -24; horses -27;
   // a grunt -25, under the bow's release (-22).
@@ -68,7 +70,7 @@ export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
  * (Sammohanastra's chord, Brahmastra's swell), with real fire, water, wind
  * and thunder in them.
  */
-export const OVER_SYNTH: ReadonlySet<SoundName> = new Set(["fire", "rain", "deluge", "gust", "gale", "radiance", "thunder", "brahma"]);
+export const OVER_SYNTH: ReadonlySet<SoundName> = new Set(["fire", "rain", "deluge", "gust", "gale", "radiance", "thunder", "brahma", "cataclysm"]);
 
 /**
  * Play a game sound's recordings. Returns whether they stand in for the
@@ -105,6 +107,7 @@ export const DUCK_UNDER: Partial<Record<SoundName, number>> = {
   serpent: 0.6,
   thunder: 0.45,
   brahma: 0.25,
+  cataclysm: 0.06,
 };
 
 /** The hoofbeat loop for a chariot speed (px/s): which stride, how loud, how fast. */

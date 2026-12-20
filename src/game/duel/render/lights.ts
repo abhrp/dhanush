@@ -82,6 +82,22 @@ export const LIGHTS: Record<TimeOfDay, LightRig> = {
   },
 };
 
+/** Between two rigs (their lights blended, the key's direction turned from one to the other). */
+export function mixRig(a: LightRig, b: LightRig, k: number): LightRig {
+  const n = (x: number, y: number) => x + (y - x) * k;
+  const v = (x: Vec3, y: Vec3): Vec3 => [n(x[0], y[0]), n(x[1], y[1]), n(x[2], y[2])];
+  return {
+    sky: v(a.sky, b.sky),
+    ground: v(a.ground, b.ground),
+    key: { dir: norm(v(a.key.dir, b.key.dir)), colour: v(a.key.colour, b.key.colour) },
+    rim: v(a.rim, b.rim),
+    shadow: {
+      drop: n(a.shadow.drop, b.shadow.drop), skew: n(a.shadow.skew, b.shadow.skew),
+      alpha: n(a.shadow.alpha, b.shadow.alpha), contact: n(a.shadow.contact, b.shadow.contact),
+    },
+  };
+}
+
 /** The light (a colour multiplier) on a surface with normal `n` (unit), as the lighting shader computes it. */
 export function lightAt(rig: LightRig, n: Vec3): [number, number, number] {
   const up = n[1] * 0.5 + 0.5;

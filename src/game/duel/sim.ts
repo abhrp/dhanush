@@ -41,11 +41,14 @@ export const TEAM_DRIVE: readonly { max: number; accel: number; drag: number }[]
   { max: 165, accel: 700, drag: 1250 },
   { max: CHARIOT_MAX_SPEED, accel: CHARIOT_ACCEL, drag: CHARIOT_BRAKE },
 ];
+/** A chariot whose wheels the split earth holds (DuelSim.earthSplitAt): no driving, and it stops almost at once. */
+const HELD_DRIVE = TEAM_DRIVE[0];
 /** A horse falling jolts the chariot: it keeps only this much of its speed. */
 export const HORSE_LURCH = 0.7;
 
-/** This chariot's driving, by its team. */
-export function driveOf(f: Pick<Fighter, "horses">): (typeof TEAM_DRIVE)[number] {
+/** This chariot's driving, by its team, or none while the earth holds its wheels. */
+export function driveOf(f: Pick<Fighter, "horses" | "held">): (typeof TEAM_DRIVE)[number] {
+  if (f.held) return HELD_DRIVE;
   return TEAM_DRIVE[Math.max(0, Math.min(TEAM_DRIVE.length - 1, f.horses))];
 }
 const MAX_STUCK = 80;
@@ -228,6 +231,8 @@ export interface Fighter {
   /** Horses still in the team (4 to start, 0 stranded), and arrows the team has taken. */
   horses: number;
   horseHits: number;
+  /** The split earth holds the wheels: nothing moves this chariot for the rest of the duel. */
+  held: boolean;
   /** Seconds left in a trance or stun: can't shoot or drive. */
   stun: number;
   /** Seconds left unable to shoot (burning, soaked bowstring, laid-down arms). */
@@ -247,6 +252,8 @@ export type SimEvent =
   | { type: "astra"; side: Side; astra: AstraId; phase: "split" | "burst"; x: number; y: number; struck: boolean }
   /** `by` (loosed by `side`) met and destroyed the opponent's `astra` in the air. */
   | { type: "countered"; side: Side; by: AstraId; astra: AstraId; x: number; y: number }
+  /** Two Brahmastras met: the earth splits under both chariots and holds them (follows their `countered`). */
+  | { type: "cataclysm"; x: number; y: number }
   | { type: "score"; player: number; enemy: number }
   /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
   | { type: "horse"; side: Side; killed: boolean; left: number }
@@ -270,6 +277,8 @@ export class DuelSim {
   stuck: StuckArrow[] = [];
   winner: Side | null = null;
   time = 0;
+  /** Sim time two Brahmastras met and the earth split, or null. It stays split for the rest of the duel. */
+  earthSplitAt: number | null = null;
   /** Events since the last drain(). */
   private events: SimEvent[] = [];
   private nextId = 1;
@@ -304,6 +313,7 @@ export class DuelSim {
       fallenAt: null,
       horses: TEAM_SIZE,
       horseHits: 0,
+      held: false,
       stun: 0,
       disarm: 0,
       afflicted: null,
@@ -400,6 +410,7 @@ export class DuelSim {
           removed.add(c.a.id);
           removed.add(c.b.id);
           this.events.push({ type: "countered", side: winner.side, by: winner.astra!, astra: loser.astra!, x: c.x, y: c.y });
+          if (winner.astra === "brahma" && loser.astra === "brahma") this.splitEarth(c.x, c.y);
         }
         continue; // otherwise gods' weapons pass each other by
       }
@@ -429,6 +440,13 @@ export class DuelSim {
       this.arrows.push(...this.born);
       this.born = [];
     }
+  }
+
+  /** Brahmastra has met Brahmastra: the earth cracks open and holds both chariots where they stand. */
+  private splitEarth(x: number, y: number): void {
+    this.earthSplitAt ??= this.time;
+    for (const f of Object.values(this.fighters)) f.held = true;
+    this.events.push({ type: "cataclysm", x, y });
   }
 
   /** Nagastra: turns toward the head once it is close. */
@@ -531,7 +549,7 @@ export class DuelSim {
         break;
       case "vayavya":
         sweepSky();
-        target.vx = -target.facing * VAYAVYA_PUSH;
+        if (!target.held) target.vx = -target.facing * VAYAVYA_PUSH; // not even a gale lifts wheels out of the split earth
         afflict(VAYAVYA_STUN, 0);
         this.windBoost = { value: this.fighters[arrow.side].facing * VAYAVYA_WIND, until: this.time + VAYAVYA_WIND_TIME };
         break;
@@ -718,10 +736,10 @@ export class DuelSim {
 
 /** Accelerate toward the driving intent, brake when idle, stop at the track ends. */
 export function driveChariot(f: Fighter, dt: number): void {
-  // With every horse fallen the chariot is stranded: driving does nothing, though
+  // Held by the split earth, nothing moves it. With every horse fallen the chariot is stranded: driving does nothing, though
   // a force (Vayavyastra's gale) can still shove it, and it grinds to a stop.
   const team = driveOf(f);
-  const move = f.horses > 0 ? Math.max(-1, Math.min(1, f.move)) : 0;
+  const move = f.horses > 0 && !f.held ? Math.max(-1, Math.min(1, f.move)) : 0;
   const target = move * team.max;
   // Faster than the team can pull (a gale, a horse just fallen): it slows as if coasting.
   const rate = move !== 0 && Math.abs(f.vx) <= team.max ? team.accel : team.drag;

@@ -113,6 +113,8 @@ export default function DuelScreen() {
   const [horses, setHorses] = useState({ player: TEAM_SIZE, enemy: TEAM_SIZE });
   const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
+  /** The earth has split (two Brahmastras met) and holds both chariots. */
+  const [held, setHeld] = useState(false);
   const [kit, setKit] = useState<KitEntry[]>([]);
   const [chosen, setChosen] = useState<AstraId | null>(null);
   /** The hero whose journey is being played. */
@@ -224,6 +226,7 @@ export default function DuelScreen() {
       onEvent: (e) => {
         if (e.type === "score") setScore({ player: e.player, enemy: e.enemy });
         if (e.type === "horse") setHorses((h) => ({ ...h, [e.side]: e.left }));
+        if (e.type === "held") setHeld(true);
         if (e.type === "astras") {
           setKit(e.kit);
           setChosen(e.selected);
@@ -477,6 +480,7 @@ export default function DuelScreen() {
     gameRef.current?.configure({ duel: JOURNEYS[heroRef.current][lvl - 1], slot: lvl, seed: urlOverrides().seed });
     setScore({ player: 0, enemy: 0 });
     setHorses({ player: TEAM_SIZE, enemy: TEAM_SIZE });
+    setHeld(false);
     setKit([]);
     setChosen(null);
     setResult(null);
@@ -597,6 +601,11 @@ export default function DuelScreen() {
         const h = aimPointOf(foe.side, foe.x);
         me.nock = 0;
         return sim.fire(side, solveAim(s.x, s.y, h.x, h.y, MAX_SPEED, sim.air) ?? 0, MAX_SPEED, id);
+      },
+      // Both sides loose an astra at once, to meet in the air (captures of clashes and the cataclysm).
+      __meet: (mine: AstraId = "brahma", his: AstraId = mine) => {
+        const w = window as unknown as { __astra(id: AstraId, side: Side): boolean };
+        return w.__astra(mine, "player") && w.__astra(his, "enemy");
       },
       // An ordinary arrow into the middle of the foe's team (captures of horses falling, I4).
       __team: (side: Side = "player") => {
@@ -779,7 +788,7 @@ export default function DuelScreen() {
 
       {status !== "intro" && status !== "choose" && (
         <div className={styles.hud}>
-          <Tally name={hero.name} hits={score.player} horses={horses.player} side="left" />
+          <Tally name={hero.name} hits={score.player} horses={horses.player} held={held} side="left" />
           <div className={styles.hudButtons}>
             {status === "playing" && (
               <button className={styles.pauseButton} onClick={pause} aria-label="Pause">
@@ -818,7 +827,7 @@ export default function DuelScreen() {
               ⚙
             </button>
           </div>
-          <Tally name={foe.name} hits={score.enemy} horses={horses.enemy} side="right" />
+          <Tally name={foe.name} hits={score.enemy} horses={horses.enemy} held={held} side="right" />
         </div>
       )}
 
@@ -850,8 +859,8 @@ export default function DuelScreen() {
 
       {status === "playing" && (
         <div className={styles.drive}>
-          <DriveButton label="Drive left" dir={-1} game={gameRef} stranded={horses.player === 0} />
-          <DriveButton label="Drive right" dir={1} game={gameRef} stranded={horses.player === 0} />
+          <DriveButton label="Drive left" dir={-1} game={gameRef} stuck={held ? "the earth holds the wheels" : horses.player === 0 ? "stranded: no horses" : null} />
+          <DriveButton label="Drive right" dir={1} game={gameRef} stuck={held ? "the earth holds the wheels" : horses.player === 0 ? "stranded: no horses" : null} />
         </div>
       )}
 
@@ -1116,20 +1125,20 @@ function DriveButton({
   label,
   dir,
   game,
-  stranded,
+  stuck,
 }: {
   label: string;
   dir: number;
   game: React.RefObject<DuelGame | null>;
-  /** All his horses have fallen: the buttons stay (to read the state) but dim. */
-  stranded: boolean;
+  /** Why he can't drive (horses all fallen, or the split earth), or null: the buttons stay (to read the state) but dim. */
+  stuck: string | null;
 }) {
   const stop = () => game.current?.setMove(0);
   return (
     <button
-      className={`${styles.driveButton} ${stranded ? styles.driveStranded : ""}`}
-      aria-label={stranded ? `${label} (stranded: no horses)` : label}
-      aria-disabled={stranded}
+      className={`${styles.driveButton} ${stuck ? styles.driveStranded : ""}`}
+      aria-label={stuck ? `${label} (${stuck})` : label}
+      aria-disabled={!!stuck}
       // For touch: keyboards drive with A D or the arrows, and a click must
       // not leave focus here, where Space would no longer draw the bow.
       tabIndex={-1}
@@ -1148,7 +1157,7 @@ function DriveButton({
   );
 }
 
-function Tally({ name, hits, horses, side }: { name: string; hits: number; horses: number; side: "left" | "right" }) {
+function Tally({ name, hits, horses, held, side }: { name: string; hits: number; horses: number; held: boolean; side: "left" | "right" }) {
   return (
     <div className={`${styles.tally} ${side === "right" ? styles.tallyRight : ""}`}>
       <span className={styles.tallyName}>{name}</span>
@@ -1162,7 +1171,7 @@ function Tally({ name, hits, horses, side }: { name: string; hits: number; horse
         {Array.from({ length: TEAM_SIZE }, (_, i) => (
           <span key={i} className={i < horses ? styles.horse : styles.horseLost} />
         ))}
-        {horses === 0 && <span className={styles.stranded}>stranded</span>}
+        {held ? <span className={styles.stranded}>held fast</span> : horses === 0 && <span className={styles.stranded}>stranded</span>}
       </span>
     </div>
   );

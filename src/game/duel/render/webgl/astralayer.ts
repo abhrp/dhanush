@@ -426,6 +426,12 @@ export class AstraLayer {
       this.brahmaBurst(e, air);
       return true;
     }
+    if (e.astra === "brahma" && e.kind === "fireball" && e.phase === "split") {
+      // Fire leaping from the split earth: gone before it fills its flipbook's cell.
+      this.books.play("fireball_fire", e.x, e.y + 8, { scale: 0.42, blend: "add", tint: 0xff8a40, life: 0.5, fadeOut: 0.32, flipX: e.x % 2 > 1 });
+      this.books.play("flame_fire", e.x, e.y + 4, { scale: 0.5, squash: 0.85, blend: "add", tint: 0xff9a50, life: 1.5, fadeIn: 0.1, fadeOut: 0.9, alpha: 0.8 });
+      return true;
+    }
     if (e.astra === "brahma" && e.kind === "ring" && e.phase === "loose") {
       // At the bow: a corona swelling round the arrow as it leaves.
       const t = this.tex();
@@ -603,8 +609,10 @@ export class AstraLayer {
     // The shockwave: a flattened ring racing out across the ground.
     this.bloom(t.ring, e.x, GROUND_Y, 80, 36, 0xfff0c8, { life: 1.8, fadeIn: 0.02, fadeOut: 1.2, grow: 32 });
     this.shock.add(e.x, e.y, 900, 1.6, 22);
-    b.play("fireball_smoke", e.x, e.y + 20, { scale: 1.6, tint: air.smoke, fadeOut: 0.8 });
-    b.play("fireball_fire", e.x, e.y + 20, { scale: 1.4, blend: "add", tint: 0xfff0d0 });
+    // In the air, against a sky going dark, its cloud must be gone before it reaches the top of its cell.
+    const aloft = e.phase === "counter" ? { life: 0.75, fadeOut: 0.45 } : {};
+    b.play("fireball_smoke", e.x, e.y + 20, { scale: 1.6, tint: air.smoke, fadeOut: 0.8, ...aloft });
+    b.play("fireball_fire", e.x, e.y + 20, { scale: 1.4, blend: "add", tint: 0xfff0d0, ...aloft });
     for (const dir of [-1, 1]) {
       b.play("dust_smoke", e.x + dir * 40, GROUND_Y + 14, { scale: 1.2, tint: air.dust.colour, alpha: 0.9, flipX: dir < 0 });
     }

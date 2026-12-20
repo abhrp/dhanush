@@ -45,6 +45,17 @@ describe("flipbooks", () => {
     expect(books.count).toBe(0);
   });
 
+  it("ends a burst early when asked, never late", () => {
+    const books = new Flipbooks();
+    books.useAtlas(fakeAtlas());
+    books.play("burst", 0, 0, { life: 0.5 });
+    books.play("burst", 0, 0, { life: 9 });
+    books.update(0.6);
+    expect(books.count).toBe(1);
+    books.update(0.5);
+    expect(books.count).toBe(0);
+  });
+
   it("fades out at the end", () => {
     const books = new Flipbooks();
     books.useAtlas(fakeAtlas());

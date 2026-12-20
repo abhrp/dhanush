@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
 import { GROUND_Y, STAGE_H, STAGE_W } from "../../layout";
 import type { Atmosphere } from "../atmosphere";
+import { mixColour } from "../ember";
 import { DUST, STREAKS, dustX, wrap } from "../background";
 import type { Atlas } from "./atlas";
 
@@ -208,6 +209,15 @@ export class EnvLayer {
       this.motes.push({ sprite, x: rnd() * STAGE_W, y: 40 + rnd() * (STAGE_H - 80), speed: 0.6 + rnd() * 0.8, phase: rnd() * 6.28 });
     }
     this.front.addChild(this.frontDust, ...this.motes.map((m) => m.sprite));
+  }
+
+  /** The air under the ember sky (`k`, 0–1): its fog, dust, shafts and motes turn red. */
+  setEmber(k: number): void {
+    const { air } = this;
+    this.fog.tint = mixColour(air.fog.colour, 0x7c2a1a, k);
+    this.backDust.tint = this.frontDust.tint = mixColour(air.dust.colour, 0x7a4034, k);
+    if (this.rays) this.rays.tint = mixColour(air.raysColour, 0xff4a1a, k);
+    for (const m of this.motes) m.sprite.tint = mixColour(air.motes.colour, 0xff7a30, k);
   }
 
   update(time: number, drift: number, wind: number): void {

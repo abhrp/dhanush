@@ -4,7 +4,9 @@ import { SCORCH_RGB, type Fx } from "../fx";
 import { GROUND_Y, LOCAL, STAGE_W, aimPointOf } from "../layout";
 import type { Arrow, Fighter } from "../sim";
 import { drawAstraArrow } from "./astraArrows";
-import { rgbOf, type PointLight } from "./lights";
+import { EMBER_TIME } from "./ember";
+import { reachOf, SPLIT_TIME, type EarthSplit } from "./fissure";
+import { flicker, rgbOf, type PointLight } from "./lights";
 
 /*
  * Astra spectacle: fireballs, deluges, gales, blinding light, thunder and
@@ -32,7 +34,7 @@ export interface Effect {
   against?: AstraId;
 }
 
-/** When in an astra's life an effect plays: at the bow, on landing, meeting its counter, Aindra's split, a disc landing. */
+/** When in an astra's life an effect plays: at the bow, on landing, meeting its counter, Aindra's split (or the earth's, under Brahmastra), a disc landing. */
 export type EffectPhase = "loose" | "burst" | "counter" | "split" | "disc";
 
 interface ScreenFlash {
@@ -62,6 +64,9 @@ export const CALM_FLASH = 0.2;
  */
 export const FLASH_GAP = 0.34;
 
+/** Seconds the ground shakes as the earth splits. */
+const QUAKE_TIME = 3.2;
+
 export class AstraFx {
   private effects: Effect[] = [];
   private flashes: ScreenFlash[] = [];
@@ -72,6 +77,10 @@ export class AstraFx {
   private dim = 0;
   private brahmaInFlight = false;
   private calmFlashes = false;
+  /** The earth split by two Brahmastras meeting, for the rest of the duel. */
+  private earth: EarthSplit | null = null;
+  /** Fire still to burst from the split as it runs, by distance from its start. */
+  private vents: { x: number; d: number }[] = [];
   /** Real seconds since this AstraFx began, for spacing flashes. */
   private clock = 0;
   /** A flash asked for too soon after the last, shown when the gap has passed. */
@@ -248,6 +257,57 @@ export class AstraFx {
     this.shake = Math.max(this.shake, astra === "brahma" ? 16 : 10);
   }
 
+  /**
+   * Two Brahmastras have met at (x, y): a blinding light, then the sky turns
+   * ember red and the earth splits open from under them, for good.
+   */
+  cataclysm(x: number, y: number): void {
+    const n0 = this.effects.length;
+    this.add("brahma", x, y, 3.6, ASTRA.brahma.color);
+    this.tag(n0, "brahma", "counter");
+    this.fx.burst(x, y, 160, ["#ffffff", ...GOLD, "#ff6a10"], { speed: 680, life: 2.2, size: 5, gravity: 60, glow: true, jitter: 20 });
+    this.flash("#ffffff", 1, 0.36, 0.5); // blinding, and slow to clear
+    this.earth = { x, age: 0, seed: 1 + Math.floor(this.rng() * 1e6) };
+    this.vents = Array.from({ length: 11 }, (_, i) => ({ x: (i + 0.2 + this.rng() * 0.6) * (STAGE_W / 11), d: 0 }))
+      .map((v) => ({ ...v, d: Math.abs(v.x - x) }))
+      .sort((a, b) => a.d - b.d);
+    this.shake = 22;
+  }
+
+  /** The split earth, for renderers, or null. */
+  get earthSplit(): EarthSplit | null {
+    return this.earth;
+  }
+
+  /** How far the sky has turned ember red, 0–1. */
+  get ember(): number {
+    const k = Math.min(1, (this.earth?.age ?? 0) / EMBER_TIME);
+    return k * k * (3 - 2 * k);
+  }
+
+  /** The split runs on: fire and dust burst from it as it opens, then embers rise from it. */
+  private burnEarth(dt: number): void {
+    const s = this.earth;
+    if (!s) return;
+    s.age += dt;
+    const reach = reachOf(s.age);
+    while (this.vents.length && this.vents[0].d < reach) {
+      const { x } = this.vents.shift()!;
+      const y = GROUND_Y + 10;
+      const n0 = this.effects.length;
+      this.add("fireball", x, y, 0.9, "#ff6a20");
+      this.tag(n0, "brahma", "split");
+      this.fx.burst(x, y, 16, FIRE, { dir: -Math.PI / 2, spread: 0.9, speed: 330, life: 1.1, size: 4, gravity: 420, glow: true, jitter: 8 });
+      this.fx.burst(x, y, 12, ["#3a2015", "#5a3420", "#24130c"], { dir: -Math.PI / 2, spread: 1.3, speed: 300, life: 1.6, size: 5, gravity: 700, kind: "chip", jitter: 8 });
+      this.fx.burst(x, y, 7, ["rgba(120,70,48,0.5)", "rgba(80,44,34,0.5)"], { dir: -Math.PI / 2, spread: 1.6, speed: 90, life: 2, size: 14, gravity: -20, grow: 0.8, kind: "dust", jitter: 14 });
+    }
+    if (s.age < QUAKE_TIME) this.shake = Math.max(this.shake, 15 * (1 - s.age / QUAKE_TIME));
+    if (s.age > SPLIT_TIME * 0.5 && this.rng() < dt * 26) {
+      const x = this.rng() * STAGE_W;
+      this.fx.burst(x, GROUND_Y + 8 + this.rng() * 8, 1, FIRE, { dir: -Math.PI / 2, spread: 0.7, speed: 50, life: 2.4, size: 2.2, gravity: -45, glow: true });
+    }
+  }
+
   /** Aindrastra multiplies with a thunderbolt from the sky. */
   split(x: number, y: number): void {
     const n0 = this.effects.length;
@@ -380,6 +440,7 @@ export class AstraFx {
     }
     this.dim += ((this.brahmaInFlight ? 0.45 : 0) - this.dim) * Math.min(1, realDt * 4);
     this.brahmaInFlight = false;
+    this.burnEarth(dt);
     for (const e of this.effects) {
       e.age += dt;
       if (e.kind === "rain" && this.rng() < dt * 60) {
@@ -696,6 +757,14 @@ export class AstraFx {
           break;
       }
     }
+    if (this.earth) {
+      // Firelight from the split: under its start, and toward each end.
+      const { x, age } = this.earth;
+      for (const [i, at] of [x, 170, 790].entries()) {
+        const on = Math.min(1, Math.max(0, (reachOf(age) - Math.abs(at - x)) / 120));
+        if (on > 0) out.push({ x: at, y: GROUND_Y + 12, radius: 240, colour: [1, 0.36, 0.1], intensity: 0.6 * on * flicker(this.clock, i * 5.1) });
+      }
+    }
     for (const a of arrows) {
       const id = a.astra ?? a.from;
       if (id) out.push({ x: a.x, y: a.y, radius: a.astra ? 190 : 120, colour: rgbOf(ASTRA[id].glow), intensity: a.astra ? 1.1 : 0.6 });
@@ -735,6 +804,8 @@ export class AstraFx {
     this.flashes = [];
     this.pending = null;
     this.trails.clear();
+    this.earth = null;
+    this.vents = [];
     this.shake = 0;
   }
 

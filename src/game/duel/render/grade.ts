@@ -33,6 +33,16 @@ export const GRADES: Record<TimeOfDay, Grade> = {
   storm: { lift: [0.006, 0.01, 0.022], gain: [0.9, 0.94, 1.0], gamma: 1.04, contrast: 1.14, saturation: 0.62 },
 };
 
+/** Between two grades. */
+export function mixGrade(a: Grade, b: Grade, k: number): Grade {
+  const n = (x: number, y: number) => x + (y - x) * k;
+  const v = (x: Grade["lift"], y: Grade["lift"]): Grade["lift"] => [n(x[0], y[0]), n(x[1], y[1]), n(x[2], y[2])];
+  return {
+    lift: v(a.lift, b.lift), gain: v(a.gain, b.gain),
+    gamma: n(a.gamma, b.gamma), contrast: n(a.contrast, b.contrast), saturation: n(a.saturation, b.saturation),
+  };
+}
+
 const PIVOT = 0.45;
 
 /** One colour (0–1 each) through a grade. */

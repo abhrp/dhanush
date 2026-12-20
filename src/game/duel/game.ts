@@ -39,6 +39,8 @@ export type DuelEvent =
   | { type: "score"; player: number; enemy: number }
   /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
   | { type: "horse"; side: Side; killed: boolean; left: number }
+  /** The earth has split and holds both chariots for the rest of the duel. */
+  | { type: "held" }
   | { type: "end"; winner: Side; stats: DuelStats }
   /** The player's astras changed: uses, readiness or selection. */
   | { type: "astras"; kit: KitEntry[]; selected: AstraId | null };
@@ -84,6 +86,8 @@ const KEY_AIM_SPEED = 1.2;
 const KEY_FINE_AIM = 0.25;
 /** Seconds the loosed astra's name and power stay on screen. */
 const TITLE_TIME = 3;
+/** The same for the earth splitting: the light must clear before it can be read. */
+const SPLIT_TITLE_TIME = 6;
 /** A struck archer's mantra breaks while his recoil is above this (s). */
 const BREAKS_MANTRA = 0.3;
 const SLOW_MO = 0.3;
@@ -396,11 +400,21 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "countered") {
         astraFx.countered(e.by, e.astra, e.x, e.y);
-        play("thunder", e.x);
-        play(e.astra === "brahma" ? "brahma" : "burn", e.x);
+        // Two Brahmastras have their own sound (the cataclysm, below).
+        if (!(e.by === "brahma" && e.astra === "brahma")) {
+          play("thunder", e.x);
+          play(e.astra === "brahma" ? "brahma" : "burn", e.x);
+        }
         const who = e.side === "player" ? "Your" : `${looks.enemy.name}'s`;
         notice = { id: e.by, text: `${who} ${ASTRA[e.by].name} meets the ${ASTRA[e.astra].name}: both are destroyed`, left: TITLE_TIME };
         kitDirty = true;
+      }
+      if (e.type === "cataclysm") {
+        astraFx.cataclysm(e.x, e.y);
+        play("cataclysm", e.x);
+        cues = [...cues, ...(["player", "enemy"] as const).map((side, i) => ({ at: clock + 1.1 + i * 0.5, name: "neigh" as const, side }))].sort((a, b) => a.at - b.at);
+        notice = { id: "brahma", text: "The Brahmastras meet, and the earth splits: neither chariot can move", left: SPLIT_TITLE_TIME };
+        ctx.emit({ type: "held" });
       }
       if (e.type === "clash" && e.burn) {
         play("burn", e.x);

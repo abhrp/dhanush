@@ -1,4 +1,5 @@
 import type { ArcherDef } from "../../data/archers";
+import { seatOf, type EarthSplit } from "./fissure";
 import { woundBlood, woundSeed } from "./wound";
 import { GROUND_Y, LOCAL } from "../layout";
 import { lodged, type Fighter, type StuckArrow } from "../sim";
@@ -104,8 +105,11 @@ export function drawFighter(
   time: number,
   wind = 0,
   simTime = 0,
+  split: EarthSplit | null = null,
 ): void {
   const pose = fighterPose(f, wind);
+  g.save();
+  seat(g, f, split);
   g.save();
   g.translate(f.x, GROUND_Y);
   g.scale(f.facing, 1);
@@ -129,6 +133,16 @@ export function drawFighter(
   bodyFrame(g, f, simTime);
   fighterParts.arms(g, f, look, pose);
   g.restore();
+  g.restore();
+}
+
+/** Seat what is drawn next (a chariot at its usual place, and what is on it) in the split earth. */
+export function seat(g: CanvasRenderingContext2D, f: Fighter, split: EarthSplit | null): void {
+  const s = seatOf(f, split);
+  if (s.turn === 0) return;
+  g.translate(s.x, s.y);
+  g.rotate(s.turn);
+  g.translate(-f.x, -GROUND_Y);
 }
 
 /**

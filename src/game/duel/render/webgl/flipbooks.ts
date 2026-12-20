@@ -11,7 +11,7 @@ export interface PlayOptions {
   blend?: "add" | "normal";
   /** Playback rate (1: the animation's own fps). */
   speed?: number;
-  /** Loop for this long (looping animations only; default once through). */
+  /** Looping animations loop for this long; others end here, if they have not already. Default once through. */
   life?: number;
   /** Fade out over the last this many seconds. */
   fadeOut?: number;
@@ -81,7 +81,7 @@ export class Flipbooks {
     sprite.visible = true;
     const fps = spec.fps * (o.speed ?? 1);
     const loop = !!spec.loop && o.life !== undefined;
-    const life = loop ? o.life! : frames.length / fps;
+    const life = loop ? o.life! : Math.min(o.life ?? Infinity, frames.length / fps);
     this.view.addChild(sprite);
     const p: Play = { sprite, frames, fps, loop, t: 0, life, o };
     this.plays.push(p);

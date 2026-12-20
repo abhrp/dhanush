@@ -32,7 +32,8 @@ export type SoundName =
   | "radiance"
   | "serpent"
   | "thunder"
-  | "brahma";
+  | "brahma"
+  | "cataclysm";
 
 /** What the game needs from audio: fire-and-forget, with stereo position. */
 export interface SoundSink {
@@ -379,6 +380,25 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     }
   },
 
+  /**
+   * Two Brahmastras meet: a crack like the sky breaking, a blast that falls
+   * below hearing, a dissonant choir sinking as the light fades, and the
+   * earth grinding open.
+   */
+  cataclysm(v) {
+    noise(v, "highpass", 1800, 500, 0.7, 0.001, 0.8, 0.35);
+    tone(v, "sine", 90, 18, 3, 0.005, 0.8, 5);
+    tone(v, "sine", 47, 24, 5, 0.6, 0.5, 5.6, 0.4);
+    noise(v, "lowpass", 2600, 50, 0.7, 0.01, 0.7, 6);
+    // A cluster no chord resolves, each voice sinking by a fourth.
+    for (const f of [116.5, 123.5, 164.8, 174.6, 233.1, 246.9]) {
+      const o = tone(v, "sawtooth", f * 1.33, f, 4.5, 1.2, 0.06, 4.6, 0.3, lowpass(v.ctx, 1300));
+      withVibrato(v, o, 5.5, 4, 0.3, 6);
+    }
+    // Rock giving way: dull cracks, coming slower as the split runs out.
+    for (let i = 0, t = 0.5; i < 16; i++, t += 0.09 + i * 0.03) noise(v, "bandpass", 260 + ((i * 137) % 420), 90, 1.5, 0.002, 0.9, 0.16, t);
+  },
+
   /** The player falls: slow, heavy drums and a descending wail. */
   defeat(v) {
     tone(v, "sine", 62, 34, 0.6, 0.004, 0.95, 0.85);
@@ -395,7 +415,7 @@ export const SOUND_LENGTH: Record<SoundName, number> = {
   draw: 0.6, shoot: 0.5, hitBody: 0.4, hitWood: 0.25, hitGround: 0.3, clash: 0.5, victory: 2.4, defeat: 2.2,
   grunt: 0.6, conch: 2.6, conchFar: 2.6, neigh: 1.4,
   invoke: 1.6, astra: 1.3, burn: 0.5, rain: 2.4, gust: 1.2, fire: 1.8, deluge: 2.6, gale: 2.4, radiance: 2.4, serpent: 1.0, thunder: 2.4,
-  brahma: 4.2,
+  brahma: 4.2, cataclysm: 7,
 };
 
 export function playSound(name: SoundName, ctx: BaseAudioContext, out: AudioNode, pan = 0, when = ctx.currentTime): void {

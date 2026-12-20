@@ -3,14 +3,15 @@ import { Container, Graphics, Matrix, Rectangle, Sprite, Texture, autoDetectRend
 import { FULL_RES_FILTERS } from "./filters";
 import type { Pass } from "@/game/assets/manifest";
 import { ASTRA_ATLAS, FX_ATLAS, lateAtlases, sceneAtlases, type DuelScene } from "@/game/data/art";
-import { GRADES, lutStrip } from "../grade";
+import { emberGrade, emberRig } from "../ember";
+import { GRADES, lutStrip, type Grade } from "../grade";
 import { ATMOSPHERE } from "../atmosphere";
 import { LIGHTS, strongest } from "../lights";
 import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf, stuckFade } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
-import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
+import { drawArrowShape, drawBodyArrows, drawFighter, seat } from "../fighter";
 import { AdaptiveQuality, DEFAULT_GRAPHICS, grainOn, pixelsPerUnit, type Graphics as GraphicsSettings, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ChariotActor } from "./actor";
@@ -24,10 +25,13 @@ import { Flipbooks } from "./flipbooks";
 import { Shockwaves } from "./shockwave";
 import { GlowLayer } from "./glow";
 import { ShadowLayer } from "./shadows";
+import { SplitLayer } from "./splitlayer";
 import { ParticleLayer, StainLayer } from "./particles";
 
 /** The background changes slowly (drifting dust): redraw it at 30 Hz. */
 const BACKGROUND_EVERY = 2;
+/** Steps in which the colour grade and the light turn ember red. */
+const EMBER_STEPS = 24;
 
 export function webgl2Available(): boolean {
   try {
@@ -119,6 +123,10 @@ export class WebglRenderer implements WorldRenderer {
   private readonly particles = new ParticleLayer();
   /** The sky darkening under a Brahmastra: over the chariots, under arrows and sparks. */
   private readonly dim = new Graphics().rect(-200, -200, STAGE_W + 400, GROUND_Y + 400).fill(0x0c0616);
+  /** The ember sky and the split earth, after two Brahmastras have met. */
+  private readonly split = new SplitLayer();
+  /** How ember the grade, the light and the air are now (they follow the sky in steps). */
+  private emberAt = 0;
   private res: number;
   private frame = 0;
   private quality: AdaptiveQuality;
@@ -127,6 +135,7 @@ export class WebglRenderer implements WorldRenderer {
   private readonly grade = new AdjustmentFilter({ contrast: 1.08, saturation: 1.12, gamma: 0.98 });
   /** Rendered-art duels: the time of day's colour grade as a LUT (render/grade.ts), in place of `grade`. */
   private lut: ColorMapFilter | null = null;
+  private lutCanvas: HTMLCanvasElement | null = null;
   private readonly film = new OldFilmFilter({
     sepia: 0, noise: 0.035, noiseSize: 1, scratch: 0, vignetting: 0.3, vignettingAlpha: 0.55, vignettingBlur: 0.4,
   });
@@ -157,13 +166,16 @@ export class WebglRenderer implements WorldRenderer {
     this.applyFilters();
     this.world.addChild(
       this.background.sprite,
+      this.split.sky,
       this.stains.view,
+      this.split.ground,
       this.arrows.ground,
       this.shadows.view,
       this.glow.ground,
       this.fighters.enemy.sprite,
       this.fighters.player.sprite,
       this.actorLayer,
+      this.split.lip,
       this.glow.flames,
       this.dim,
       this.flipbooks.view,
@@ -243,6 +255,7 @@ export class WebglRenderer implements WorldRenderer {
       this.actors.player.destroy();
       this.actors = null;
     }
+    this.emberAt = 0;
     this.useGrade(scene);
     this.lighting.setRig(LIGHTS[scene.light]);
     const wanted = new Set(sceneAtlases(scene));
@@ -318,6 +331,7 @@ export class WebglRenderer implements WorldRenderer {
     }
     if (name === scene.env && !this.env) {
       this.env = new EnvLayer(atlas, ATMOSPHERE[scene.light]);
+      this.env.setEmber(this.emberAt);
       this.world.addChildAt(this.env.view, this.world.getChildIndex(this.background.sprite) + 1);
       this.world.addChild(this.env.front); // over the chariots, arrows and particles
     }
@@ -376,11 +390,12 @@ export class WebglRenderer implements WorldRenderer {
       const shooter = looks[opponentOf(side)];
       this.fighters[side].sprite.visible = !this.actors;
       if (this.actors) {
-        this.actors[side].update(f, looks[side], shooter, sim.stuck, time, sim.time, wind, view.blood !== "off", res);
+        this.actors[side].update(f, looks[side], shooter, sim.stuck, time, sim.time, wind, view.blood !== "off", res, view.astraFx.earthSplit);
         continue;
       }
       this.fighters[side].draw(res, f.x - 210, GROUND_Y - 290, 420, 330, (fg) => {
-        drawFighter(fg, f, looks[side], time, wind, sim.time);
+        drawFighter(fg, f, looks[side], time, wind, sim.time, view.astraFx.earthSplit);
+        seat(fg, f, view.astraFx.earthSplit);
         for (const s of sim.stuck) {
           if (s.on !== side || (s.zone !== "chariot" && s.zone !== "horses")) continue;
           fg.globalAlpha = stuckFade(s, sim.time);
@@ -391,6 +406,8 @@ export class WebglRenderer implements WorldRenderer {
       });
     }
 
+    this.split.update(view);
+    this.followEmber(view);
     this.stains.update(view.fx.stains);
     this.arrows.update(view, this.astraLayer.drawsShaft);
     this.particles.update(view.fx.particles);
@@ -454,6 +471,7 @@ export class WebglRenderer implements WorldRenderer {
     this.actorLayer.filters = null;
     this.lighting.destroy();
     this.shadows.destroy();
+    this.split.destroy();
     this.glow.destroy();
     this.astraLayer.destroy();
     this.flipbooks.destroy();
@@ -480,16 +498,34 @@ export class WebglRenderer implements WorldRenderer {
     this.lut?.destroy();
     this.lut = null;
     if (scene.art) {
-      const { data, width, height } = lutStrip(GRADES[scene.light]);
-      const c = document.createElement("canvas");
-      c.width = width;
-      c.height = height;
-      c.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
+      const c = (this.lutCanvas = document.createElement("canvas"));
+      this.drawLut(GRADES[scene.light]);
       this.lut = new ColorMapFilter({ colorMap: Texture.from(c), nearest: false, mix: 1 });
     }
     this.bloom.threshold = scene.art ? 0.9 : 0.95;
     this.bloom.bloomScale = scene.art ? 0.35 : 0.6;
     this.applyFilters();
+  }
+
+  /** Draw a grade into the LUT's canvas. */
+  private drawLut(grade: Grade): void {
+    const c = this.lutCanvas!;
+    const { data, width, height } = lutStrip(grade);
+    if (c.width !== width) [c.width, c.height] = [width, height];
+    c.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
+  }
+
+  /** The grade, the actors' light and the air turn with the ember sky, in steps (a LUT is redrawn at each). */
+  private followEmber(view: DuelView): void {
+    const k = Math.round(view.astraFx.ember * EMBER_STEPS) / EMBER_STEPS;
+    if (k === this.emberAt) return;
+    this.emberAt = k;
+    const { light } = view.scene;
+    this.lighting.setRig(emberRig(LIGHTS[light], k));
+    this.env?.setEmber(k);
+    if (!this.lut) return;
+    this.drawLut(emberGrade(GRADES[light], k));
+    this.lut.colorMap?.source.update();
   }
 
   /** Post-processing for the current tier: bloom, colour grade, vignette and grain. */
@@ -560,7 +596,7 @@ export class WebglRenderer implements WorldRenderer {
     this.glow.update(this.actors ? points : []);
     this.lighting.setPoints(points, this.layerToScreen);
     this.lighting.update(this.actorLayer, this.layerToScreen, split, [left.facing < 0, right.facing < 0], dt, on);
-    this.shadows.update(!!this.actors && !!scene, LIGHTS[scene?.light ?? "noon"], view.sim.fighters, this.lighting.silhouette, this.layerToScreen);
+    this.shadows.update(!!this.actors && !!scene, emberRig(LIGHTS[scene?.light ?? "noon"], this.emberAt), view.sim.fighters, this.lighting.silhouette, this.layerToScreen);
   }
 
   /** Advance the astras' flipbooks in game time (they slow with the duel); with ?flipbooks, play every one for review. */

@@ -351,6 +351,96 @@ describe("counter-astras", () => {
   });
 });
 
+describe("Brahmastra meets Brahmastra", () => {
+  /** Both loose one at once; run until they meet. */
+  function split(): { sim: DuelSim; evs: SimEvent[] } {
+    const sim = new DuelSim();
+    sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, "brahma");
+    sim.fire("player", heartAngle(sim), MAX_SPEED, "brahma");
+    const evs = runUntil(sim, (e) => e.type === "cataclysm");
+    return { sim, evs };
+  }
+
+  it("splits the earth, once, and nobody is struck", () => {
+    const { sim, evs } = split();
+    expect(evs.filter((e) => e.type === "cataclysm")).toHaveLength(1);
+    expect(evs.some((e) => e.type === "countered")).toBe(true);
+    expect(sim.earthSplitAt).toBe(sim.time);
+    runUntil(sim, () => false, 3);
+    expect(sim.winner).toBeNull();
+    expect(sim.fighters.player.score + sim.fighters.enemy.score).toBe(0);
+  });
+
+  it("holds both chariots for the rest of the duel: no driving, and no gale moves them", () => {
+    const { sim } = split();
+    const { player, enemy } = sim.fighters;
+    const at = [player.x, enemy.x];
+    for (let t = 0; t < 20; t += STEP) {
+      player.move = 1;
+      enemy.move = -1;
+      sim.step(STEP);
+    }
+    expect([player.x, enemy.x]).toEqual(at);
+    sim.fire("player", heartAngle(sim), MAX_SPEED, "vayavya");
+    runUntil(sim, burst);
+    runUntil(sim, () => false, 1);
+    expect(enemy.x).toBe(at[1]);
+  });
+
+  it("stops a chariot at speed almost at once", () => {
+    const sim = new DuelSim();
+    sim.fighters.player.vx = 200;
+    sim.fighters.player.held = true;
+    const x = sim.fighters.player.x;
+    runUntil(sim, () => false, 1);
+    expect(sim.fighters.player.vx).toBe(0);
+    expect(sim.fighters.player.x - x).toBeLessThan(15);
+  });
+
+  it("they can still shoot, and arrows still count", () => {
+    const { sim } = split();
+    runUntil(sim, () => false, 1);
+    expect(sim.fire("player", heartAngle(sim), MAX_SPEED)).toBe(true);
+    runUntil(sim, (e) => e.type === "score");
+    expect(sim.fighters.player.score).toBe(1);
+  });
+
+  it("no other astras split it, even a counter meeting its mark", () => {
+    const sim = new DuelSim();
+    sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, "agneya");
+    sim.step(0.25);
+    sim.fire("player", heartAngle(sim), MAX_SPEED, "varuna");
+    const evs = runUntil(sim, (e) => e.type === "countered");
+    expect(evs.some((e) => e.type === "countered")).toBe(true);
+    expect(evs.some((e) => e.type === "cataclysm")).toBe(false);
+    expect(sim.earthSplitAt).toBeNull();
+    expect(sim.fighters.player.held).toBe(false);
+  });
+
+  it("the opponent of the last duel answers a Brahmastra with his own, so it happens in play", () => {
+    let splits = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const d = difficultyFor(10);
+      const rng = createRng(seed);
+      const sim = new DuelSim(undefined, createWind(0, false, rng));
+      const ai = new AiArcher(sim, "enemy", d, rng, opponentKit(10, d.astras));
+      let loosed = false;
+      for (let t = 0; t < 12 && !sim.winner && sim.earthSplitAt === null; t += STEP) {
+        const me = sim.fighters.player;
+        if (!loosed) me.invoking = { astra: "brahma", progress: Math.min(1, t / 1.5) };
+        ai.update(STEP);
+        if (!loosed && t > 1.6) {
+          me.invoking = null;
+          loosed = sim.fire("player", heartAngle(sim), MAX_SPEED, "brahma");
+        }
+        sim.step(STEP);
+      }
+      if (sim.earthSplitAt !== null) splits++;
+    }
+    expect(splits).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("the opponent's astras", () => {
   it("he has none before level 5, and never more than the difficulty allows", () => {
     for (let l = 1; l <= 4; l++) expect(opponentKit(l, difficultyFor(l).astras).attacks).toEqual([]);
