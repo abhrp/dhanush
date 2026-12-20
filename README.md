@@ -4,6 +4,17 @@ Chariot archery duels from the Mahabharata, in the browser. Pick one of six hero
 
 **Play:** https://abhrp.github.io/dhanush/
 
+## Screenshots
+
+Arjuna's journey, from a recorded playthrough.
+
+| | |
+|---|---|
+| ![Arjuna's Agneyastra bursts into flame on Susharma's chariot at sunset](.github/screenshots/agneyastra.jpg) | ![Arjuna looses the Aindrastra at Ashwatthama and thunder splits it mid-flight](.github/screenshots/aindrastra.jpg) |
+| **Agneyastra** bursts into fire on Susharma's chariot. | **Aindrastra**: thunder splits it into a fan of divine arrows. |
+| ![Arjuna's Agneyastra and Ashwatthama's Aindrastra meet in the air and destroy each other](.github/screenshots/astras-meet.jpg) | ![After the two Brahmastras meet, the sky turns red and the earth splits between Arjuna and Karna](.github/screenshots/brahmastra.jpg) |
+| Two astras meet in the air and destroy each other. | **Brahmastra** against Karna: the sky burns and the earth splits between the chariots. |
+
 ## Features
 
 - Arrows under gravity, air drag and wind; dodge by driving, or shoot incoming arrows out of the air
