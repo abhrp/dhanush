@@ -745,16 +745,17 @@ export default function DuelScreen() {
   // While the introduction is read (or heard), fetch what Begin will wait for:
   // the duel's atlas pages, the recorded sounds and the KTX2 transcoder. The
   // loader shares each file, so Begin picks up whatever is in flight or done
-  // and usually starts at once. The battle score comes after them, so on a
-  // slow connection it does not hold up the art.
+  // slow connection it does not hold up the art. Behind the choice of archers,
+  // only the art of the duel shown there.
   useEffect(() => {
-    if (status !== "intro" || rendererPref === null) return;
+    if ((status !== "intro" && status !== "choose") || rendererPref === null) return;
     const loader = loaderRef.current;
     if (!loader) return;
     const atlases = artWanted ? sceneAtlases(sceneOf(duel, urlOverrides().art, urlOverrides().light)).map(atlasUrl) : [];
     const timer = setTimeout(() => {
       // (after the intro has painted)
       const art = atlases.length ? atlasLoadItems(atlases, loader).then((items) => loader.loadAll(items)) : Promise.resolve();
+      if (status === "choose") return void art.catch(() => {});
       const sounds = (samplesRef.current?.paths ?? []).map((path) => loader.fetch(path));
       // The transcoder is fetched by PixiJS's worker: warm the browser's cache for it.
       if (atlases.length) for (const f of ["libktx.js", "libktx.wasm"]) void fetch(asset(`/transcoders/ktx/${f}`)).catch(() => {});
@@ -765,12 +766,26 @@ export default function DuelScreen() {
     return () => clearTimeout(timer);
   }, [status, duel, artWanted, rendererPref]);
 
-  // Behind the duel's introduction, the two chariots that are about to meet.
+  // Behind the choice of archers and each duel's introduction, the two chariots
+  // that are about to meet. Their art may still be on its way: until it is in,
+  // the field stays veiled rather than showing the drawn look for a moment.
+  const [unveiled, setUnveiled] = useState<typeof duel | null>(null);
+  const beforeDuel = status === "choose" || status === "intro";
   useEffect(() => {
-    if (status !== "intro") return;
+    if (!beforeDuel || rendererPref === null) return;
     gameRef.current?.configure({ duel, slot: level });
     engineRef.current?.preview();
-  }, [status, duel, level]);
+    let live = true;
+    const show = () => {
+      if (live) setUnveiled(duel);
+    };
+    const { art, light } = urlOverrides();
+    const ready = artWanted ? rendererReady.promise.then(() => webglRef.current?.prepare(sceneOf(duel, art, light))) : Promise.resolve();
+    ready.then(show, show); // art that fails to load leaves the drawn look
+    return () => {
+      live = false;
+    };
+  }, [beforeDuel, duel, level, artWanted, rendererPref, rendererReady]);
 
   /** Show the next duel's narration before it starts: each opponent has his own story. */
   const setNextIntro = (n: number) => {
@@ -788,6 +803,7 @@ export default function DuelScreen() {
         tabIndex={0}
         aria-label="Duel"
       />
+      {beforeDuel && <div className={`${styles.veil} ${unveiled === duel ? styles.veilLifted : ""}`} aria-hidden />}
 
       {status !== "intro" && status !== "choose" && (
         <div className={styles.hud}>

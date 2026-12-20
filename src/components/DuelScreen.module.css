@@ -157,6 +157,19 @@
   background: rgb(255 179 71 / 0.45);
 }
 
+/* Over the field, under the text, until the art of the duel behind is in. */
+.veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, #2a1420, #0c0510);
+  pointer-events: none;
+}
+
+.veilLifted {
+  opacity: 0;
+  transition: opacity 0.8s ease-out;
+}
+
 .overlay {
   position: absolute;
   inset: 0;
