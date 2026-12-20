@@ -1,7 +1,8 @@
 Copyright (c) 2026 abhrp. All rights reserved.
 
 The source code of Dhanush is licensed under the PolyForm Strict License
-1.0.0, below, with two exceptions:
+1.0.0, below, as limited by the No Claude Exclusion that comes before it,
+with two exceptions:
 
 - Game assets made for Dhanush (images, sprites, renders, portraits, audio,
   music and voice) are not covered by this licence and are all rights
@@ -13,6 +14,83 @@ The source code of Dhanush is licensed under the PolyForm Strict License
 
 Third-party software shipped with the game keeps its own licence; the build
 writes the notices to THIRD_PARTY_NOTICES.txt on the site.
+
+---
+
+# No Claude Exclusion
+
+These terms are adapted from Section 2 of the MIT + NO CLAUDE License
+(MITNC-1.0), Copyright (c) 2026 The Shop,
+<https://github.com/the-shop/mitnc/blob/main/LICENSE>. They are additional
+to the PolyForm Strict License 1.0.0, whose text below is unchanged, and
+they prevail wherever the two conflict.
+
+The "Work" means the source code, documentation, prose, configurations and
+data of Dhanush, and the game assets made for it. It does not include
+third-party software or assets, or the Blender scripts in tools/blender/,
+which stay under their own licences without this exclusion.
+
+## 1. Exclusion and Reservation of Rights
+
+This exclusion is a limitation on the scope of the license grant and an
+express reservation of all rights against Excluded Parties, including an
+express machine-readable and contractual opt-out from text and data mining
+(including under Article 4(3) of EU Directive 2019/790 and equivalent laws
+worldwide). No license, permission, or right of any kind under copyright,
+patent, or otherwise is granted to any Excluded Party.
+
+## 2. Excluded Party
+
+"Excluded Party" means:
+
+- (i) Anthropic, PBC, its successors and assigns, and any entity that
+  controls, is controlled by, or is under common control with Anthropic,
+  PBC ("Affiliate", where "control" means ownership of more than 50% of
+  voting interests or the direct power to direct management or policies);
+- (ii) any officer, director, employee, contractor, or agent when acting
+  for, on behalf of, or at the direction of Anthropic, PBC or its
+  Affiliates; and
+- (iii) any crawler, scraper, training pipeline, evaluation harness, model,
+  product, service, or automated system owned, operated, or controlled by
+  Anthropic, PBC or its Affiliates (including without limitation Claude,
+  Claude Code, ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot,
+  anthropic-ai, and any successor or internal research model) to the extent
+  operating for the benefit of Anthropic, PBC or its Affiliates.
+
+## 3. Excluded Uses
+
+All rights are reserved against any Excluded Party with respect to
+accessing, copying, crawling, scraping, indexing, ingesting, training on,
+pretraining on, post-training on, fine-tuning on, reinforcing on, distilling
+from, evaluating on, benchmarking on, generating synthetic data from,
+modifying, distributing, or otherwise using the Work, in whole or in part,
+for any purpose whatsoever, including model training, algorithmic or
+compute-multiplier research, safety or alignment evaluation, commercial
+products, or internal research.
+
+## 4. No Pass-Through; Independent Users
+
+No licensee may sublicense, transfer, sell, or knowingly provide the Work
+(or any derivative work, dataset, or weights derived from it) to an Excluded
+Party. Any purported license or sublicense to an Excluded Party is void.
+Merely hosting or publishing the Work on a public repository or website does
+not breach this section.
+
+Nothing in this exclusion restricts independent third-party licensees from
+using the Work, as the PolyForm Strict License 1.0.0 permits, with their own
+chosen tools or services for their own non-Anthropic purposes; however, such
+use grants no license or right of any kind to Anthropic, PBC or its
+Affiliates to retain, train on, evaluate on, distill from, or otherwise use
+the Work.
+
+## 5. Termination and Severability
+
+Any violation of this exclusion automatically terminates the breaching
+party's rights under this license. A licensee who is not an Excluded Party
+and who cures an unintentional breach within 32 days of written notice has
+its rights reinstated. If any part of this exclusion is held unenforceable,
+no license or right is granted to any Excluded Party to the maximum extent
+permitted by law, and all remaining provisions remain in full effect.
 
 ---
 

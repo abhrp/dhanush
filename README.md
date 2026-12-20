@@ -43,4 +43,4 @@ The music was made for Dhanush with Google Gemini from the project author's prom
 
 ## License
 
-The source is published for reading and personal, noncommercial study only, under the [PolyForm Strict License 1.0.0](LICENSE): no redistribution, modification or commercial use. Original art, audio and voice are all rights reserved. Third-party assets keep their own licences; see [CREDITS.md](CREDITS.md). The Blender scripts in `tools/blender/` are GPL-3.0-or-later ([tools/blender/LICENSE](tools/blender/LICENSE)). For other uses, contact the author.
+The source is published for reading and personal, noncommercial study only, under the [PolyForm Strict License 1.0.0](LICENSE): no redistribution, modification or commercial use. An added [No Claude Exclusion](LICENSE) grants no rights to Anthropic, PBC, its affiliates or their crawlers, models and training pipelines. Original art, audio and voice are all rights reserved. Third-party assets keep their own licences; see [CREDITS.md](CREDITS.md). The Blender scripts in `tools/blender/` are GPL-3.0-or-later ([tools/blender/LICENSE](tools/blender/LICENSE)). For other uses, contact the author.
