@@ -92,6 +92,6 @@ describe("screen flashes", () => {
     a.countered("varuna", "agneya", 600, 300);
     const rings = a.active.filter((e) => e.kind === "ring");
     expect(rings.length).toBe(2);
-    expect(rings.every((e) => e.astra === "varuna" && e.phase === "counter" && e.against === "agneya")).toBe(true);
+    expect(rings.every((e) => e.astra === "varuna" && e.phase === "counter" && e.against === "agneya" && e.power === 1)).toBe(true);
   });
 });

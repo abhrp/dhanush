@@ -565,8 +565,8 @@ export class AstraLayer {
   }
 
   /**
-   * A counter-astra meets the astra it answers: a flare in each one's
-   * colour, the air thrown back, and (where water or wind meets fire) a
+   * Two astras meet: a flare in each one's colour, greater with their
+   * power, the air thrown back, and (where water or wind meets fire) a
    * cloud of steam. AstraFx adds one ring per side of the clash.
    */
   private clash(e: Effect): void {
@@ -574,12 +574,14 @@ export class AstraLayer {
     const own = e.color === ASTRA[e.astra!].glow;
     const id = own ? e.astra! : (e.against ?? e.astra!);
     const tint = new Color(ASTRA[id].color).toNumber();
-    this.bloom(t.glow, e.x, e.y, 180, 180, tint, { life: 0.8, fadeIn: 0.02, fadeOut: 0.7, grow: own ? 1.6 : 2.1 });
-    this.bloom(t.ring, e.x, e.y, 50, 50, tint, { life: e.dur, fadeIn: 0.02, fadeOut: e.dur * 0.7, grow: own ? 6 : 8 });
+    const power = e.power ?? 1;
+    const k = 0.7 + 0.3 * power;
+    this.bloom(t.glow, e.x, e.y, 180 * k, 180 * k, tint, { life: 0.8 * k, fadeIn: 0.02, fadeOut: 0.7 * k, grow: own ? 1.6 : 2.1 });
+    this.bloom(t.ring, e.x, e.y, 50 * k, 50 * k, tint, { life: e.dur, fadeIn: 0.02, fadeOut: e.dur * 0.7, grow: own ? 6 : 8 });
     if (own) {
       // A streak across the clash, the two powers' meeting line.
-      this.bloom(t.glow, e.x, e.y, 420, 26, 0xffffff, { life: 0.5, fadeIn: 0.02, fadeOut: 0.45, grow: 1.5, alpha: 0.8 });
-      this.shock.add(e.x, e.y, e.against === "brahma" ? 600 : 260, 0.7, e.against === "brahma" ? 18 : 10);
+      this.bloom(t.glow, e.x, e.y, 420 * k, 26 * k, 0xffffff, { life: 0.5, fadeIn: 0.02, fadeOut: 0.45, grow: 1.5, alpha: 0.8 });
+      this.shock.add(e.x, e.y, [240, 360, 600][power - 1], 0.7, [8, 12, 18][power - 1]);
       return;
     }
     if (e.astra === "agneya" || e.against === "agneya") {

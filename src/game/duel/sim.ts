@@ -1,4 +1,4 @@
-import { ASTRA, counters, type AstraId } from "../data/astras";
+import { ASTRA, collide, counters, type AstraId } from "../data/astras";
 import { integrate, velocityFromAngle, type Air } from "./ballistics";
 import { sweep } from "./collision";
 import { CALM, type Wind } from "./wind";
@@ -159,7 +159,7 @@ export const AINDRA_SPLIT_AT = 0.45; // fraction of the gap between chariots
 export const AINDRA_SHARDS = [-3, -2, -1, 1, 2, 3].map((k) => (k * 1.6 * Math.PI) / 180);
 export const NARAYANA_DISCS = 12;
 export const NARAYANA_EVERY = 0.15; // s between discs
-/** Two divine arrows passing this close meet (a counter finds its mark). */
+/** Two divine arrows passing this close meet. */
 export const ASTRA_CLASH_RADIUS = 30;
 /** How hard a counter-astra turns toward the astra it answers (rad/s). */
 export const COUNTER_TURN = 9;
@@ -256,6 +256,8 @@ export type SimEvent =
   | { type: "astra"; side: Side; astra: AstraId; phase: "split" | "burst"; x: number; y: number; struck: boolean }
   /** `by` (loosed by `side`) met and destroyed the opponent's `astra` in the air. */
   | { type: "countered"; side: Side; by: AstraId; astra: AstraId; x: number; y: number }
+  /** Two astras, neither the other's counter, met and destroyed each other in the air. */
+  | { type: "astraClash"; player: AstraId; enemy: AstraId; x: number; y: number }
   /** Two Brahmastras met: the blast throws both chariots back and the earth splits between them (follows their `countered`). */
   | { type: "cataclysm"; x: number; y: number }
   | { type: "score"; player: number; enemy: number }
@@ -410,16 +412,16 @@ export class DuelSim {
     for (const c of this.findClashes(prev)) {
       if (removed.has(c.a.id) || removed.has(c.b.id)) continue;
       if (c.a.divine && c.b.divine) {
-        // A counter-astra meets the astra it answers: both are destroyed.
-        const [winner, loser] = c.a.astra && c.b.astra && counters(c.a.astra, c.b.astra) ? [c.a, c.b]
-          : c.a.astra && c.b.astra && counters(c.b.astra, c.a.astra) ? [c.b, c.a] : [null, null];
-        if (winner && loser) {
-          removed.add(c.a.id);
-          removed.add(c.b.id);
-          this.events.push({ type: "countered", side: winner.side, by: winner.astra!, astra: loser.astra!, x: c.x, y: c.y });
-          if (winner.astra === "brahma" && loser.astra === "brahma") this.splitEarth(c.x, c.y);
-        }
-        continue; // otherwise gods' weapons pass each other by
+        // Two astras meet: both are destroyed. Shards and discs, and the Narayanastra, fly on.
+        const [mine, his] = [c.a.astra, c.b.astra]; // (a is the player's: findClashes)
+        if (!mine || !his || !collide(mine, his)) continue;
+        this.destroyAstra(c.a);
+        this.destroyAstra(c.b);
+        if (counters(mine, his)) this.events.push({ type: "countered", side: c.a.side, by: mine, astra: his, x: c.x, y: c.y });
+        else if (counters(his, mine)) this.events.push({ type: "countered", side: c.b.side, by: his, astra: mine, x: c.x, y: c.y });
+        else this.events.push({ type: "astraClash", player: mine, enemy: his, x: c.x, y: c.y });
+        if (mine === "brahma" && his === "brahma") this.splitEarth(c.x, c.y);
+        continue;
       }
       const burn = !!(c.a.divine || c.b.divine);
       if (!c.a.divine) removed.add(c.a.id);
@@ -447,6 +449,13 @@ export class DuelSim {
       this.arrows.push(...this.born);
       this.born = [];
     }
+  }
+
+  /** An astra perishes in the air, and the shards it has split into with it. */
+  private destroyAstra(astra: Arrow): void {
+    this.removed.add(astra.id);
+    for (const a of this.arrows) if (a.origin === astra.id) this.removed.add(a.id);
+    this.born = this.born.filter((a) => a.origin !== astra.id);
   }
 
   /** Brahmastra has met Brahmastra: both chariots are thrown back, and a chasm opens between them that neither can cross. */

@@ -19,6 +19,9 @@ export type SampleName =
   | "astra-thunder"
   | "astra-boom"
   | "astra-brahma"
+  | "astra-clash-1"
+  | "astra-clash-2"
+  | "astra-clash-3"
   | "astra-cataclysm"
   | "conch-call"
   | "horse-neigh"
@@ -43,6 +46,9 @@ export const SAMPLE_FILES: Record<SampleName, string> = {
   "astra-thunder": "/sfx/astra-thunder.mp3",
   "astra-boom": "/sfx/astra-boom.mp3",
   "astra-brahma": "/sfx/astra-brahma.mp3",
+  "astra-clash-1": "/sfx/astra-clash-1.mp3",
+  "astra-clash-2": "/sfx/astra-clash-2.mp3",
+  "astra-clash-3": "/sfx/astra-clash-3.mp3",
   "astra-cataclysm": "/sfx/astra-cataclysm.mp3",
   "conch-call": "/sfx/conch-call.mp3",
   "horse-neigh": "/sfx/horse-neigh.mp3",

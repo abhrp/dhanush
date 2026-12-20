@@ -33,6 +33,10 @@ export type SoundName =
   | "serpent"
   | "thunder"
   | "brahma"
+  // Two astras meeting in the air, by power
+  | "astraClash1"
+  | "astraClash2"
+  | "astraClash3"
   | "cataclysm";
 
 /** What the game needs from audio: fire-and-forget, with stereo position. */
@@ -380,6 +384,19 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
     }
   },
 
+  /** Two lesser astras meet: a crack, and a blow that drops away under it. */
+  astraClash1(v) {
+    dread(v, 1.5, 105, [146.8, 155.6]);
+  },
+  /** Greater ones: deeper and longer, with more voices crying out. */
+  astraClash2(v) {
+    dread(v, 3, 84, [110, 116.5, 155.6, 164.8]);
+  },
+  /** The mightiest, short of two Brahmastras. */
+  astraClash3(v) {
+    dread(v, 5, 66, [82.4, 87.3, 116.5, 123.5, 174.6, 185]);
+  },
+
   /**
    * Two Brahmastras meet: a crack like the sky breaking, a blast that falls
    * below hearing, a dissonant choir sinking as the light fades, and the
@@ -410,12 +427,27 @@ const SOUNDS: Record<SoundName, (v: Voice) => void> = {
   },
 };
 
+/**
+ * Two astras destroying each other: the air cracks, a blow sinks from `low`
+ * Hz below hearing, a roar closes over it, and a cluster of `voices` no
+ * chord resolves sinks with the light, over `length` seconds.
+ */
+function dread(v: Voice, length: number, low: number, voices: number[]): void {
+  noise(v, "highpass", 2200, 600, 0.7, 0.001, 0.6, 0.22);
+  tone(v, "sine", low, low * 0.25, length * 0.6, 0.004, 0.8, length * 0.85);
+  noise(v, "lowpass", 2000, 55, 0.7, 0.01, 0.5, length * 0.9);
+  for (const f of voices) {
+    const o = tone(v, "sawtooth", f * 1.5, f, length * 0.7, 0.08 * length, 0.28 / voices.length, length * 0.75, 0.04, lowpass(v.ctx, 1100));
+    withVibrato(v, o, 6, 5, 0.1, length);
+  }
+}
+
 /** Duration (s) of each sound, for offline rendering. */
 export const SOUND_LENGTH: Record<SoundName, number> = {
   draw: 0.6, shoot: 0.5, hitBody: 0.4, hitWood: 0.25, hitGround: 0.3, clash: 0.5, victory: 2.4, defeat: 2.2,
   grunt: 0.6, conch: 2.6, conchFar: 2.6, neigh: 1.4,
   invoke: 1.6, astra: 1.3, burn: 0.5, rain: 2.4, gust: 1.2, fire: 1.8, deluge: 2.6, gale: 2.4, radiance: 2.4, serpent: 1.0, thunder: 2.4,
-  brahma: 4.2, cataclysm: 7,
+  brahma: 4.2, astraClash1: 1.6, astraClash2: 3.1, astraClash3: 5.1, cataclysm: 7,
 };
 
 export function playSound(name: SoundName, ctx: BaseAudioContext, out: AudioNode, pan = 0, when = ctx.currentTime): void {

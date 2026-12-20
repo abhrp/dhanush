@@ -193,7 +193,7 @@ export const ASTRAS: readonly AstraDef[] = [
     devanagari: "नारायणास्त्र",
     deity: "Narayana (Vishnu)",
     lore: "Narayana's weapon: showers of arrows and discs. Ashwatthama loosed it after Drona fell; only those who laid down their arms were spared.",
-    power: "Burning discs rain on him for 2 s; up to 3 count. No astra counters it: only one who lays down his bow is spared.",
+    power: "Burning discs rain on him for 2 s; up to 3 count. No astra stops it: only one who lays down his bow is spared.",
     unlock: 9,
     uses: 1,
     tolerance: 7,
@@ -233,7 +233,7 @@ export const ANJALIKA: AstraDef = {
   devanagari: "अञ्जलिकास्त्र",
   deity: "at Krishna's word",
   lore: "The crescent-headed arrow with which Arjuna felled Karna on the seventeenth day, when Krishna told him the moment had come.",
-  power: "Seeks Karna as it nears, and fells him. No astra answers it.",
+  power: "Seeks Karna as it nears, and fells him.",
   unlock: Infinity,
   uses: 1,
   tolerance: 9,
@@ -274,6 +274,24 @@ export interface KitEntry {
 
 export function counters(a: AstraId, b: AstraId): boolean {
   return ASTRA[a].counters?.includes(b) ?? false;
+}
+
+/** Whether two opposing astras that meet in the air destroy each other: any two do, but nothing stops the Narayanastra. */
+export function collide(a: AstraId, b: AstraId): boolean {
+  return a !== "narayana" && b !== "narayana";
+}
+
+export type AstraPower = 1 | 2 | 3;
+
+/** How mighty an astra is, by the level it opens at: how terrible its meeting another is to see and hear. */
+export function powerOf(id: AstraId): AstraPower {
+  const { unlock } = ASTRA[id];
+  return unlock >= 9 ? 3 : unlock >= 5 ? 2 : 1;
+}
+
+/** The power of two astras' meeting: the mightier one's. */
+export function clashPower(a: AstraId, b: AstraId): AstraPower {
+  return Math.max(powerOf(a), powerOf(b)) as AstraPower;
 }
 
 /**

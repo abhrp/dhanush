@@ -1,4 +1,4 @@
-import { ASTRA, type AstraDef, type AstraId } from "../../data/astras";
+import { ASTRA, clashPower, type AstraDef, type AstraId, type AstraPower } from "../../data/astras";
 import type { Rng } from "../../engine/rng";
 import { SCORCH_RGB, type Fx } from "../fx";
 import { CHASM_HALF, CHASM_X, GROUND_Y, LOCAL, STAGE_W, aimPointOf } from "../layout";
@@ -30,8 +30,9 @@ export interface Effect {
   /** Which astra it belongs to, and at what moment (set for every effect). */
   astra?: AstraId;
   phase?: EffectPhase;
-  /** Counter effects: the astra this one answered. */
+  /** Two astras meeting: the other one, and the power of the mightier. */
   against?: AstraId;
+  power?: AstraPower;
 }
 
 /** When in an astra's life an effect plays: at the bow, on landing, meeting its counter, Aindra's split (or the earth's, under Brahmastra), a disc landing. */
@@ -246,26 +247,30 @@ export class AstraFx {
     }
   }
 
-  /** A counter-astra meets the astra it answers: both perish in a great clash. */
+  /** Two astras meet in the air (`by` the counter, if one answers the other): both perish in a clash as great as the mightier. */
   countered(by: AstraId, astra: AstraId, x: number, y: number): void {
     const n0 = this.effects.length;
-    this.counteredEffects(by, astra, x, y);
+    const power = clashPower(by, astra);
+    this.counteredEffects(by, astra, x, y, power);
     this.tag(n0, by, "counter");
-    for (let i = n0; i < this.effects.length; i++) this.effects[i].against = astra;
+    for (let i = n0; i < this.effects.length; i++) Object.assign(this.effects[i], { against: astra, power });
   }
 
-  private counteredEffects(by: AstraId, astra: AstraId, x: number, y: number): void {
+  private counteredEffects(by: AstraId, astra: AstraId, x: number, y: number, power: AstraPower): void {
     const a = ASTRA[by];
     const b = ASTRA[astra];
     const fx = this.fx;
     this.add("ring", x, y, 0.8, a.glow);
     this.add("ring", x, y, 1.1, b.glow);
-    fx.burst(x, y, 60, [a.color, a.glow], { speed: 360, life: 0.9, size: 4, gravity: 40, glow: true, jitter: 6 });
-    fx.burst(x, y, 60, [b.color, b.glow], { speed: 300, life: 0.9, size: 4, gravity: 40, glow: true, jitter: 6 });
+    const k = 0.75 + 0.25 * power;
+    fx.burst(x, y, 60 * k, [a.color, a.glow], { speed: 360 * k, life: 0.9 * k, size: 4, gravity: 40, glow: true, jitter: 6 });
+    fx.burst(x, y, 60 * k, [b.color, b.glow], { speed: 300 * k, life: 0.9 * k, size: 4, gravity: 40, glow: true, jitter: 6 });
+    // Embers thrown wide, falling to the field.
+    fx.burst(x, y, 18 * power, FIRE, { speed: 240 * k, life: 1.2 * k, size: 2.6, gravity: 260, glow: true, jitter: 8 });
     fx.burst(x, y, 14, ["rgba(240,235,225,0.35)"], { speed: 90, life: 1.6, size: 14, gravity: -30, grow: 0.8, jitter: 12 });
     if (astra === "agneya" || by === "agneya") fx.burst(x, y, 30, ["rgba(220,235,255,0.4)"], { speed: 60, life: 1.8, size: 12, gravity: -60, grow: 1 }); // steam
-    this.flash(astra === "brahma" ? "#fff6dc" : a.glow, astra === "brahma" ? 0.9 : 0.5, astra === "brahma" ? 1.4 : 0.8);
-    this.shake = Math.max(this.shake, astra === "brahma" ? 16 : 10);
+    this.flash(power === 3 ? "#fff6dc" : a.glow, [0.35, 0.5, 0.9][power - 1], [0.8, 0.8, 1.4][power - 1]);
+    this.shake = Math.max(this.shake, [7, 11, 16][power - 1]);
   }
 
   /**
@@ -546,7 +551,7 @@ export class AstraFx {
           g.globalAlpha = 1 - t;
           g.lineWidth = 4 * (1 - t) + 1;
           g.beginPath();
-          g.arc(e.x, e.y, 20 + 140 * easeOut(t), 0, Math.PI * 2);
+          g.arc(e.x, e.y, 20 + 140 * (0.6 + 0.4 * (e.power ?? 1)) * easeOut(t), 0, Math.PI * 2);
           g.stroke();
           break;
         }

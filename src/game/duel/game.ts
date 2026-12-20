@@ -1,5 +1,5 @@
 import { ARCHERS, type ArcherDef } from "../data/archers";
-import { ASTRA, kitState, opponentKit, type AstraId, type KitEntry } from "../data/astras";
+import { ASTRA, clashPower, kitState, opponentKit, powerOf, type AstraId, type AstraPower, type KitEntry } from "../data/astras";
 import { difficultyFor, type Difficulty } from "../data/difficulty";
 import { sceneOf, type DuelScene, type TimeOfDay } from "../data/art";
 import type { DuelDef } from "../data/duels";
@@ -88,6 +88,8 @@ const KEY_FINE_AIM = 0.25;
 const TITLE_TIME = 3;
 /** The same for the earth splitting: the light must clear before it can be read. */
 const SPLIT_TITLE_TIME = 6;
+/** Two astras meeting in the air, by the power of the mightier. */
+const CLASH_SOUND: Record<AstraPower, SoundName> = { 1: "astraClash1", 2: "astraClash2", 3: "astraClash3" };
 /** Seconds after the earth splits until Krishna gives the word: the blast has cleared, and the notice of it been read. */
 const WORD_AFTER = 4;
 /** Seconds before the player is told again that no arrow can fell his foe. */
@@ -425,12 +427,16 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       if (e.type === "countered") {
         astraFx.countered(e.by, e.astra, e.x, e.y);
         // Two Brahmastras have their own sound (the cataclysm, below).
-        if (!(e.by === "brahma" && e.astra === "brahma")) {
-          play("thunder", e.x);
-          play(e.astra === "brahma" ? "brahma" : "burn", e.x);
-        }
+        if (!(e.by === "brahma" && e.astra === "brahma")) play(CLASH_SOUND[clashPower(e.by, e.astra)], e.x);
         const who = e.side === "player" ? "Your" : `${looks.enemy.name}'s`;
         notice = { id: e.by, text: `${who} ${ASTRA[e.by].name} meets the ${ASTRA[e.astra].name}: both are destroyed`, left: TITLE_TIME };
+        kitDirty = true;
+      }
+      if (e.type === "astraClash") {
+        astraFx.countered(e.player, e.enemy, e.x, e.y);
+        play(CLASH_SOUND[clashPower(e.player, e.enemy)], e.x);
+        const id = powerOf(e.enemy) > powerOf(e.player) ? e.enemy : e.player;
+        notice = { id, text: `Your ${ASTRA[e.player].name} meets ${looks.enemy.name}'s ${ASTRA[e.enemy].name}: both are destroyed`, left: TITLE_TIME };
         kitDirty = true;
       }
       if (e.type === "cataclysm") {

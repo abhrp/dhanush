@@ -53,6 +53,10 @@ export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
     { sample: "astra-blast", gain: 0.5, delay: 0.05 },
     { sample: "astra-fire", gain: 0.4, delay: 0.25 },
   ],
+  // Two astras meeting in the air: louder, deeper and longer the mightier they are.
+  astraClash1: [{ sample: "astra-clash-1", gain: 0.6 }],
+  astraClash2: [{ sample: "astra-clash-2", gain: 0.8 }],
+  astraClash3: [{ sample: "astra-clash-3", gain: 1 }],
   // Two Brahmastras meeting: the loudest thing in the game.
   cataclysm: [{ sample: "astra-cataclysm", gain: 1.15 }],
   // A real shankha; the far army's is lower and softer. Levels (RMS of the sound with its gain,
@@ -70,7 +74,7 @@ export const RECORDED: Partial<Record<SoundName, Layer[]>> = {
  * (Sammohanastra's chord, Brahmastra's swell), with real fire, water, wind
  * and thunder in them.
  */
-export const OVER_SYNTH: ReadonlySet<SoundName> = new Set(["fire", "rain", "deluge", "gust", "gale", "radiance", "thunder", "brahma", "cataclysm"]);
+export const OVER_SYNTH: ReadonlySet<SoundName> = new Set(["fire", "rain", "deluge", "gust", "gale", "radiance", "thunder", "brahma", "astraClash1", "astraClash2", "astraClash3", "cataclysm"]);
 
 /**
  * Play a game sound's recordings. Returns whether they stand in for the
@@ -107,6 +111,9 @@ export const DUCK_UNDER: Partial<Record<SoundName, number>> = {
   serpent: 0.6,
   thunder: 0.45,
   brahma: 0.25,
+  astraClash1: 0.45,
+  astraClash2: 0.35,
+  astraClash3: 0.28,
   cataclysm: 0.06,
 };
 

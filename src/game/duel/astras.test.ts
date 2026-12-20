@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ASTRA, ASTRAS, astrasAt, counters, kitState, opponentKit, type AstraId } from "../data/astras";
+import { ASTRA, ASTRAS, astrasAt, clashPower, counters, kitState, opponentKit, powerOf, type AstraId } from "../data/astras";
 import { difficultyFor } from "../data/difficulty";
 import { createRng } from "../engine/rng";
 import { AiArcher } from "./ai";
+import { COMMON_RULES, KARNA_RULES } from "./rules";
 import {
   ASTRA_FATIGUE,
   ASTRA_STEADY,
@@ -341,13 +342,89 @@ describe("counter-astras", () => {
     expect(sim.winner).toBeNull();
   });
 
-  it("astras that don't counter each other pass by", () => {
-    const sim = new DuelSim();
-    sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, "sammohana");
-    sim.fire("player", heartAngle(sim), MAX_SPEED, "agneya");
-    const evs = runUntil(sim, () => false, 2);
-    expect(evs.some((e) => e.type === "countered")).toBe(false);
-    expect(evs.filter(burst).length).toBe(2);
+});
+
+describe("two astras meeting in the air", () => {
+  const met = (e: SimEvent) => e.type === "astraClash" || e.type === "countered";
+  const attacks = ASTRAS.filter((a) => !a.counterOnly).map((a) => a.id);
+
+  it("any two destroy each other, and no one is struck; the Narayanastra flies on", () => {
+    for (const mine of [...attacks, "anjalika" as const]) {
+      for (const his of attacks) {
+        const sim = new DuelSim();
+        sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, his);
+        sim.fire("player", heartAngle(sim), MAX_SPEED, mine);
+        const evs = runUntil(sim, () => false, 3);
+        const pair = `${mine} and ${his}`;
+        if (mine === "narayana" || his === "narayana") {
+          expect(evs.some(met), pair).toBe(false);
+          expect(evs.some(burst), pair).toBe(true);
+          continue;
+        }
+        expect(evs.filter(met), pair).toHaveLength(1);
+        expect(evs.some(burst), pair).toBe(false);
+        expect(sim.fighters.player.score + sim.fighters.enemy.score, pair).toBe(0); // Aindrastra's shards perish with it
+        expect(sim.winner, pair).toBeNull();
+        if (!counters(mine, his) && !counters(his, mine)) expect(evs.find(met)).toMatchObject({ type: "astraClash", player: mine, enemy: his });
+      }
+    }
+  });
+
+  it("is as great as the mightier of the two", () => {
+    expect(ASTRAS.map((a) => powerOf(a.id))).toEqual([1, 1, 1, 2, 2, 2, 2, 2, 3, 3]);
+    expect(powerOf("anjalika")).toBe(3);
+    expect(clashPower("agneya", "vayavya")).toBe(1);
+    expect(clashPower("naga", "agneya")).toBe(2);
+    expect(clashPower("naga", "brahma")).toBe(3);
+  });
+
+  /** How often the AI stops an astra the player invokes and looses at him, and what he stops it with. */
+  function blocks(astra: AstraId, rules = COMMON_RULES, level = 10, n = 60): { rate: number; by: Set<AstraId> } {
+    const d = difficultyFor(level);
+    let stopped = 0;
+    const by = new Set<AstraId>();
+    for (let seed = 1; seed <= n; seed++) {
+      const sim = new DuelSim(rules);
+      const { attacks } = opponentKit(level, d.astras);
+      const ai = new AiArcher(sim, "enemy", d, createRng(seed), { attacks, counters: [] });
+      const { player } = sim.fighters;
+      const mantra = ASTRA[astra].mantra;
+      for (let t = 0; t < mantra; t += STEP) {
+        player.invoking = { astra, progress: t / mantra };
+        ai.update(STEP);
+        sim.step(STEP);
+      }
+      player.invoking = null;
+      Object.assign(player, { nock: 0, stun: 0, disarm: 0 });
+      sim.arrows.length = 0; // only the astra matters here
+      sim.drain();
+      sim.fire("player", heartAngle(sim), MAX_SPEED, astra);
+      for (let t = 0; t < 2; t += STEP) {
+        ai.update(STEP);
+        sim.step(STEP);
+      }
+      const clash = sim.drain().find((e) => e.type === "astraClash");
+      if (clash?.type === "astraClash") {
+        stopped++;
+        by.add(clash.enemy);
+      }
+    }
+    return { rate: stopped / n, by };
+  }
+
+  it("the AI sometimes spends an attack astra to stop a mighty one, never his Brahmastra", () => {
+    for (const astra of ["naga", "aindra", "anjalika"] as const) {
+      const { rate, by } = blocks(astra);
+      expect(rate, astra).toBeGreaterThan(0.1);
+      expect(rate, astra).toBeLessThan(0.5);
+      expect(by.has("brahma")).toBe(false);
+    }
+  });
+
+  it("but not for a lesser one, nor to stop the one thing that can fell Karna", () => {
+    const plain = blocks("agneya").rate;
+    expect(plain).toBeLessThan(0.1); // (one he was loosing anyway may still meet it)
+    expect(blocks("brahma", KARNA_RULES).rate).toBeLessThan(0.1);
   });
 });
 

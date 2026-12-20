@@ -1,4 +1,4 @@
-import { ASTRA, counters, type AstraId } from "../data/astras";
+import { ASTRA, collide, counters, powerOf, type AstraId } from "../data/astras";
 import type { Difficulty } from "../data/difficulty";
 import { gaussian, type Rng } from "../engine/rng";
 import { solveAim } from "./ballistics";
@@ -19,6 +19,8 @@ const WANDER_SPEED = 0.45;
 export const AI_ASTRA_TELL = 1.0;
 /** Chance that a ready attack becomes an astra, while he has some left. */
 export const AI_ASTRA_CHANCE = 0.3;
+/** How much readier he is to counter an astra than to spend one of his own attacks on stopping it. */
+export const AI_BLOCK_WILL = 0.5;
 /** How long an invoked counter waits for the astra it answers to fly. */
 const COUNTER_HOLD = 1.5;
 /** A hit this fresh (recoil left, s) breaks a mantra. */
@@ -41,8 +43,8 @@ export class AiArcher {
   private wanderTarget: number;
   private wanderTimer = 0;
   private readonly seen = new Set<number>();
-  /** An astra being invoked: an attack, or a counter to one of the player's. */
-  private invoke: { astra: AstraId; left: number; total: number; counter: boolean; hold: number } | null = null;
+  /** An astra being invoked: an attack, or (`against`) to meet one of the player's in the air. */
+  private invoke: { astra: AstraId; left: number; total: number; against: AstraId | null; hold: number } | null = null;
   private used: Partial<Record<AstraId, number>> = {};
   /** Threats already weighed (so each gets one roll). */
   private readonly weighed = new Set<string>();
@@ -121,14 +123,24 @@ export class AiArcher {
   }
 
   /** The player's astra being invoked, or in flight. */
-  private foeThreat(): { astra: AstraId; flying: boolean } | null {
+  private foeThreat(): { astra: AstraId; flying: Arrow | null } | null {
     const foe = this.sim.fighters[opponentOf(this.side)];
     const flying = this.sim.arrows.find((a) => a.side === foe.side && a.astra);
-    if (flying?.astra) return { astra: flying.astra, flying: true };
-    return foe.invoking ? { astra: foe.invoking.astra, flying: false } : null;
+    if (flying?.astra) return { astra: flying.astra, flying };
+    return foe.invoking ? { astra: foe.invoking.astra, flying: null } : null;
   }
 
-  /** Answer the player's astras with counters, and submit to a Narayanastra. */
+  /**
+   * The attack astra he would spend to stop a mighty one he has no counter
+   * for: the least of those left. Never his Brahmastra; nor does he stop
+   * Arjuna's with a lesser one where nothing else could fell him (rules.ts).
+   */
+  private blockFor(astra: AstraId): AstraId | undefined {
+    if (powerOf(astra) < 2 || (astra === "brahma" && this.sim.rules.warded === this.side)) return undefined;
+    return this.kit.attacks.find((id) => id !== "brahma" && collide(id, astra) && this.left(id) > 0);
+  }
+
+  /** Answer the player's astras with counters, or stop them with astras of his own, and submit to a Narayanastra. */
   private watchForAstras(): void {
     const foe = this.sim.fighters[opponentOf(this.side)];
     const me = this.sim.fighters[this.side];
@@ -148,10 +160,11 @@ export class AiArcher {
         continue;
       }
       if (this.invoke || me.disarm > 0) continue;
-      const answer = this.kit.counters.find((c) => counters(c, astra) && this.left(c) > 0);
-      if (!answer || this.rng() >= this.difficulty.interceptChance) continue;
+      const counter = this.kit.counters.find((c) => counters(c, astra) && this.left(c) > 0);
+      const answer = counter ?? this.blockFor(astra);
+      if (!answer || this.rng() >= this.difficulty.interceptChance * (counter ? 1 : AI_BLOCK_WILL)) continue;
       this.plan = null;
-      this.invoke = { astra: answer, left: ASTRA[answer].mantra * 0.9, total: ASTRA[answer].mantra * 0.9, counter: true, hold: COUNTER_HOLD };
+      this.invoke = { astra: answer, left: ASTRA[answer].mantra * 0.9, total: ASTRA[answer].mantra * 0.9, against: astra, hold: COUNTER_HOLD };
     }
     if (this.weighed.size > 200) this.weighed.clear();
   }
@@ -182,22 +195,24 @@ export class AiArcher {
     me.invoking = { astra: inv.astra, progress };
     if (inv.left > 0 || me.nock > 0) return;
 
-    if (inv.counter) {
-      // Loose the counter only once the astra it answers is in the air.
+    let shot: { angle: number; speed?: number } | null = null;
+    if (inv.against) {
+      // Loose it only once the astra it is to meet is in the air: a counter seeks it out, any other must be aimed at it.
       const threat = this.foeThreat();
-      const target = threat && counters(inv.astra, threat.astra) ? threat : null;
-      if (!target?.flying) {
+      const target = threat && (threat.astra === inv.against || counters(inv.astra, threat.astra)) ? threat : null;
+      if (target?.flying) shot = counters(inv.astra, target.astra) ? aim : solveIntercept(this.sim, this.side, target.flying, 0);
+      if (!shot) {
         inv.hold -= dt;
         if (!target || inv.hold <= 0) this.breakMantra();
         return;
       }
     }
-    if (inv.astra === "brahma" && !inv.counter && me.score < this.sim.rules.brahmaAfter) {
+    if (inv.astra === "brahma" && !inv.against && me.score < this.sim.rules.brahmaAfter) {
       this.breakMantra();
       return;
     }
-    const shot = inv.counter ? aim : this.astraAim(0.7);
-    if (this.sim.fire(this.side, shot.angle, MAX_SPEED, inv.astra)) this.used[inv.astra] = (this.used[inv.astra] ?? 0) + 1;
+    shot ??= this.astraAim(0.7);
+    if (this.sim.fire(this.side, shot.angle, shot.speed ?? MAX_SPEED, inv.astra)) this.used[inv.astra] = (this.used[inv.astra] ?? 0) + 1;
     this.invoke = null;
     me.invoking = null;
     me.draw = null;
@@ -213,7 +228,7 @@ export class AiArcher {
     if (!ready.length || this.rng() >= AI_ASTRA_CHANCE) return false;
     const astra = ready[Math.floor(this.rng() * ready.length)];
     const total = ASTRA[astra].mantra + AI_ASTRA_TELL;
-    this.invoke = { astra, left: total, total, counter: false, hold: 0 };
+    this.invoke = { astra, left: total, total, against: null, hold: 0 };
     return true;
   }
 

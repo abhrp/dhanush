@@ -99,6 +99,37 @@ interface Mix {
 }
 
 export const MIXES: Record<string, Mix> = {
+  // Two astras meet in the air and destroy each other, by the power of the mightier: each a crack, a
+  // blow under it and a tail, slower, deeper and longer as they grow (the same CC0 takes as below).
+  "astra-clash-1": {
+    source: SPELLS, length: 1.6, fadeOut: 0.7, peak: -3,
+    layers: [
+      { member: blast("explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04"), rate: 0.9, at: 0, gain: 3 },
+      { member: spell("Lightning Spell Impact 5_s06"), rate: 0.8, at: 0, gain: 0 },
+      { member: blast("low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04"), rate: 0.7, at: 0.02, gain: 2 },
+    ],
+  },
+  "astra-clash-2": {
+    source: SPELLS, length: 3.1, fadeOut: 1.3, peak: -2,
+    layers: [
+      { member: blast("explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04"), rate: 0.75, at: 0, gain: 4 },
+      { member: spell("Lightning Spell Impact 5_s06"), rate: 0.62, at: 0, gain: 1 },
+      { member: spell("Lightning Spell Impact 3_s06"), rate: 0.5, at: 0.08, gain: -4 },
+      { member: blast("low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04"), rate: 0.45, at: 0.02, gain: 3 },
+      { member: blast("explosion_crunch_004_48kHz_16bit_1.98s_b6838d5c_s04"), rate: 0.5, at: 0.5, gain: -6, lowpass: 1200 },
+    ],
+  },
+  "astra-clash-3": {
+    source: SPELLS, length: 5.1, fadeOut: 2, peak: -1,
+    layers: [
+      { member: blast("explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04"), rate: 0.65, at: 0, gain: 5 },
+      { member: spell("Lightning Spell Impact 5_s06"), rate: 0.5, at: 0, gain: 1 },
+      { member: spell("Lightning Spell Impact 3_s06"), rate: 0.38, at: 0.1, gain: -4 },
+      { member: blast("low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04"), rate: 0.5, at: 0.02, gain: 3 },
+      { member: blast("low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04"), rate: 0.32, at: 0.9, gain: 0 },
+      { member: blast("explosion_crunch_003_48kHz_16bit_1.55s_4b973e9c_s04"), rate: 0.36, at: 0.6, gain: -5, lowpass: 1000 },
+    ],
+  },
   // Two Brahmastras meet: the sky cracks, the blast rolls out far below its recorded pitch, and the
   // earth grinds open under the field (all CC0: lentikula's lightning, Kenney's explosions).
   "astra-cataclysm": {
