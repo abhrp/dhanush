@@ -256,12 +256,14 @@ export function counters(a: AstraId, b: AstraId): boolean {
 /**
  * Astras for one side this duel, given uses spent, hits landed, and the
  * opponent's astra being invoked or in flight (`threat`), if any.
+ * `brahmaAfter`: hits the Brahmastra waits for in this duel (duel/rules.ts).
  */
 export function kitState(
   level: number,
   used: Partial<Record<AstraId, number>>,
   hits: number,
   threat: AstraId | null = null,
+  brahmaAfter = ASTRA.brahma.minHits!,
 ): KitEntry[] {
   return astrasAt(level).map((a) => {
     const left = a.uses - (used[a.id] ?? 0);
@@ -269,8 +271,8 @@ export function kitState(
     if (left <= 0) return { id: a.id, left: 0, ready: false, reason: "spent" };
     if (a.counterOnly && !answers) return { id: a.id, left, ready: false, reason: "counter only" };
     // The hit requirement is waived to answer a Brahmastra with a Brahmastra.
-    if (a.minHits !== undefined && hits < a.minHits && !answers) {
-      return { id: a.id, left, ready: false, reason: `after ${a.minHits} hits` };
+    if (a.minHits !== undefined && hits < brahmaAfter && !answers) {
+      return { id: a.id, left, ready: false, reason: `after ${brahmaAfter} hits` };
     }
     return answers ? { id: a.id, left, ready: true, answers } : { id: a.id, left, ready: true };
   });

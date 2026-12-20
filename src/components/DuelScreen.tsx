@@ -23,7 +23,8 @@ import { warmAstraTitles } from "@/game/duel/render/astras";
 import { isControl } from "@/game/engine/input";
 import { DUCK_UNDER, Hoofbeats, LATE_SAMPLES, playRecorded, RECORDED, SAMPLE_FILES, type SampleName } from "@/game/duel/recorded";
 import { SampleBank } from "@/game/engine/samples";
-import { HITS_TO_WIN, MAX_SPEED, TEAM_SIZE } from "@/game/duel/sim";
+import { powerUnder, rulesFor, type DuelRules } from "@/game/duel/rules";
+import { MAX_SPEED, TEAM_SIZE } from "@/game/duel/sim";
 import { solveAim } from "@/game/duel/ballistics";
 import { AudioEngine, FULL_VOLUME, type VolumeGroup, type Volumes } from "@/game/engine/audio";
 import { Engine } from "@/game/engine/engine";
@@ -111,7 +112,7 @@ export default function DuelScreen() {
 
   const [score, setScore] = useState({ player: 0, enemy: 0 });
   const [horses, setHorses] = useState({ player: TEAM_SIZE, enemy: TEAM_SIZE });
-  const [result, setResult] = useState<{ winner: Side; stats: DuelStats } | null>(null);
+  const [result, setResult] = useState<{ winner: Side; felledBy: AstraId | null; stats: DuelStats } | null>(null);
   const [muted, setMuted] = useState(false);
   const [kit, setKit] = useState<KitEntry[]>([]);
   const [chosen, setChosen] = useState<AstraId | null>(null);
@@ -129,6 +130,7 @@ export default function DuelScreen() {
     levelRef.current = level;
   }, [level]);
   const duel = JOURNEYS[heroId][level - 1];
+  const rules = rulesFor(duel);
   const hero = ARCHERS[duel.player];
   const foe = ARCHERS[duel.opponent];
   const [musicOn, setMusicOn] = useState(true);
@@ -241,7 +243,7 @@ export default function DuelScreen() {
           engine.pause();
           audio.stopAll(0.4); // let the death call fade, not cut
           bed.stop(audio.musicOutput?.ctx); // its sources end with the round's bus
-          setResult({ winner: e.winner, stats: e.stats });
+          setResult({ winner: e.winner, felledBy: e.felledBy, stats: e.stats });
           setStatus("over");
         }
       },
@@ -603,6 +605,11 @@ export default function DuelScreen() {
         const w = window as unknown as { __astra(id: AstraId, side: Side): boolean };
         return w.__astra(mine, "player") && w.__astra(his, "enemy");
       },
+      // Set how many strikes a side has landed (captures of the long duel, rules.ts).
+      __strikes: (side: Side, n: number) => {
+        const sim = gameRef.current?.debug().sim;
+        if (sim) sim.fighters[side].score = n;
+      },
       // An ordinary arrow into the middle of the foe's team (captures of horses falling, I4).
       __team: (side: Side = "player") => {
         const sim = gameRef.current?.debug().sim;
@@ -784,7 +791,7 @@ export default function DuelScreen() {
 
       {status !== "intro" && status !== "choose" && (
         <div className={styles.hud}>
-          <Tally name={hero.name} hits={score.player} horses={horses.player} side="left" />
+          <Tally name={hero.name} hits={score.player} rules={rules} horses={horses.player} side="left" />
           <div className={styles.hudButtons}>
             {status === "playing" && (
               <button className={styles.pauseButton} onClick={pause} aria-label="Pause">
@@ -823,7 +830,7 @@ export default function DuelScreen() {
               ⚙
             </button>
           </div>
-          <Tally name={foe.name} hits={score.enemy} horses={horses.enemy} side="right" />
+          <Tally name={foe.name} hits={score.enemy} rules={rules} horses={horses.enemy} side="right" />
         </div>
       )}
 
@@ -838,7 +845,7 @@ export default function DuelScreen() {
                 style={{ "--astra": def.color, "--astra-glow": def.glow } as React.CSSProperties}
                 disabled={!k.ready}
                 aria-pressed={chosen === k.id}
-                title={`${def.name} (${def.deity}): ${def.power}`}
+                title={`${def.name} (${def.deity}): ${powerUnder(rules, def)}`}
                 onClick={() => {
                   gameRef.current?.selectAstra(k.id);
                   canvasRef.current?.focus();
@@ -984,7 +991,16 @@ export default function DuelScreen() {
               Drive the chariot with <b>A D</b> or <b>← →</b> to dodge his arrows.
             </li>
             <li>
-              Strike {foe.name}&apos;s body {HITS_TO_WIN} times before he strikes you.
+              {rules.warded === "enemy" ? (
+                <>
+                  One strike in {rules.strikesPerBlood} draws blood, and no arrow can fell {foe.name}: only the{" "}
+                  <b>Brahmastra</b>. He wins with {rules.hitsToWin} strikes on you.
+                </>
+              ) : (
+                <>
+                  Strike {foe.name}&apos;s body {rules.hitsToWin} times before he strikes you.
+                </>
+              )}
             </li>
             <li>
               <b>Astras:</b> press <b>{astrasAt(level).length >= 10 ? "1–9, 0" : astrasAt(level).length > 1 ? `1–${astrasAt(level).length}` : "1"}</b> or tap one, draw fully, and hold the
@@ -1007,7 +1023,7 @@ export default function DuelScreen() {
               </button>
             ))}
           </div>
-          <AstraList level={level} />
+          <AstraList level={level} rules={rules} />
           <FoeAstras level={level} name={foe.name} />
           <div className={styles.resultButtons}>
             {/* Focus lands here, so Enter (or Space) begins, as Enter did before. */}
@@ -1038,8 +1054,12 @@ export default function DuelScreen() {
           </h2>
           <p>
             {won
-              ? `${hero.name} strikes ${foe.name} ${HITS_TO_WIN} times and takes the day.`
-              : `${foe.name} strikes ${hero.name} ${HITS_TO_WIN} times. Steady your hand and try again.`}
+              ? result.felledBy
+                ? `${hero.name} fells ${foe.name} with the ${ASTRA[result.felledBy].name}.`
+                : `${hero.name} strikes ${foe.name} ${rules.hitsToWin} times and takes the day.`
+              : result.felledBy
+                ? `${foe.name} fells ${hero.name} with the ${ASTRA[result.felledBy].name}. Meet it with your own, and try again.`
+                : `${foe.name} strikes ${hero.name} ${rules.hitsToWin} times. Steady your hand and try again.`}
           </p>
           <dl className={styles.stats}>
             <dt>Arrows loosed</dt>
@@ -1087,16 +1107,16 @@ export default function DuelScreen() {
 }
 
 /** The astras open at a level, new ones marked. */
-function AstraList({ level }: { level: number }) {
+function AstraList({ level, rules }: { level: number; rules: DuelRules }) {
   const list = astrasAt(level);
   if (!list.length) return null;
   return (
     <ul className={styles.astraList} aria-label="Astras at this level">
       {list.map((a) => (
-        <li key={a.id} style={{ "--astra": a.color } as React.CSSProperties} title={`${a.lore}\n\n${a.power}`}>
+        <li key={a.id} style={{ "--astra": a.color } as React.CSSProperties} title={`${a.lore}\n\n${powerUnder(rules, a)}`}>
           <span className={styles.astraDeva} lang="sa">{a.devanagari}</span> {a.name}
           {a.unlock === level && <em> new</em>}
-          <small>{a.power}</small>
+          <small>{powerUnder(rules, a)}</small>
         </li>
       ))}
     </ul>
@@ -1153,14 +1173,24 @@ function DriveButton({
   );
 }
 
-function Tally({ name, hits, horses, side }: { name: string; hits: number; horses: number; side: "left" | "right" }) {
+function Tally({ name, hits, rules, horses, side }: { name: string; hits: number; rules: DuelRules; horses: number; side: "left" | "right" }) {
+  // A mark per strike that draws blood; in a longer duel each fills, from its foot up, with the strikes that lead to it.
+  const { hitsToWin, strikesPerBlood: every } = rules;
   return (
     <div className={`${styles.tally} ${side === "right" ? styles.tallyRight : ""}`}>
       <span className={styles.tallyName}>{name}</span>
-      <span className={styles.pips} aria-label={`${hits} of ${HITS_TO_WIN} hits`}>
-        {Array.from({ length: HITS_TO_WIN }, (_, i) => (
-          <span key={i} className={i < hits ? styles.pipOn : styles.pip} />
-        ))}
+      <span className={styles.pips} role="img" aria-label={`${hits} of ${hitsToWin} hits`}>
+        {Array.from({ length: hitsToWin / every }, (_, i) => {
+          const full = Math.min(1, Math.max(0, hits / every - i));
+          return (
+            <span
+              key={i}
+              className={full === 1 ? styles.pipOn : styles.pip}
+              style={full > 0 && full < 1 ? { backgroundImage: `linear-gradient(315deg, var(--accent) ${full * 100}%, transparent ${full * 100}%)` } : undefined}
+            />
+          );
+        })}
+        {every > 1 && <span className={styles.strikes}>{hits}/{hitsToWin}</span>}
       </span>
       {/* His team: a mark per horse, dimmed as they fall (the opponent's hits on them, sim.ts HORSE_GRACE). */}
       <span className={styles.team} role="img" aria-label={horses > 0 ? `${horses} of ${TEAM_SIZE} horses` : "All his horses have fallen: the chariot is stranded"}>

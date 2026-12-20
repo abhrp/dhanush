@@ -22,6 +22,7 @@ import { dripsBy, woundSeed, woundTip } from "./render/wound";
 import { FallbackRenderer } from "./render/fallback";
 import { drawHitboxes } from "./render/hitboxes";
 import type { WorldRenderer } from "./render/renderer";
+import { rulesFor } from "./rules";
 import { DuelSim, MAX_SPEED, NOCK_TIME, opponentOf, speedForPower } from "./sim";
 import { createSway, swayOffset, tremor, updateSway, type SwayState } from "./sway";
 import { createWind } from "./wind";
@@ -39,8 +40,8 @@ export type DuelEvent =
   | { type: "score"; player: number; enemy: number }
   /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
   | { type: "horse"; side: Side; killed: boolean; left: number }
-  /** The earth has split and holds both chariots for the rest of the duel. */
-  | { type: "end"; winner: Side; stats: DuelStats }
+  /** `felledBy`: the astra that ended it by its own power, if one did. */
+  | { type: "end"; winner: Side; felledBy: AstraId | null; stats: DuelStats }
   /** The player's astras changed: uses, readiness or selection. */
   | { type: "astras"; kit: KitEntry[]; selected: AstraId | null };
 
@@ -87,6 +88,8 @@ const KEY_FINE_AIM = 0.25;
 const TITLE_TIME = 3;
 /** The same for the earth splitting: the light must clear before it can be read. */
 const SPLIT_TITLE_TIME = 6;
+/** Seconds before the player is told again that no arrow can fell his foe. */
+const WARD_AGAIN = 12;
 /** A struck archer's mantra breaks while his recoil is above this (s). */
 const BREAKS_MANTRA = 0.3;
 const SLOW_MO = 0.3;
@@ -188,13 +191,15 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   /** The opponent's astra being invoked or in flight, as of the last frame. */
   let lastThreat: AstraId | null = null;
   let foeWasInvoking = false;
+  /** When (clock) the player was last told that no arrow can fell this foe. */
+  let wardTold = -Infinity;
 
   function level(): number {
     return options.slot ?? options.duel.slot;
   }
 
   function kit(): KitEntry[] {
-    return kitState(level(), used, sim.fighters.player.score, threat()?.astra ?? null);
+    return kitState(level(), used, sim.fighters.player.score, threat()?.astra ?? null, sim.rules.brahmaAfter);
   }
 
   /** The opponent's astra in flight, or being invoked. */
@@ -215,7 +220,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       lastThreat = t;
       kitDirty = true;
       // A counter (or answering Brahmastra) chosen for a threat that has passed goes back.
-      if (selected && !kitState(level(), used, sim.fighters.player.score, t).find((k) => k.id === selected)?.ready) {
+      if (selected && !kit().find((k) => k.id === selected)?.ready) {
         select(null);
       }
     }
@@ -431,6 +436,10 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600, kind: "chip" });
         shake = Math.max(shake, 3);
       }
+      if (e.type === "warded" && !notice && clock - wardTold > WARD_AGAIN) {
+        wardTold = clock;
+        notice = { id: "brahma", text: `${looks[e.side].name} stands. No arrow can fell him: only the Brahmastra`, left: TITLE_TIME };
+      }
       if (e.type === "won") {
         play(e.winner === "player" ? "victory" : "defeat");
         // The winner's shankha, and the fallen archer's horses crying out.
@@ -454,9 +463,15 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         const back = e.angle + Math.PI;
         if (e.from === "narayana") astraFx.discLands(e.x, e.y);
         if (e.from === "narayana" && e.zone !== "body") play("burn", e.x);
+        else if (e.glance) play("clash", e.x);
         else play(e.zone === "body" || e.zone === "horses" ? "hitBody" : e.zone === "chariot" ? "hitWood" : e.zone === "guard" ? "clash" : "hitGround", e.x);
-        if (e.zone === "body") play("grunt", e.x);
-        if (e.zone === "body") {
+        if (e.glance) {
+          // It breaks on his armour: sparks off the metal and a splintered shaft, no blood.
+          fx.burst(e.x, e.y, 18, ["#fff6d8", "#ffd77a", "#f0a838"], { dir: back, spread: 2, speed: 280, gravity: 500, life: 0.35, size: 2.4, kind: "spark" });
+          fx.burst(e.x, e.y, 5, ["#8a5a32", "#c08a58"], { dir: back, spread: 1.4, speed: 170, life: 0.9, size: 3.2, gravity: 700, kind: "chip" });
+          shake = Math.max(shake, 3);
+        } else if (e.zone === "body") {
+          play("grunt", e.x);
           // Blood: most carries on along the arrow's path, some splashes up. All of it
           // goes behind the archer: none ever falls on the charioteer before him.
           const facing = sim.fighters[opponentOf(e.shooter)].facing;
@@ -679,7 +694,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       looks = { player: ARCHERS[duel.player], enemy: ARCHERS[duel.opponent] };
       scene = sceneOf(duel, !!options.realArt, options.light);
       const rng = createRng(options.seed ?? randomSeed());
-      sim = new DuelSim(undefined, createWind(difficulty.wind, difficulty.gusting, rng));
+      sim = new DuelSim(rulesFor(duel), createWind(difficulty.wind, difficulty.gusting, rng));
       ai = new AiArcher(sim, "enemy", difficulty, rng, opponentKit(options.slot ?? duel.slot, difficulty.astras));
       fx = new Fx(rng);
       astraFx = new AstraFx(fx, rng);
@@ -692,6 +707,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       notice = null;
       lastThreat = null;
       foeWasInvoking = false;
+      wardTold = -Infinity;
       kitDirty = true;
       aim = null;
       queued = null;
@@ -768,6 +784,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
           ctx.emit({
             type: "end",
             winner: sim.winner,
+            felledBy: sim.felledBy,
             stats: { shots: p.shots, hits: p.score, taken: e.score, seconds: sim.time },
           });
         }

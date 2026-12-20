@@ -18,6 +18,7 @@ import {
   type HitZone,
   type Side,
 } from "./layout";
+import { COMMON_RULES, type DuelRules } from "./rules";
 
 export const GRAVITY = 650; // px/s²
 /** Quadratic air drag: about 70 px/s² of slowing at full draw speed. */
@@ -25,7 +26,6 @@ export const DRAG = 6e-5;
 export const MIN_SPEED = 420; // px/s at the lightest draw (falls short of the enemy)
 export const MAX_SPEED = 1100; // px/s at full draw
 export const NOCK_TIME = 0.6; // s between shots
-export const HITS_TO_WIN = 5;
 export const CHARIOT_MAX_SPEED = 200; // px/s, with the full team
 export const CHARIOT_ACCEL = 900; // px/s² while driving
 export const CHARIOT_BRAKE = 1100; // px/s² when the reins are released
@@ -248,7 +248,8 @@ export interface Fighter {
 
 export type SimEvent =
   | { type: "shot"; side: Side; astra?: AstraId }
-  | { type: "hit"; shooter: Side; zone: HitZone | "ground"; x: number; y: number; angle: number; from?: AstraId }
+  /** glance: it struck his body but drew no blood (rules.ts strikesPerBlood), and broke on the armour. */
+  | { type: "hit"; shooter: Side; zone: HitZone | "ground"; x: number; y: number; angle: number; from?: AstraId; glance?: boolean }
   /** burn: an ordinary arrow burned up against a divine one (the divine one flies on). */
   | { type: "clash"; x: number; y: number; burn?: boolean }
   /** split: Aindrastra multiplies; burst: an astra lands (struck = its power took him). */
@@ -260,6 +261,8 @@ export type SimEvent =
   | { type: "score"; player: number; enemy: number }
   /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
   | { type: "horse"; side: Side; killed: boolean; left: number }
+  /** A strike that would have felled `side`, whom no arrow can fell (rules.ts warded). */
+  | { type: "warded"; side: Side }
   | { type: "won"; winner: Side };
 
 interface PendingHit {
@@ -279,6 +282,8 @@ export class DuelSim {
   arrows: Arrow[] = [];
   stuck: StuckArrow[] = [];
   winner: Side | null = null;
+  /** The astra that ended the duel by its own power, not by the count of strikes. */
+  felledBy: AstraId | null = null;
   time = 0;
   /** Sim time two Brahmastras met and the earth split, or null. It stays split for the rest of the duel. */
   earthSplitAt: number | null = null;
@@ -298,7 +303,7 @@ export class DuelSim {
   private spawnHits = new Map<number, number>();
 
   constructor(
-    readonly hitsToWin = HITS_TO_WIN,
+    readonly rules: DuelRules = COMMON_RULES,
     readonly wind: Wind = CALM,
   ) {
     const fighter = (side: Side): Fighter => ({
@@ -547,9 +552,12 @@ export class DuelSim {
     const sweepSky = () => {
       for (const a of this.arrows) if (a.side === side) this.removed.add(a.id);
     };
+    const once = this.rules.astraStrikesOnce;
+    // Under astraStrikesOnce any astra whose power takes him is a strike (Narayana's discs count for themselves).
+    if (once && zone !== "body" && arrow.astra !== "narayana" && arrow.astra !== "brahma") this.award(arrow.side, 1);
     switch (arrow.astra) {
       case "agneya":
-        if (zone !== "body") this.award(arrow.side, 1); // the flames reach him
+        if (zone !== "body" && !once) this.award(arrow.side, 1); // the flames reach him
         afflict(0, AGNEYA_BURN);
         break;
       case "varuna":
@@ -566,7 +574,7 @@ export class DuelSim {
         afflict(SAMMOHANA_TRANCE, 0);
         break;
       case "naga":
-        this.award(arrow.side, 1); // a direct strike counts twice
+        if (!once) this.award(arrow.side, 1); // a direct strike counts twice
         break;
       case "aindra":
         break; // its power is in the shards
@@ -576,7 +584,7 @@ export class DuelSim {
         }
         break;
       case "brahma":
-        this.award(arrow.side, this.hitsToWin);
+        this.fell(arrow.side, "brahma");
         break;
     }
   }
@@ -683,7 +691,10 @@ export class DuelSim {
     const angle = Math.atan2(arrow.vy, arrow.vx);
     const target = opponentOf(arrow.side);
 
-    if (arrow.from !== "narayana" && zone !== "guard") {
+    const strikes = zone === "body" && this.counts(arrow);
+    const glance = zone === "body" && this.glances(arrow, strikes);
+
+    if (arrow.from !== "narayana" && zone !== "guard" && !glance) {
       // Discs of fire don't stay stuck in things, and arrows glance off the guard.
       this.stuck.push(
         zone === "ground"
@@ -692,26 +703,39 @@ export class DuelSim {
       );
       if (this.stuck.length > MAX_STUCK) this.stuck.shift();
     }
-    this.events.push(
-      arrow.from
-        ? { type: "hit", shooter: arrow.side, zone, x, y, angle, from: arrow.from }
-        : { type: "hit", shooter: arrow.side, zone, x, y, angle },
-    );
+    this.events.push({
+      type: "hit", shooter: arrow.side, zone, x, y, angle, ...(arrow.from && { from: arrow.from }), ...(glance && { glance }),
+    });
 
-    if (zone === "body" && this.counts(arrow)) this.award(arrow.side, 1);
+    if (strikes && arrow.astra !== "brahma") this.award(arrow.side, 1); // (the Brahmastra ends it: burst)
     if (zone === "horses") this.woundTeam(target);
     if (arrow.astra) this.burst({ ...arrow, astra: arrow.astra }, zone, x, y);
   }
 
-  /** Shards and discs count only up to their astra's limit. */
+  /** Shards and discs count only up to their astra's limit (or once, with the arrow they came from, under astraStrikesOnce). */
   private counts(arrow: Arrow): boolean {
-    if (arrow.origin === undefined || !arrow.from) return true;
+    const { from, origin } = arrow;
+    const once = this.rules.astraStrikesOnce;
+    if (!from || (origin === undefined && !once)) return true;
     // Narayanastra spares one who has laid down his bow.
-    if (arrow.from === "narayana" && this.fighters[opponentOf(arrow.side)].draw === null) return false;
-    const n = this.spawnHits.get(arrow.origin) ?? 0;
-    if (n >= (ASTRA[arrow.from].maxHits ?? Infinity)) return false;
-    this.spawnHits.set(arrow.origin, n + 1);
+    if (origin !== undefined && from === "narayana" && this.fighters[opponentOf(arrow.side)].draw === null) return false;
+    const key = origin ?? arrow.id;
+    const n = this.spawnHits.get(key) ?? 0;
+    if (n >= (once ? 1 : (ASTRA[from].maxHits ?? Infinity))) return false;
+    this.spawnHits.set(key, n + 1);
     return true;
+  }
+
+  /** Whether an arrow that struck the body breaks on the armour: all but every few that count (rules.ts strikesPerBlood). */
+  private glances(arrow: Arrow, strikes: boolean): boolean {
+    const { strikesPerBlood: every } = this.rules;
+    if (every === 1 || arrow.astra === "brahma") return false;
+    return !strikes || this.atWard(arrow.side) || (this.fighters[arrow.side].score + 1) % every !== 0;
+  }
+
+  /** Whether `side`'s next strike would fell one whom no arrow can fell. */
+  private atWard(side: Side): boolean {
+    return opponentOf(side) === this.rules.warded && this.fighters[side].score >= this.rules.hitsToWin - 1;
   }
 
   /** An arrow into a team: it wounds, or past the grace kills a horse (while any are left). */
@@ -731,19 +755,35 @@ export class DuelSim {
     const target = opponentOf(side);
     const shooter = this.fighters[side];
     for (let i = 0; i < n && this.winner === null; i++) {
-      shooter.score++;
       this.fighters[target].recoil = 0.35;
-      this.events.push({ type: "score", player: this.fighters.player.score, enemy: this.fighters.enemy.score });
-      if (shooter.score >= this.hitsToWin) {
-        this.winner = side;
-        this.fighters[target].fallenAt = this.time;
-        for (const f of Object.values(this.fighters)) {
-          f.draw = null;
-          f.move = 0;
-        }
-        this.events.push({ type: "won", winner: side });
+      if (this.atWard(side)) {
+        this.events.push({ type: "warded", side: target });
+        return;
       }
+      shooter.score++;
+      this.events.push({ type: "score", player: this.fighters.player.score, enemy: this.fighters.enemy.score });
+      if (shooter.score >= this.rules.hitsToWin) this.win(side);
     }
+  }
+
+  /** `side`'s astra fells his opponent outright, whatever the count. */
+  private fell(side: Side, astra: AstraId): void {
+    this.felledBy = astra;
+    if (this.rules.strikesPerBlood === 1) this.award(side, this.rules.hitsToWin); // the tally fills
+    else {
+      this.fighters[opponentOf(side)].recoil = 0.35;
+      this.win(side);
+    }
+  }
+
+  private win(side: Side): void {
+    this.winner = side;
+    this.fighters[opponentOf(side)].fallenAt = this.time;
+    for (const f of Object.values(this.fighters)) {
+      f.draw = null;
+      f.move = 0;
+    }
+    this.events.push({ type: "won", winner: side });
   }
 }
 

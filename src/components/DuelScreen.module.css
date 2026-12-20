@@ -71,6 +71,15 @@
   box-shadow: 0 0 8px var(--accent);
 }
 
+/* The long duel's count of strikes, beside its marks. */
+.strikes {
+  margin-left: 0.4em;
+  align-self: center;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
 /* The team under the hits: four small marks, dimmed as horses fall. */
 .team {
   display: flex;

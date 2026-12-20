@@ -5,8 +5,9 @@ import { AiArcher, INTERCEPT_DRAW_STEPS } from "./ai";
 import { solveIntercept } from "./intercept";
 import { integrate, solveAim, velocityFromAngle } from "./ballistics";
 import { GROUND_Y, LOCAL, START_X, TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
+import { COMMON_RULES } from "./rules";
 import {
-  ARROW_LODGE, CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, HITS_TO_WIN, MISS_FADE, MISS_LINGER, NOCK_TIME,
+  ARROW_LODGE, CHARIOT_MAX_SPEED, DRAG, DuelSim, GRAVITY, MISS_FADE, MISS_LINGER, NOCK_TIME,
   HORSE_GRACE, HORSE_LURCH, TEAM_DRIVE, TEAM_SIZE, closestApproach, driveChariot, dropTime, fellBounce, lodged, looseArrow, opponentOf, stuckFade,
   type SimEvent,
 } from "./sim";
@@ -178,19 +179,19 @@ describe("DuelSim", () => {
   it("first to five body hits wins, and later hits do not score", () => {
     const sim = new DuelSim();
     const angle = perfectAngle("player", 800);
-    for (let i = 0; i < HITS_TO_WIN + 2; i++) {
+    for (let i = 0; i < COMMON_RULES.hitsToWin + 2; i++) {
       sim.fighters.player.nock = 0;
       sim.fire("player", angle, 800);
       runUntilQuiet(sim);
     }
     expect(sim.winner).toBe("player");
-    expect(sim.fighters.player.score).toBe(HITS_TO_WIN);
+    expect(sim.fighters.player.score).toBe(COMMON_RULES.hitsToWin);
     const events = sim.drain().map((e) => e.type);
     expect(events.filter((t) => t === "won")).toHaveLength(1);
   });
 
   it("the loser is marked fallen when the deciding hit lands, the winner is not", () => {
-    const sim = new DuelSim(1);
+    const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1 });
     sim.fire("player", perfectAngle("player", 900), 900);
     runUntilQuiet(sim);
     expect(sim.fighters.enemy.fallenAt).not.toBeNull();
@@ -255,7 +256,7 @@ describe("DuelSim", () => {
   });
 
   it("the arrow that decides the duel stays in the archer it felled", () => {
-    const sim = new DuelSim(1);
+    const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1 });
     sim.fire("player", perfectAngle("player", 900), 900);
     runUntilQuiet(sim);
     for (let t = 0; t < 3; t += DT) sim.step(DT);
@@ -291,7 +292,7 @@ describe("DuelSim", () => {
   });
 
   it("simultaneous hits resolve by arrival order", () => {
-    const sim = new DuelSim(1);
+    const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1 });
     // Enemy shoots slightly faster so its arrow lands first.
     sim.fire("player", perfectAngle("player", 800), 800);
     sim.fire("enemy", perfectAngle("enemy", 1000), 1000);
@@ -312,7 +313,7 @@ describe("air: drag and wind", () => {
   });
 
   it("a strong headwind is out of reach for a weak draw but not a full one", () => {
-    const sim = new DuelSim(HITS_TO_WIN, steady(-250));
+    const sim = new DuelSim(COMMON_RULES, steady(-250));
     const from = shoulderOf("player", START_X.player);
     const to = aimPointOf("enemy", START_X.enemy);
     expect(solveAim(from.x, from.y, to.x, to.y, 650, sim.air)).toBeNull();
@@ -330,7 +331,7 @@ describe("air: drag and wind", () => {
 
   it.each([-250, -90, 0, 90, 250])("solveAim still hits the body with wind %i", (push) => {
     for (const speed of [900, 1000, 1100]) {
-      const sim = new DuelSim(HITS_TO_WIN, steady(push));
+      const sim = new DuelSim(COMMON_RULES, steady(push));
       sim.fire("player", perfectAngle("player", speed, sim), speed);
       runUntilQuiet(sim);
       expect(sim.fighters.player.score).toBe(1);
@@ -338,7 +339,7 @@ describe("air: drag and wind", () => {
   });
 
   it("a lobbed shot that ignores a strong headwind falls short of the body", () => {
-    const sim = new DuelSim(HITS_TO_WIN, steady(-250));
+    const sim = new DuelSim(COMMON_RULES, steady(-250));
     sim.fire("player", perfectAngle("player", 750), 750); // solved for calm air
     runUntilQuiet(sim);
     expect(sim.fighters.player.score).toBe(0);
@@ -356,7 +357,7 @@ describe("air: drag and wind", () => {
     let met = 0;
     for (const push of [-250, 250]) {
       for (const speed of [800, 1000]) {
-        const sim = new DuelSim(HITS_TO_WIN, steady(push));
+        const sim = new DuelSim(COMMON_RULES, steady(push));
         sim.fire("player", perfectAngle("player", speed, sim), speed);
         const shot = solveIntercept(sim, "enemy", sim.arrows[0], INTERCEPT_DRAW_STEPS);
         if (!shot) continue;
@@ -415,7 +416,7 @@ describe("arrows cutting arrows", () => {
   it("an AI that always intercepts stops most perfect shots, even while driving", () => {
     let hits = 0;
     for (let i = 0; i < 30; i++) {
-      const sim = new DuelSim(1000);
+      const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1000 });
       const rng = createRng(100 + i);
       const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[0], interceptChance: 1, dodge: 0, shotInterval: 99 }, rng);
       sim.fighters.enemy.vx = (rng() - 0.5) * 2 * CHARIOT_MAX_SPEED;
@@ -470,7 +471,7 @@ describe("AI behaviour", () => {
     const trial = (dodge: number) => {
       let hits = 0;
       for (let i = 0; i < 30; i++) {
-        const sim = new DuelSim(1000);
+        const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1000 });
         const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[0], dodge, shotInterval: 99 }, createRng(i));
         sim.fire("player", perfectAngle("player", 900), 900);
         for (let t = 0; t < 3 && sim.arrows.length; t += DT) {
@@ -489,7 +490,7 @@ describe("AI behaviour", () => {
     const hitsWith = (horses: number) => {
       let hits = 0;
       for (let i = 0; i < 30; i++) {
-        const sim = new DuelSim(1000);
+        const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1000 });
         sim.fighters.enemy.horses = horses;
         const ai = new AiArcher(sim, "enemy", { ...DIFFICULTY[0], dodge: 1, interceptChance: 0, shotInterval: 99 }, createRng(i));
         sim.fire("player", perfectAngle("player", 900), 900);
@@ -512,7 +513,7 @@ describe("AI behaviour", () => {
       const rng = createRng(5);
       let hits = 0;
       for (let i = 0; i < 300; i++) {
-        const sim = new DuelSim(1000);
+        const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1000 });
         const p = sim.fighters.player;
         p.x = TRACK.player.min + 40;
         p.vx = CHARIOT_MAX_SPEED;
@@ -536,7 +537,7 @@ describe("AI accuracy by slot", () => {
     const rng = createRng(1234 + slot);
     let hits = 0;
     for (let i = 0; i < shots; i++) {
-      const sim = new DuelSim(1000);
+      const sim = new DuelSim({ ...COMMON_RULES, hitsToWin: 1000 });
       const ai = new AiArcher(sim, "enemy", DIFFICULTY[slot - 1], rng);
       const { angle, speed } = ai.chooseShot();
       sim.fire("enemy", angle, speed);

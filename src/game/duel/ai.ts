@@ -192,7 +192,7 @@ export class AiArcher {
         return;
       }
     }
-    if (inv.astra === "brahma" && !inv.counter && me.score < (ASTRA.brahma.minHits ?? 0)) {
+    if (inv.astra === "brahma" && !inv.counter && me.score < this.sim.rules.brahmaAfter) {
       this.breakMantra();
       return;
     }
@@ -208,7 +208,7 @@ export class AiArcher {
   private maybeInvoke(): boolean {
     const me = this.sim.fighters[this.side];
     const ready = this.kit.attacks.filter(
-      (id) => this.left(id) > 0 && (ASTRA[id].minHits === undefined || me.score >= ASTRA[id].minHits!),
+      (id) => this.left(id) > 0 && (id !== "brahma" || me.score >= this.sim.rules.brahmaAfter),
     );
     if (!ready.length || this.rng() >= AI_ASTRA_CHANCE) return false;
     const astra = ready[Math.floor(this.rng() * ready.length)];
