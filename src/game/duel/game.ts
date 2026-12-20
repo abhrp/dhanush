@@ -867,7 +867,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       if (options.showHitboxes) drawHitboxes(g, (side) => sim.shapesOf(side), (side) => sim.fighters[side].x);
       g.restore();
 
-      drawWindGauge(g, view.wind, sim.wind.peak);
+      if (sim.time > 0) drawWindGauge(g, view.wind, sim.wind.peak); // not behind the menus, before the duel begins
       drawTitle(g);
       renderer.drawScreen(view, g);
     },
