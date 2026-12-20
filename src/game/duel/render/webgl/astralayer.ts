@@ -3,6 +3,7 @@ import { ASTRA } from "../../../data/astras";
 import { GROUND_Y, LOCAL, STAGE_W, toWorld, type Side } from "../../layout";
 import type { Arrow } from "../../sim";
 import type { DuelView } from "../../view";
+import { depthAt } from "../fissure";
 import type { Atmosphere } from "../atmosphere";
 import type { Effect } from "../astras";
 import { flicker, type PointLight } from "../lights";
@@ -428,8 +429,9 @@ export class AstraLayer {
     }
     if (e.astra === "brahma" && e.kind === "fireball" && e.phase === "split") {
       // Fire leaping from the split earth: gone before it fills its flipbook's cell.
-      this.books.play("fireball_fire", e.x, e.y + 8, { scale: 0.42, blend: "add", tint: 0xff8a40, life: 0.5, fadeOut: 0.32, flipX: e.x % 2 > 1 });
-      this.books.play("flame_fire", e.x, e.y + 4, { scale: 0.5, squash: 0.85, blend: "add", tint: 0xff9a50, life: 1.5, fadeIn: 0.1, fadeOut: 0.9, alpha: 0.8 });
+      const k = depthAt(e.y); // smaller toward the horizon
+      this.books.play("fireball_fire", e.x, e.y + 8 * k, { scale: 0.55 * k, blend: "add", tint: 0xff8a40, life: 0.5, fadeOut: 0.32, flipX: e.x % 2 > 1 });
+      this.books.play("flame_fire", e.x, e.y + 4 * k, { scale: 0.62 * k, squash: 0.85, blend: "add", tint: 0xff9a50, life: 1.5, fadeIn: 0.1, fadeOut: 0.9, alpha: 0.8 });
       return true;
     }
     if (e.astra === "brahma" && e.kind === "ring" && e.phase === "loose") {

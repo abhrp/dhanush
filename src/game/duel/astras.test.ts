@@ -12,7 +12,7 @@ import {
   stepInvocation,
 } from "./astras";
 import { solveAim } from "./ballistics";
-import { aimPointOf, shoulderOf } from "./layout";
+import { CHASM_HALF, CHASM_X, GROUND_Y, LOCAL, SPLIT_TRACK, START_X, TRACK, aimPointOf, shoulderOf } from "./layout";
 import {
   DuelSim,
   MAX_SPEED,
@@ -353,8 +353,10 @@ describe("counter-astras", () => {
 
 describe("Brahmastra meets Brahmastra", () => {
   /** Both loose one at once; run until they meet. */
-  function split(): { sim: DuelSim; evs: SimEvent[] } {
+  function split(px = START_X.player, ex = START_X.enemy, horses = 4): { sim: DuelSim; evs: SimEvent[] } {
     const sim = new DuelSim();
+    Object.assign(sim.fighters.player, { x: px, horses });
+    Object.assign(sim.fighters.enemy, { x: ex, horses });
     sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, "brahma");
     sim.fire("player", heartAngle(sim), MAX_SPEED, "brahma");
     const evs = runUntil(sim, (e) => e.type === "cataclysm");
@@ -371,30 +373,66 @@ describe("Brahmastra meets Brahmastra", () => {
     expect(sim.fighters.player.score + sim.fighters.enemy.score).toBe(0);
   });
 
-  it("holds both chariots for the rest of the duel: no driving, and no gale moves them", () => {
-    const { sim } = split();
-    const { player, enemy } = sim.fighters;
-    const at = [player.x, enemy.x];
-    for (let t = 0; t < 20; t += STEP) {
-      player.move = 1;
-      enemy.move = -1;
-      sim.step(STEP);
+  it("throws both chariots back a few steps, wherever they stood and whatever their team", () => {
+    for (const horses of [4, 2, 0]) {
+      for (const [p, e] of [[START_X.player, START_X.enemy], [TRACK.player.max, TRACK.enemy.min]]) {
+        const { sim } = split(p, e, horses);
+        const { player, enemy } = sim.fighters;
+        const at = [player.x, enemy.x];
+        player.move = 1; // even urging the horses forward
+        enemy.move = -1;
+        let t = 0;
+        let back = 0;
+        for (; t < 1; t += STEP) {
+          sim.step(STEP);
+          back = Math.max(back, at[0] - player.x);
+        }
+        expect(back).toBeGreaterThan(50);
+        expect(player.x).toBeLessThanOrEqual(SPLIT_TRACK.player.max);
+        expect(enemy.x).toBeGreaterThanOrEqual(SPLIT_TRACK.enemy.min);
+      }
     }
-    expect([player.x, enemy.x]).toEqual(at);
-    sim.fire("player", heartAngle(sim), MAX_SPEED, "vayavya");
-    runUntil(sim, burst);
-    runUntil(sim, () => false, 1);
-    expect(enemy.x).toBe(at[1]);
   });
 
-  it("stops a chariot at speed almost at once", () => {
+  it("then both can drive, but neither past the chasm, for the rest of the duel", () => {
+    const { sim } = split();
+    const { player, enemy } = sim.fighters;
+    const drive = (dir: number) => {
+      for (let t = 0; t < 4; t += STEP) {
+        player.move = dir;
+        enemy.move = -dir;
+        sim.step(STEP);
+      }
+    };
+    drive(1);
+    expect([player.x, enemy.x]).toEqual([SPLIT_TRACK.player.max, SPLIT_TRACK.enemy.min]);
+    const gap = enemy.x - player.x - 2 * LOCAL.horses.x1;
+    expect(gap).toBeGreaterThan(2 * CHASM_HALF); // the horses stop short of its edges
+    drive(-1);
+    expect([player.x, enemy.x]).toEqual([SPLIT_TRACK.player.min, SPLIT_TRACK.enemy.max]);
+  });
+
+  it("swallows arrows that fall there, and those already standing there", () => {
     const sim = new DuelSim();
-    sim.fighters.player.vx = 200;
-    sim.fighters.player.held = true;
-    const x = sim.fighters.player.x;
-    runUntil(sim, () => false, 1);
-    expect(sim.fighters.player.vx).toBe(0);
-    expect(sim.fighters.player.x - x).toBeLessThan(15);
+    const drop = (x: number) => {
+      sim.fire("player", -0.5, MAX_SPEED);
+      Object.assign(sim.arrows[sim.arrows.length - 1], { x, y: GROUND_Y - 30, vx: 0, vy: 200 });
+      sim.fighters.player.nock = 0;
+      return runUntil(sim, () => false, 0.4);
+    };
+    const onGround = () => sim.stuck.filter((s) => s.on === "ground").length;
+    drop(CHASM_X);
+    drop(CHASM_X + 80);
+    expect(onGround()).toBe(2);
+    sim.fighters.player.nock = 0;
+    sim.fire("enemy", enemyHeartAngle(sim), MAX_SPEED, "brahma");
+    sim.fire("player", heartAngle(sim), MAX_SPEED, "brahma");
+    runUntil(sim, (e) => e.type === "cataclysm");
+    expect(onGround()).toBe(1);
+    sim.fighters.player.nock = 0;
+    expect(drop(CHASM_X).some((e) => e.type === "hit")).toBe(false);
+    expect(sim.arrows).toHaveLength(0);
+    expect(onGround()).toBe(1);
   });
 
   it("they can still shoot, and arrows still count", () => {
@@ -414,7 +452,6 @@ describe("Brahmastra meets Brahmastra", () => {
     expect(evs.some((e) => e.type === "countered")).toBe(true);
     expect(evs.some((e) => e.type === "cataclysm")).toBe(false);
     expect(sim.earthSplitAt).toBeNull();
-    expect(sim.fighters.player.held).toBe(false);
   });
 
   it("the opponent of the last duel answers a Brahmastra with his own, so it happens in play", () => {

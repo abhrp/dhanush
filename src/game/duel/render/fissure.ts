@@ -1,41 +1,48 @@
 import { createRng } from "../../engine/rng";
-import { GROUND_Y, LOCAL, STAGE_H, STAGE_W } from "../layout";
-import type { Fighter } from "../sim";
+import { CHASM_HALF, CHASM_X, GROUND_Y, STAGE_H } from "../layout";
 
 /*
  * The earth split by two Brahmastras meeting (docs: item 3 of the Easter
- * eggs): a chasm running the width of the field under both chariots, with
- * branches toward the viewer and away, molten at the bottom, and the
- * chariots' wheels sunk in it behind a lip of broken ground. Geometry only,
- * from a seed, so both renderers draw the same crack.
+ * eggs): a chasm between the two chariots, running from the horizon to the
+ * viewer, with fire in its depths and cracks running out from it toward
+ * either side. Geometry only, from a seed, so both renderers draw the same.
  */
 
-/** Seconds for the crack to run from under the meeting point to the edges of the field. */
+/** Seconds for the chasm to tear open, from the chariots' line to the horizon and to the viewer. */
 export const SPLIT_TIME = 1.5;
-/** Seconds (after the crack has reached it) for a chariot to settle into it. */
-const SINK_TIME = 0.35;
-/** How far (px) the wheels sink. The archer moves about as little, so he stays inside his hit shapes. */
-export const SINK = 4;
-/** Where the team stands, ahead of the chariot's centre: the chariot tips back about this point. */
-const TEAM_X = 110;
-/** How fast the crack opens to its full width behind its tip (px of reach). */
-const OPENING = 90;
-const REACH = STAGE_W + 240;
+/** Where the ground meets the sky. */
+const HORIZON_Y = 360;
+/** How fast a crack opens to its full width behind its tip (px of reach). */
+const OPENING = 200;
+const REACH = 720;
 
-/** The split as AstraFx keeps it: where it began, for how long it has run (game s), and its shape's seed. */
+/** The split as AstraFx keeps it: for how long it has run (game s), and its shape's seed. */
 export interface EarthSplit {
-  x: number;
   age: number;
   seed: number;
+}
+
+/** The size things on the ground at `y` are seen at: 1 at the chariots' line, 0 at the horizon, larger toward the viewer. */
+export function depthAt(y: number): number {
+  return Math.max(0, (y - HORIZON_Y) / (GROUND_Y - HORIZON_Y));
+}
+
+export function yAtDepth(depth: number): number {
+  return HORIZON_Y + depth * (GROUND_Y - HORIZON_Y);
+}
+
+/** How far along the chasm `y` is from where it begins to tear, under the blast. */
+export function along(y: number): number {
+  return Math.abs(y - GROUND_Y) * 3;
 }
 
 interface Node {
   x: number;
   y: number;
-  /** Unit normal: for the chasm (left to right), toward the viewer. */
+  /** Unit normal: for the chasm (which runs toward the viewer), to the left. */
   nx: number;
   ny: number;
-  /** Half-widths, away from the viewer and toward him. */
+  /** Half-widths, against the normal (the chasm's right side) and along it (its left). */
   far: number;
   near: number;
   /** How much fire shows here, 0–1: it comes and goes along the crack. */
@@ -69,39 +76,37 @@ function nodesOf(pts: Point[]): Node[] {
 }
 
 /** The cracks of a split: the chasm first, then its branches. */
-export function cracksOf(split: Pick<EarthSplit, "x" | "seed">): Node[][] {
+export function cracksOf(split: Pick<EarthSplit, "seed">): Node[][] {
   const rng = createRng(split.seed);
-  const x0 = Math.max(120, Math.min(STAGE_W - 120, split.x));
   const main: Point[] = [];
   let wander = 0;
-  let heat = 0.6;
-  for (let x = -80; x <= STAGE_W + 80; x += 5 + rng() * 12) {
-    wander = wander * 0.8 + (rng() - 0.5) * 8;
-    heat = Math.max(0, Math.min(1, heat + (rng() - 0.5) * 0.7));
-    const middle = Math.exp(-(((x - x0) / 190) ** 2));
-    const w = 7.5 + 9 * middle;
+  let heat = 0.7;
+  for (let y = HORIZON_Y + 2; y < STAGE_H + 24; y += (3 + rng() * 7) * Math.max(0.3, depthAt(y))) {
+    const k = depthAt(y);
+    wander = wander * 0.7 + (rng() - 0.5) * 11;
+    heat = Math.max(0.25, Math.min(1, heat + (rng() - 0.5) * 0.6));
     main.push({
-      x, y: GROUND_Y + 13 + 4 * middle + wander, heat, d: Math.abs(x - x0),
-      far: w * (0.5 + rng() * 0.8), near: w * (0.6 + rng() * 0.9), // each edge breaks its own way
+      x: CHASM_X + wander * k, y, heat, d: along(y),
+      far: CHASM_HALF * k * (0.72 + rng() * 0.4), near: CHASM_HALF * k * (0.72 + rng() * 0.4), // each side breaks its own way
     });
   }
   const cracks = [nodesOf(main)];
-  for (let i = 0; i < 13; i++) {
-    const from = main[Math.floor(((i + 0.2 + rng() * 0.6) / 13) * main.length)];
-    const toward = i % 3 !== 1; // two in three run toward the viewer, where there is more ground
-    const limit = toward ? STAGE_H + 12 : GROUND_Y - 62;
-    const lean = (rng() - 0.5) * 2.4;
-    const pts: Point[] = [{ x: from.x, y: from.y, far: 3.6, near: 3.6, heat: 0, d: from.d }];
-    const steps = toward ? 6 + Math.floor(rng() * 4) : 4 + Math.floor(rng() * 3);
+  const BRANCHES = 12;
+  for (let i = 0; i < BRANCHES; i++) {
+    const side = i % 2 ? 1 : -1;
+    const from = main[Math.floor(((i + 0.8 + rng() * 0.5) / (BRANCHES + 1)) * main.length)];
+    const lean = (rng() - 0.45) * 0.5;
+    // It starts inside the chasm's edge, so the two join.
+    const pts: Point[] = [{ x: from.x + side * from.far * 0.8, y: from.y, far: 4 * depthAt(from.y), near: 4 * depthAt(from.y), heat: 0, d: from.d + 60 }];
+    const steps = 5 + Math.floor(rng() * 5);
     for (let s = 1; s <= steps; s++) {
       const last = pts[pts.length - 1];
-      // Foreshortened: the ground away from the viewer is seen more edge-on.
-      const dy = toward ? 6 + rng() * 6 : -(3 + rng() * 5);
-      const x = last.x + lean * 9 + (rng() - 0.5) * 18;
-      const y = last.y + dy;
-      if (toward ? y > limit : y < limit) break;
-      const w = (toward ? 4.2 : 2) * (1 - s / (steps + 1)) * (0.6 + rng() * 0.8);
-      pts.push({ x, y, far: w, near: w, heat: (1 - s / (steps + 1)) * (0.4 + rng() * 0.6), d: last.d + Math.hypot(x - last.x, dy) * 2 });
+      const k = depthAt(last.y);
+      const dx = side * (9 + rng() * 15) * k;
+      const y = last.y + (lean * 12 + (rng() - 0.5) * 13) * k; // foreshortened: the ground is seen nearly edge-on
+      if (y < HORIZON_Y + 4) break;
+      const w = 3.6 * k * (1 - s / (steps + 1)) * (0.6 + rng() * 0.8);
+      pts.push({ x: last.x + dx, y, far: w, near: w, heat: (1 - s / (steps + 1)) * (0.4 + rng() * 0.6), d: last.d + Math.abs(dx) * 1.5 });
     }
     if (pts.length > 2) cracks.push(nodesOf(pts));
   }
@@ -122,10 +127,10 @@ export function openAt(d: number, age: number): number {
 
 /** Whether the split has finished growing: its fills no longer change. */
 export function settled(age: number): boolean {
-  return age > SPLIT_TIME + SINK_TIME + 0.5;
+  return age > SPLIT_TIME + 0.5;
 }
 
-/** The band of a crack from `a` to `b` across its width (0: far edge, 1: near edge; beyond for its rim), or null if unopened. */
+/** The band of a crack from `a` to `b` across its width (0: right edge, 1: left edge, for the chasm; beyond for its rim), or null if unopened. */
 function band(nodes: readonly Node[], age: number, a: number, b: number): number[] | null {
   const top: number[] = [];
   const bottom: number[] = [];
@@ -148,7 +153,7 @@ function ribbon(nodes: readonly Node[], age: number, size: number): number[] | n
     const k = openAt(n.d, age);
     if (k <= 0) continue;
     const w = (n.far + n.near) * k;
-    const mid = -n.far * k + w * 0.64; // toward the near edge, as one looks down into it
+    const mid = -n.far * k + w * 0.5;
     const half = (w * size * n.heat) / 2;
     top.push(n.x + n.nx * (mid - half), n.y + n.ny * (mid - half));
     bottom.unshift(n.x + n.nx * (mid + half), n.y + n.ny * (mid + half));
@@ -165,81 +170,51 @@ function slab(x: number, base: number, w: number, h: number, lean: number): Fill
   ];
 }
 
-/** Ground thrown up along the crack's edges as it opened. */
+/** Ground thrown up along both edges of the chasm as it opened. */
 function rubble(split: EarthSplit, main: readonly Node[]): Fill[] {
   const rng = createRng(split.seed + 3);
   const out: Fill[] = [];
   for (const n of main) {
-    const [chance, near, size, lean] = [rng(), rng() < 0.6, rng(), rng() - 0.5];
-    const k = openAt(n.d, split.age);
-    if (chance > 0.6 || k === 0) continue;
-    const at = near ? n.near * 1.05 : -n.far * 1.1;
-    out.push(...slab(n.x + n.nx * at, n.y + n.ny * at + (near ? 3 : 1), 3 + size * 5, (near ? 5 : 3) * (0.5 + size) * k, lean));
+    for (const side of [-1, 1]) {
+      const [chance, size, lean, out1] = [rng(), rng(), rng() - 0.5, rng()];
+      const k = openAt(n.d, split.age);
+      if (chance > 0.7 || k === 0) continue;
+      const s = depthAt(n.y);
+      const x = n.x + side * ((side > 0 ? n.far : n.near) * k + (1 + out1 * 9) * s);
+      out.push(...slab(x, n.y + 2 * s, (4 + size * 7) * s, (4 + size * 9) * s * k, lean));
+    }
   }
   return out;
 }
 
 /** The split's fills at its age, back to front. */
 export function fissureFills(split: EarthSplit, cracks = cracksOf(split)): FissureFills {
+  const { age } = split;
+  const [main, ...branches] = cracks;
   const dark: Fill[] = [];
   const glow: Fill[] = [];
   const put = (to: Fill[], points: number[] | null, colour: number, alpha: number) => {
     if (points) to.push({ points, colour, alpha });
   };
+  // Scorched, crumbling edges.
+  for (const c of cracks) put(dark, band(c, age, -0.14, 1.14), 0x1c0d08, 0.5);
+  for (const c of branches) put(dark, band(c, age, 0, 1), 0x070304, 1);
+  // The chasm: its two walls going down into the dark, in broken ledges.
+  put(dark, band(main, age, 0, 1), 0x6a3a26, 1);
+  put(dark, band(main, age, 0.045, 0.955), 0x341a11, 1);
+  put(dark, band(main, age, 0.11, 0.89), 0x1a0b07, 1);
+  put(dark, band(main, age, 0.18, 0.82), 0x050203, 1);
+  dark.push(...rubble(split, main));
+  // Its fire lights the walls, and the ground at its edges.
+  put(glow, band(main, age, -0.22, 1.22), 0x5a1404, 0.12);
+  put(glow, band(main, age, 0.3, 0.7), 0x5a1004, 0.35);
   for (const c of cracks) {
-    // Scorched, crumbling edges.
-    put(dark, band(c, split.age, -0.14, 1.14), 0x1c0d08, 0.5);
-  }
-  for (const c of cracks) put(dark, band(c, split.age, 0, 1), 0x070304, 1);
-  // The chasm's far wall, going down into the dark.
-  put(dark, band(cracks[0], split.age, 0, 0.46), 0x1f0c07, 1);
-  put(dark, band(cracks[0], split.age, 0, 0.26), 0x3a1a10, 1);
-  dark.push(...rubble(split, cracks[0]));
-  for (const c of cracks) {
-    put(glow, ribbon(c, split.age, 0.78), 0x7a1402, 0.8);
-    put(glow, ribbon(c, split.age, 0.46), 0xe04408, 0.75);
-    put(glow, ribbon(c, split.age, 0.2), 0xffa040, 0.8);
+    const size = c === main ? 0.4 : 1;
+    put(glow, ribbon(c, age, 0.8 * size), 0x7a1402, 0.8);
+    put(glow, ribbon(c, age, 0.48 * size), 0xe04408, 0.75);
+    put(glow, ribbon(c, age, 0.2 * size), 0xffa040, 0.8);
   }
   return { dark, glow };
-}
-
-/** How far a chariot has settled into the split, 0–1. */
-export function sunk(f: Pick<Fighter, "x" | "held">, split: EarthSplit | null): number {
-  if (!split || !f.held) return 0;
-  const t = split.age - SPLIT_TIME * (1 - Math.sqrt(Math.max(0, 1 - Math.abs(f.x - split.x) / REACH)));
-  const k = Math.min(1, Math.max(0, t / SINK_TIME));
-  return k * k * (3 - 2 * k);
-}
-
-/**
- * A chariot's placement in the split: its wheels drop into the crack and it
- * tips back about its team, which keeps its feet. World position of its
- * origin, and the turn (applied after mirroring).
- */
-export function seatOf(f: Pick<Fighter, "x" | "held" | "facing">, split: EarthSplit | null): { x: number; y: number; turn: number } {
-  const k = sunk(f, split);
-  if (k === 0) return { x: f.x, y: GROUND_Y, turn: 0 };
-  const turn = (-f.facing * SINK * k) / (TEAM_X - LOCAL.wheel.x);
-  const arm = f.facing * TEAM_X;
-  return { x: f.x + arm * (1 - Math.cos(turn)), y: GROUND_Y - arm * Math.sin(turn), turn };
-}
-
-/** The broken lip of ground standing in front of a chariot's sunken wheel, in world px. */
-export function lipFills(f: Pick<Fighter, "x" | "held" | "facing">, split: EarthSplit | null): Fill[] {
-  const k = sunk(f, split);
-  if (!split || k === 0) return [];
-  const rng = createRng(split.seed + (f.facing > 0 ? 11 : 23));
-  const wheel = f.x + f.facing * LOCAL.wheel.x;
-  const out: Fill[] = [];
-  // Two rows, the nearer one lower: together they hide the foot of the wheel.
-  for (let i = 0; i < 17; i++) {
-    const front = i >= 8;
-    const t = front ? (i - 8) / 8 - 0.5 : i / 7 - 0.5;
-    const x = wheel + t * (front ? 84 : 62) + (rng() - 0.5) * 7;
-    const h = (front ? 5 + rng() * 5 : 9 + rng() * 6) * (1 - 1.3 * t * t) * k;
-    out.push(...slab(x, GROUND_Y + (front ? 9 : 6) + rng() * 2, 6 + rng() * 5, h, rng() - 0.5));
-  }
-  return out;
 }
 
 /** Fill polygons on a canvas (the fallback renderer). */

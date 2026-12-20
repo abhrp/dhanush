@@ -40,7 +40,6 @@ export type DuelEvent =
   /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
   | { type: "horse"; side: Side; killed: boolean; left: number }
   /** The earth has split and holds both chariots for the rest of the duel. */
-  | { type: "held" }
   | { type: "end"; winner: Side; stats: DuelStats }
   /** The player's astras changed: uses, readiness or selection. */
   | { type: "astras"; kit: KitEntry[]; selected: AstraId | null };
@@ -413,8 +412,15 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         astraFx.cataclysm(e.x, e.y);
         play("cataclysm", e.x);
         cues = [...cues, ...(["player", "enemy"] as const).map((side, i) => ({ at: clock + 1.1 + i * 0.5, name: "neigh" as const, side }))].sort((a, b) => a.at - b.at);
-        notice = { id: "brahma", text: "The Brahmastras meet, and the earth splits: neither chariot can move", left: SPLIT_TITLE_TIME };
-        ctx.emit({ type: "held" });
+        notice = { id: "brahma", text: "The Brahmastras meet, and the earth splits between the chariots", left: SPLIT_TITLE_TIME };
+        // Dust from under the wheels and hooves as the blast throws the chariots back.
+        for (const f of Object.values(sim.fighters)) {
+          for (const at of [-8, 80, 150]) {
+            fx.burst(f.x + f.facing * at, GROUND_Y - 2, 12, ["rgba(190,160,125,0.5)", "rgba(150,118,90,0.5)"], {
+              speed: 190, dir: f.facing > 0 ? Math.PI : 0, spread: 0.8, life: 1.5, size: 12, gravity: -22, grow: 0.9, kind: "dust", jitter: 14,
+            });
+          }
+        }
       }
       if (e.type === "clash" && e.burn) {
         play("burn", e.x);

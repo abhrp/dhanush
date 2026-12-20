@@ -17,6 +17,23 @@ export const TRACK: Record<Side, { min: number; max: number }> = {
   player: { min: 80, max: 300 },
   enemy: { min: 660, max: 880 },
 };
+/**
+ * The chasm two Brahmastras open between the chariots (DuelSim.earthSplitAt):
+ * its middle, and half its width where the chariots stand.
+ */
+export const CHASM_X = STAGE_W / 2;
+export const CHASM_HALF = 42;
+/**
+ * How far each chariot can drive once the earth has split: its horses stop
+ * short of the chasm's edge, and there is a little more room behind.
+ */
+export const SPLIT_TRACK: typeof TRACK = {
+  player: { min: 60, max: 250 },
+  enemy: { min: 710, max: 900 },
+};
+export function trackOf(side: Side, split: boolean): { min: number; max: number } {
+  return (split ? SPLIT_TRACK : TRACK)[side];
+}
 export const FACING: Record<Side, 1 | -1> = { player: 1, enemy: -1 };
 
 /*

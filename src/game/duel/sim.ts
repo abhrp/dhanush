@@ -8,7 +8,9 @@ import {
   LOCAL,
   STAGE_W,
   START_X,
-  TRACK,
+  CHASM_HALF,
+  CHASM_X,
+  trackOf,
   aimPointOf,
   hitShapesOf,
   shoulderOf,
@@ -41,14 +43,17 @@ export const TEAM_DRIVE: readonly { max: number; accel: number; drag: number }[]
   { max: 165, accel: 700, drag: 1250 },
   { max: CHARIOT_MAX_SPEED, accel: CHARIOT_ACCEL, drag: CHARIOT_BRAKE },
 ];
-/** A chariot whose wheels the split earth holds (DuelSim.earthSplitAt): no driving, and it stops almost at once. */
-const HELD_DRIVE = TEAM_DRIVE[0];
+/** How far back (px) the blast of two Brahmastras meeting throws each chariot, at least: more than any is past the chasm's edge. */
+export const BLAST_THROW = 80;
+/** A chariot still on ground the chasm takes is carried off it at least this fast (px/s). */
+const CRUMBLE_SPEED = 80;
+/** How far below the ground (px) an arrow falling into the chasm is seen. */
+const CHASM_FALL = 60;
 /** A horse falling jolts the chariot: it keeps only this much of its speed. */
 export const HORSE_LURCH = 0.7;
 
-/** This chariot's driving, by its team, or none while the earth holds its wheels. */
-export function driveOf(f: Pick<Fighter, "horses" | "held">): (typeof TEAM_DRIVE)[number] {
-  if (f.held) return HELD_DRIVE;
+/** This chariot's driving, by its team. */
+export function driveOf(f: Pick<Fighter, "horses">): (typeof TEAM_DRIVE)[number] {
   return TEAM_DRIVE[Math.max(0, Math.min(TEAM_DRIVE.length - 1, f.horses))];
 }
 const MAX_STUCK = 80;
@@ -231,8 +236,6 @@ export interface Fighter {
   /** Horses still in the team (4 to start, 0 stranded), and arrows the team has taken. */
   horses: number;
   horseHits: number;
-  /** The split earth holds the wheels: nothing moves this chariot for the rest of the duel. */
-  held: boolean;
   /** Seconds left in a trance or stun: can't shoot or drive. */
   stun: number;
   /** Seconds left unable to shoot (burning, soaked bowstring, laid-down arms). */
@@ -252,7 +255,7 @@ export type SimEvent =
   | { type: "astra"; side: Side; astra: AstraId; phase: "split" | "burst"; x: number; y: number; struck: boolean }
   /** `by` (loosed by `side`) met and destroyed the opponent's `astra` in the air. */
   | { type: "countered"; side: Side; by: AstraId; astra: AstraId; x: number; y: number }
-  /** Two Brahmastras met: the earth splits under both chariots and holds them (follows their `countered`). */
+  /** Two Brahmastras met: the blast throws both chariots back and the earth splits between them (follows their `countered`). */
   | { type: "cataclysm"; x: number; y: number }
   | { type: "score"; player: number; enemy: number }
   /** An arrow into `side`'s team: `killed` if a horse fell, and how many are `left`. */
@@ -313,7 +316,6 @@ export class DuelSim {
       fallenAt: null,
       horses: TEAM_SIZE,
       horseHits: 0,
-      held: false,
       stun: 0,
       disarm: 0,
       afflicted: null,
@@ -383,7 +385,7 @@ export class DuelSim {
       if (f.disarm > 0) f.draw = null;
       if (f.stun > 0 || f.disarm > 0) f.invoking = null;
       if (f.stun <= 0 && f.disarm <= 0) f.afflicted = null;
-      driveChariot(f, dt);
+      driveChariot(f, dt, this.earthSplitAt !== null);
     }
     this.shapes = this.computeShapes();
     this.letRainFall();
@@ -442,11 +444,18 @@ export class DuelSim {
     }
   }
 
-  /** Brahmastra has met Brahmastra: the earth cracks open and holds both chariots where they stand. */
+  /** Brahmastra has met Brahmastra: both chariots are thrown back, and a chasm opens between them that neither can cross. */
   private splitEarth(x: number, y: number): void {
     this.earthSplitAt ??= this.time;
-    for (const f of Object.values(this.fighters)) f.held = true;
+    for (const f of Object.values(this.fighters)) f.vx = -f.facing * Math.sqrt(2 * driveOf(f).drag * BLAST_THROW);
+    // Arrows standing in the ground there fall in.
+    this.stuck = this.stuck.filter((s) => s.on !== "ground" || !this.overChasm(s.dx));
     this.events.push({ type: "cataclysm", x, y });
+  }
+
+  /** Whether the ground at `x` has fallen away into the chasm. */
+  private overChasm(x: number): boolean {
+    return this.earthSplitAt !== null && Math.abs(x - CHASM_X) < CHASM_HALF;
   }
 
   /** Nagastra: turns toward the head once it is close. */
@@ -549,7 +558,7 @@ export class DuelSim {
         break;
       case "vayavya":
         sweepSky();
-        if (!target.held) target.vx = -target.facing * VAYAVYA_PUSH; // not even a gale lifts wheels out of the split earth
+        target.vx = -target.facing * VAYAVYA_PUSH;
         afflict(VAYAVYA_STUN, 0);
         this.windBoost = { value: this.fighters[arrow.side].facing * VAYAVYA_WIND, until: this.time + VAYAVYA_WIND_TIME };
         break;
@@ -660,7 +669,11 @@ export class DuelSim {
     for (const { zone, shape } of shapes) {
       consider(sweep(px, py, a.x, a.y, shape), zone);
     }
-    if (a.y >= GROUND_Y) consider(Math.max(0, (GROUND_Y - py) / (a.y - py)), "ground");
+    if (a.y >= GROUND_Y) {
+      const t = py >= GROUND_Y ? 0 : (GROUND_Y - py) / (a.y - py);
+      if (!this.overChasm(px + (a.x - px) * t)) consider(t, "ground");
+      else if (a.y > GROUND_Y + CHASM_FALL || !this.overChasm(a.x)) consider(1, "gone"); // swallowed
+    }
     if (a.x < -200 || a.x > STAGE_W + 200) consider(1, "gone");
     return best;
   }
@@ -734,20 +747,23 @@ export class DuelSim {
   }
 }
 
-/** Accelerate toward the driving intent, brake when idle, stop at the track ends. */
-export function driveChariot(f: Fighter, dt: number): void {
-  // Held by the split earth, nothing moves it. With every horse fallen the chariot is stranded: driving does nothing, though
+/** Accelerate toward the driving intent, brake when idle, stop at the track's ends, or (`split`) short of the chasm. */
+export function driveChariot(f: Fighter, dt: number, split = false): void {
+  // With every horse fallen the chariot is stranded: driving does nothing, though
   // a force (Vayavyastra's gale) can still shove it, and it grinds to a stop.
   const team = driveOf(f);
-  const move = f.horses > 0 && !f.held ? Math.max(-1, Math.min(1, f.move)) : 0;
+  const move = f.horses > 0 ? Math.max(-1, Math.min(1, f.move)) : 0;
   const target = move * team.max;
   // Faster than the team can pull (a gale, a horse just fallen): it slows as if coasting.
   const rate = move !== 0 && Math.abs(f.vx) <= team.max ? team.accel : team.drag;
   const dv = target - f.vx;
   f.vx += Math.sign(dv) * Math.min(Math.abs(dv), rate * dt);
+  const { min, max } = trackOf(f.side, split);
+  // The chasm opened under its horses: the blast is still carrying it clear, so it isn't snapped to the edge.
+  const over = split && (f.facing > 0 ? f.x > max : f.x < min);
+  if (over) f.vx = -f.facing * Math.max(CRUMBLE_SPEED, -f.facing * f.vx);
   f.x += f.vx * dt;
-  const { min, max } = TRACK[f.side];
-  if (f.x < min || f.x > max) {
+  if (!over && (f.x < min || f.x > max)) {
     f.x = Math.min(max, Math.max(min, f.x));
     f.vx = 0;
   }

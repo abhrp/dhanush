@@ -3,7 +3,7 @@ import type { Difficulty } from "../data/difficulty";
 import { gaussian, type Rng } from "../engine/rng";
 import { solveAim } from "./ballistics";
 import { solveIntercept } from "./intercept";
-import { TRACK, aimPointOf, shoulderOf, type Side } from "./layout";
+import { aimPointOf, shoulderOf, trackOf, type Side } from "./layout";
 import { DuelSim, MAX_SPEED, driveChariot, opponentOf, powerForSpeed, type Arrow } from "./sim";
 
 /** How long the AI visibly draws before releasing — gives the player a tell. */
@@ -225,7 +225,7 @@ export class AiArcher {
     const me = this.sim.fighters[this.side];
     for (const dir of [-me.facing, me.facing]) {
       const ghost = { ...me, move: dir };
-      for (let t = 0; t < eta; t += STEP) driveChariot(ghost, STEP);
+      for (let t = 0; t < eta; t += STEP) driveChariot(ghost, STEP, this.sim.earthSplitAt !== null);
       const impact = this.sim.predictImpact(arrow, 3, STEP, ghost.x);
       if (impact?.zone !== "body") return { dir, left: eta + 0.1 };
     }
@@ -246,7 +246,7 @@ export class AiArcher {
     }
     this.wanderTimer -= dt;
     if (this.wanderTimer <= 0) {
-      const { min, max } = TRACK[this.side];
+      const { min, max } = trackOf(this.side, this.sim.earthSplitAt !== null);
       this.wanderTarget = min + this.rng() * (max - min);
       this.wanderTimer = 2 + this.rng() * 3;
     }
@@ -308,7 +308,7 @@ export class AiArcher {
       // Fire where the target will be: x + vx·(flight time + time left to draw).
       const flight = Math.abs(aimPointOf(foe.side, foe.x).x - from.x) / Math.abs(speed * Math.cos(angle));
       const ahead = foe.x + foe.vx * (flight + AI_DRAW_TIME);
-      const { min, max } = TRACK[foe.side];
+      const { min, max } = trackOf(foe.side, this.sim.earthSplitAt !== null);
       angle = solve(Math.min(max, Math.max(min, ahead))) ?? angle;
     }
     if (errorScale === 0) return { angle, speed };

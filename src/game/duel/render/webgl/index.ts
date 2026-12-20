@@ -11,7 +11,7 @@ import { FACING, GROUND_Y, STAGE_H, STAGE_W, type Side } from "../../layout";
 import { opponentOf, stuckFade } from "../../sim";
 import { applyCamera, type DuelView } from "../../view";
 import { drawBackground } from "../background";
-import { drawArrowShape, drawBodyArrows, drawFighter, seat } from "../fighter";
+import { drawArrowShape, drawBodyArrows, drawFighter } from "../fighter";
 import { AdaptiveQuality, DEFAULT_GRAPHICS, grainOn, pixelsPerUnit, type Graphics as GraphicsSettings, type Quality } from "../quality";
 import type { WorldRenderer } from "../renderer";
 import { ChariotActor } from "./actor";
@@ -175,7 +175,6 @@ export class WebglRenderer implements WorldRenderer {
       this.fighters.enemy.sprite,
       this.fighters.player.sprite,
       this.actorLayer,
-      this.split.lip,
       this.glow.flames,
       this.dim,
       this.flipbooks.view,
@@ -390,12 +389,11 @@ export class WebglRenderer implements WorldRenderer {
       const shooter = looks[opponentOf(side)];
       this.fighters[side].sprite.visible = !this.actors;
       if (this.actors) {
-        this.actors[side].update(f, looks[side], shooter, sim.stuck, time, sim.time, wind, view.blood !== "off", res, view.astraFx.earthSplit);
+        this.actors[side].update(f, looks[side], shooter, sim.stuck, time, sim.time, wind, view.blood !== "off", res);
         continue;
       }
       this.fighters[side].draw(res, f.x - 210, GROUND_Y - 290, 420, 330, (fg) => {
-        drawFighter(fg, f, looks[side], time, wind, sim.time, view.astraFx.earthSplit);
-        seat(fg, f, view.astraFx.earthSplit);
+        drawFighter(fg, f, looks[side], time, wind, sim.time);
         for (const s of sim.stuck) {
           if (s.on !== side || (s.zone !== "chariot" && s.zone !== "horses")) continue;
           fg.globalAlpha = stuckFade(s, sim.time);

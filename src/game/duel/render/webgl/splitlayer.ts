@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { STAGE_H, STAGE_W } from "../../layout";
 import type { DuelView } from "../../view";
 import { EMBER_BLEED, emberGradient } from "../ember";
-import { cracksOf, fissureFills, lipFills, settled, sunk, type Fill } from "../fissure";
+import { cracksOf, fissureFills, settled, type Fill } from "../fissure";
 import { flicker } from "../lights";
 
 /** A vertical strip of the ember sky's tint, stage top to bottom with its bleed. */
@@ -23,14 +23,13 @@ function fill(g: Graphics, fills: readonly Fill[]): void {
 
 /**
  * The field after two Brahmastras have met: the ember-red sky (`sky`, over
- * the backdrop), the chasm and its fire (`ground`, under the chariots) and
- * the broken ground before their sunken wheels (`lip`, over them). Built the
- * first time it is needed; its geometry is redrawn only while it grows.
+ * the backdrop), and the chasm between the chariots with its fire (`ground`,
+ * under them). Built the first time it is needed; its geometry is redrawn
+ * only while it grows.
  */
 export class SplitLayer {
   readonly sky = new Container();
   readonly ground = new Container();
-  readonly lip = new Graphics();
   private readonly dark = new Graphics();
   private readonly glow = new Graphics();
   private tints: Texture[] = [];
@@ -41,13 +40,13 @@ export class SplitLayer {
   constructor() {
     this.glow.blendMode = "add";
     this.ground.addChild(this.dark, this.glow);
-    this.sky.visible = this.ground.visible = this.lip.visible = false;
+    this.sky.visible = this.ground.visible = false;
   }
 
   update(view: DuelView): void {
     const { earthSplit: split, ember } = view.astraFx;
     this.sky.visible = ember > 0;
-    this.ground.visible = this.lip.visible = !!split;
+    this.ground.visible = !!split;
     if (!split) {
       this.cracks = null;
       return;
@@ -71,18 +70,15 @@ export class SplitLayer {
     }
     this.glow.alpha = flicker(view.time, 2);
     if (this.still) return;
-    const { player, enemy } = view.sim.fighters;
     const { dark, glow } = fissureFills(split, this.cracks.nodes);
     fill(this.dark, dark);
     fill(this.glow, glow);
-    fill(this.lip, [...lipFills(enemy, split), ...lipFills(player, split)]);
-    this.still = settled(split.age) && [player, enemy].every((f) => f.vx === 0 && sunk(f, split) === 1);
+    this.still = settled(split.age);
   }
 
   destroy(): void {
     this.sky.destroy({ children: true });
     this.ground.destroy({ children: true });
-    this.lip.destroy();
     for (const t of this.tints) t.destroy(true);
   }
 }

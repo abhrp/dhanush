@@ -2,8 +2,8 @@ import { MISS_SINK, fellBounce, looseArrow, opponentOf, stuckFade } from "../sim
 import { applyCamera, type DuelView } from "../view";
 import { drawBackground } from "./background";
 import { paintEmber } from "./ember";
-import { drawArrowShape, drawBodyArrows, drawFighter, seat } from "./fighter";
-import { cracksOf, fissureFills, lipFills, paintFills, type EarthSplit } from "./fissure";
+import { drawArrowShape, drawBodyArrows, drawFighter } from "./fighter";
+import { cracksOf, fissureFills, paintFills, type EarthSplit } from "./fissure";
 import { flicker } from "./lights";
 import type { WorldRenderer } from "./renderer";
 
@@ -31,13 +31,11 @@ export class FallbackRenderer implements WorldRenderer {
       } else drawArrowShape(g, s.dx, s.y + (1 - k) * MISS_SINK, s.angle, "#888", 38, 8);
     }
     g.globalAlpha = 1;
-    drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind, sim.time, split);
-    drawFighter(g, sim.fighters.player, looks.player, time, wind, sim.time, split);
+    drawFighter(g, sim.fighters.enemy, looks.enemy, time, wind, sim.time);
+    drawFighter(g, sim.fighters.player, looks.player, time, wind, sim.time);
     for (const side of ["enemy", "player"] as const) {
       const f = sim.fighters[side];
       const shooter = looks[opponentOf(side)];
-      g.save();
-      seat(g, f, split);
       for (const s of sim.stuck) {
         if (s.on !== side || (s.zone !== "chariot" && s.zone !== "horses")) continue;
         g.globalAlpha = stuckFade(s, sim.time);
@@ -45,8 +43,6 @@ export class FallbackRenderer implements WorldRenderer {
       }
       g.globalAlpha = 1;
       drawBodyArrows(g, f, sim.stuck.filter((s) => s.on === side && s.zone === "body"), shooter.banner, sim.time, view.blood !== "off");
-      g.restore();
-      paintFills(g, lipFills(f, split));
     }
     for (const s of sim.stuck) {
       if (s.on === "ground" || s.zone !== "body") continue;

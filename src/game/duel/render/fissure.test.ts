@@ -1,46 +1,54 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../../engine/rng";
 import { Fx } from "../fx";
-import { GROUND_Y, STAGE_W } from "../layout";
+import { CHASM_HALF, CHASM_X, GROUND_Y, LOCAL, SPLIT_TRACK, STAGE_H } from "../layout";
 import { AstraFx, CALM_FLASH, MAX_FLASH } from "./astras";
 import { EMBER_TIME, emberGrade, emberRig, mixColour } from "./ember";
-import { SINK, SPLIT_TIME, cracksOf, fissureFills, lipFills, openAt, reachOf, seatOf } from "./fissure";
+import { SPLIT_TIME, along, cracksOf, depthAt, fissureFills, openAt, reachOf, yAtDepth } from "./fissure";
 import { GRADES, applyGrade } from "./grade";
 import { LIGHTS } from "./lights";
 
-const split = { x: 480, age: 10, seed: 5 };
-const chariot = { x: 170, facing: 1 as const, held: true };
+const split = { age: 10, seed: 5 };
+const HORIZON = yAtDepth(0);
+/** How far each side's horses reach when it stands at the chasm's edge. */
+const NOSE = { player: SPLIT_TRACK.player.max + LOCAL.horses.x1, enemy: SPLIT_TRACK.enemy.min - LOCAL.horses.x1 };
 
 describe("the split earth", () => {
-  it("is the same crack every frame, across the whole field, near the chariots' wheels", () => {
+  it("is the same every frame: a chasm from the horizon to the viewer, between the chariots, with cracks to both sides", () => {
     expect(cracksOf(split)).toEqual(cracksOf(split));
-    const [main, ...branches] = cracksOf(split);
-    expect(main[0].x).toBeLessThan(0);
-    expect(main.at(-1)!.x).toBeGreaterThan(STAGE_W);
-    for (const n of main) expect(Math.abs(n.y - GROUND_Y - 10)).toBeLessThan(25);
-    expect(branches.length).toBeGreaterThan(6);
+    for (let seed = 1; seed <= 40; seed++) {
+      const [main, ...branches] = cracksOf({ seed });
+      expect(depthAt(main[0].y)).toBeLessThan(0.05);
+      expect(main.at(-1)!.y).toBeGreaterThan(STAGE_H);
+      for (const n of main.filter((n) => Math.abs(n.y - GROUND_Y) < 12)) {
+        // Where the chariots stand, neither team's horses can reach over its edge.
+        expect(n.x - n.near).toBeGreaterThan(NOSE.player);
+        expect(n.x + n.far).toBeLessThan(NOSE.enemy);
+        expect(n.far + n.near).toBeGreaterThan(CHASM_HALF);
+      }
+      expect(branches.some((b) => b.at(-1)!.x < CHASM_X)).toBe(true);
+      expect(branches.some((b) => b.at(-1)!.x > CHASM_X)).toBe(true);
+    }
   });
 
-  it("runs outward from under the meeting point and reaches both edges in time", () => {
+  it("narrows toward the horizon", () => {
+    const [main] = cracksOf(split);
+    const width = (y: number) => {
+      const n = main.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a));
+      return n.far + n.near;
+    };
+    expect(width(390)).toBeLessThan(width(GROUND_Y) * 0.5);
+    expect(width(STAGE_H)).toBeGreaterThan(width(GROUND_Y));
+    expect(depthAt(yAtDepth(0.4))).toBeCloseTo(0.4);
+  });
+
+  it("tears both ways from under the blast, and is open throughout in time", () => {
     expect(reachOf(0)).toBe(0);
-    expect(openAt(400, 0.1)).toBe(0);
+    expect(openAt(along(HORIZON), 0.1)).toBe(0);
     expect(openAt(0, 0.3)).toBe(1);
-    expect(openAt(STAGE_W, SPLIT_TIME)).toBe(1);
+    expect(openAt(along(HORIZON), SPLIT_TIME)).toBe(1);
     expect(fissureFills({ ...split, age: 0 }).dark).toEqual([]);
     for (const f of [...fissureFills(split).dark, ...fissureFills(split).glow]) expect(f.points.every(Number.isFinite)).toBe(true);
-  });
-
-  it("sinks a held chariot's wheels, and leaves one that is not where it was", () => {
-    expect(seatOf(chariot, null)).toEqual({ x: 170, y: GROUND_Y, turn: 0 });
-    expect(seatOf({ ...chariot, held: false }, split).turn).toBe(0);
-    expect(lipFills(chariot, null)).toEqual([]);
-    for (const facing of [1, -1] as const) {
-      const s = seatOf({ ...chariot, facing }, split);
-      const wheel = facing * -8;
-      expect(s.y + wheel * Math.sin(s.turn) - GROUND_Y).toBeCloseTo(SINK, 1);
-      const team = facing * 110;
-      expect(s.y + team * Math.sin(s.turn) - GROUND_Y).toBeCloseTo(0, 5); // the horses keep their feet
-    }
   });
 });
 

@@ -3,7 +3,6 @@ import type { ArcherDef } from "@/game/data/archers";
 import { FX_ATLAS, type ArtPart, type ArtSet } from "@/game/data/art";
 import { GROUND_Y, type Side } from "../../layout";
 import { CHARIOT_MAX_SPEED, lodged, stuckFade, type Fighter, type StuckArrow } from "../../sim";
-import { seatOf, type EarthSplit } from "../fissure";
 import { woundBlood, woundSeed, type WoundBlood } from "../wound";
 import { LEAN_PIVOT, archerLean, fighterParts, fighterPose, type FighterPose } from "../fighter";
 import { arrowPath, ArrowSprites } from "./arrows";
@@ -216,12 +215,9 @@ export class ChariotActor {
     wind: number,
     wounds: boolean,
     res: number,
-    split: EarthSplit | null = null,
   ): void {
     const pose: FighterPose = fighterPose(f, wind);
-    const seat = seatOf(f, split); // sunk into the split earth, or just on the ground
-    this.root.position.set(seat.x, seat.y);
-    this.root.rotation = seat.turn;
+    this.root.position.set(f.x, GROUND_Y);
     this.root.scale.set(f.facing, 1);
     const lean = archerLean(f, simTime);
     for (const c of Object.values(this.lean)) c.rotation = lean;
