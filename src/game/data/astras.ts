@@ -19,7 +19,8 @@ export type AstraId =
   | "sauparna"
   | "aindra"
   | "narayana"
-  | "brahma";
+  | "brahma"
+  | "anjalika";
 
 export interface AstraDef {
   id: AstraId;
@@ -222,7 +223,27 @@ export const ASTRAS: readonly AstraDef[] = [
   },
 ];
 
-export const ASTRA: Record<AstraId, AstraDef> = Object.fromEntries(ASTRAS.map((a) => [a.id, a])) as Record<
+/**
+ * Opens at no level, so it is in no list of astras: only Krishna's word puts
+ * it in Arjuna's hand, once the earth has split (duel/rules.ts splitGift).
+ */
+export const ANJALIKA: AstraDef = {
+  id: "anjalika",
+  name: "Anjalikastra",
+  devanagari: "अञ्जलिकास्त्र",
+  deity: "at Krishna's word",
+  lore: "The crescent-headed arrow with which Arjuna felled Karna on the seventeenth day, when Krishna told him the moment had come.",
+  power: "Seeks Karna as it nears, and fells him. No astra answers it.",
+  unlock: Infinity,
+  uses: 1,
+  tolerance: 9,
+  mantra: 1.1,
+  radius: 40,
+  color: "#fff0c4",
+  glow: "#ffc861",
+};
+
+export const ASTRA: Record<AstraId, AstraDef> = Object.fromEntries([...ASTRAS, ANJALIKA].map((a) => [a.id, a])) as Record<
   AstraId,
   AstraDef
 >;
@@ -247,6 +268,8 @@ export interface KitEntry {
   reason?: string;
   /** Answers the opponent's astra being invoked or in flight right now. */
   answers?: boolean;
+  /** Given during the duel, and not loosed yet. */
+  gift?: boolean;
 }
 
 export function counters(a: AstraId, b: AstraId): boolean {
@@ -257,6 +280,7 @@ export function counters(a: AstraId, b: AstraId): boolean {
  * Astras for one side this duel, given uses spent, hits landed, and the
  * opponent's astra being invoked or in flight (`threat`), if any.
  * `brahmaAfter`: hits the Brahmastra waits for in this duel (duel/rules.ts).
+ * `gift`: an astra given during it, in the place of the spent Brahmastra.
  */
 export function kitState(
   level: number,
@@ -264,8 +288,10 @@ export function kitState(
   hits: number,
   threat: AstraId | null = null,
   brahmaAfter = ASTRA.brahma.minHits!,
+  gift: AstraId | null = null,
 ): KitEntry[] {
-  return astrasAt(level).map((a) => {
+  return astrasAt(level).map((open) => {
+    const a = gift && open.id === "brahma" ? ASTRA[gift] : open;
     const left = a.uses - (used[a.id] ?? 0);
     const answers = threat !== null && counters(a.id, threat);
     if (left <= 0) return { id: a.id, left: 0, ready: false, reason: "spent" };
@@ -274,6 +300,7 @@ export function kitState(
     if (a.minHits !== undefined && hits < brahmaAfter && !answers) {
       return { id: a.id, left, ready: false, reason: `after ${brahmaAfter} hits` };
     }
+    if (a.id === gift) return { id: a.id, left, ready: true, gift: true };
     return answers ? { id: a.id, left, ready: true, answers } : { id: a.id, left, ready: true };
   });
 }

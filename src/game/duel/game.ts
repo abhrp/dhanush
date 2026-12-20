@@ -88,6 +88,8 @@ const KEY_FINE_AIM = 0.25;
 const TITLE_TIME = 3;
 /** The same for the earth splitting: the light must clear before it can be read. */
 const SPLIT_TITLE_TIME = 6;
+/** Seconds after the earth splits until Krishna gives the word: the blast has cleared, and the notice of it been read. */
+const WORD_AFTER = 4;
 /** Seconds before the player is told again that no arrow can fell his foe. */
 const WARD_AGAIN = 12;
 /** A struck archer's mantra breaks while his recoil is above this (s). */
@@ -188,6 +190,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   let loosed: { id: AstraId; left: number } | null = null;
   /** A counter-astra just met its mark: shown for a while. */
   let notice: { id: AstraId; text: string; left: number } | null = null;
+  /** When (clock) Krishna gives the word for the gift of the split earth, or null. */
+  let wordAt: number | null = null;
   /** The opponent's astra being invoked or in flight, as of the last frame. */
   let lastThreat: AstraId | null = null;
   let foeWasInvoking = false;
@@ -199,7 +203,12 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   }
 
   function kit(): KitEntry[] {
-    return kitState(level(), used, sim.fighters.player.score, threat()?.astra ?? null, sim.rules.brahmaAfter);
+    return kitState(level(), used, sim.fighters.player.score, threat()?.astra ?? null, sim.rules.brahmaAfter, gift());
+  }
+
+  /** The astra the split earth has put in the player's hand, if this duel gives one (rules.ts). */
+  function gift(): AstraId | null {
+    return sim.earthSplitAt !== null ? sim.rules.splitGift : null;
   }
 
   /** The opponent's astra in flight, or being invoked. */
@@ -226,9 +235,20 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
     }
   }
 
+  /** Krishna's conch, and his word to Arjuna: the moment has come. */
+  function giveWord(): void {
+    wordAt = null;
+    const id = gift();
+    const i = kit().findIndex((k) => k.id === id && k.ready);
+    if (!id || i < 0 || sim.winner) return; // already loosed, or the duel is over
+    play("conch", sim.fighters.player.x);
+    if (selected !== id) notice = { id, text: `Krishna tells Arjuna: now. Any astra can fell ${looks.enemy.name}; take up this one [${(i + 1) % 10}]`, left: SPLIT_TITLE_TIME };
+  }
+
   function select(id: AstraId | null): void {
     if (id && !kit().find((k) => k.id === id)?.ready) return;
     selected = id === selected ? null : id;
+    if (selected && notice?.id === selected) notice = null; // told of it and taken up: how to invoke it comes next
     if (!selected) sim.fighters.player.invoking = null;
     inv = selected ? createInvocation(selected) : null;
     closest = null;
@@ -418,6 +438,8 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         play("cataclysm", e.x);
         cues = [...cues, ...(["player", "enemy"] as const).map((side, i) => ({ at: clock + 1.1 + i * 0.5, name: "neigh" as const, side }))].sort((a, b) => a.at - b.at);
         notice = { id: "brahma", text: "The Brahmastras meet, and the earth splits between the chariots", left: SPLIT_TITLE_TIME };
+        if (sim.rules.splitGift) wordAt = clock + WORD_AFTER;
+        kitDirty = true;
         // Dust from under the wheels and hooves as the blast throws the chariots back.
         for (const f of Object.values(sim.fighters)) {
           for (const at of [-8, 80, 150]) {
@@ -438,7 +460,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       }
       if (e.type === "warded" && !notice && clock - wardTold > WARD_AGAIN) {
         wardTold = clock;
-        notice = { id: "brahma", text: `${looks[e.side].name} stands. No arrow can fell him: only the Brahmastra`, left: TITLE_TIME };
+        notice = { id: "brahma", text: `${looks[e.side].name} stands. No arrow can fell him: ${sim.earthSplitAt === null ? "only the Brahmastra" : "loose an astra"}`, left: TITLE_TIME };
       }
       if (e.type === "won") {
         play(e.winner === "player" ? "victory" : "defeat");
@@ -705,6 +727,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       closest = null;
       loosed = null;
       notice = null;
+      wordAt = null;
       lastThreat = null;
       foeWasInvoking = false;
       wardTold = -Infinity;
@@ -761,6 +784,7 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
       for (const f of Object.values(sim.fighters)) astraFx.afflict(f, scaled, time);
       if (loosed && (loosed.left -= dt) <= 0) loosed = null;
       if (notice && (notice.left -= dt) <= 0) notice = null;
+      if (wordAt !== null && clock >= wordAt) giveWord();
       if (kitDirty) {
         kitDirty = false;
         ctx.emit({ type: "astras", kit: kit(), selected });
@@ -904,6 +928,7 @@ const BURST_SOUND: Partial<Record<AstraId, SoundName>> = {
   naga: "serpent",
   narayana: "fire",
   brahma: "brahma",
+  anjalika: "radiance",
 };
 
 function easeOut(t: number): number {

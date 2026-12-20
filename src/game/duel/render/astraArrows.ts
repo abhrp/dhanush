@@ -14,6 +14,7 @@ import type { Arrow } from "../sim";
  *   Aindrastra     a golden vajra-headed arrow crackling with lightning
  *   Narayanastra   a golden arrow with a spinning chakra at its tip
  *   Brahmastra     a blazing shaft inside a corona of rays
+ *   Anjalikastra   a broad crescent blade, its horns forward, on a shaft of light
  */
 
 interface Frame {
@@ -299,6 +300,34 @@ function brahma(g: CanvasRenderingContext2D, f: Frame, time: number): void {
   head(g, f, "#ffffff", 15, 6.5);
 }
 
+/** Anjalikastra: a crescent blade, horns forward, edged with light, its wake two threads of gold. */
+function anjalika(g: CanvasRenderingContext2D, f: Frame, time: number): void {
+  g.globalCompositeOperation = "lighter";
+  glow(g, ...at(f, 4), 44, "rgba(255,226,150,0.6)", "rgba(255,150,40,0)");
+  shaft(g, f, "rgba(255,200,97,0.45)", 7, 12, LEN + 10);
+  // The wake: two threads winding about the shaft.
+  g.lineWidth = 1.4;
+  g.strokeStyle = "rgba(255,236,180,0.8)";
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    for (let i = 0; i <= 12; i++) g.lineTo(...at(f, 16 + i * 4.5, s * (2 + i * 0.45) * Math.sin(i * 0.8 - time * 4 * Math.PI)));
+    g.stroke();
+  }
+  g.globalCompositeOperation = "source-over";
+  shaft(g, f, "#fff8e4", 3, 8, LEN + 6);
+  // The blade: an outer curve behind, an inner one before, meeting at two horns.
+  g.beginPath();
+  g.moveTo(...at(f, -9, -15));
+  g.quadraticCurveTo(...at(f, 23, 0), ...at(f, -9, 15));
+  g.quadraticCurveTo(...at(f, 7, 0), ...at(f, -9, -15));
+  g.closePath();
+  g.fillStyle = "#fffdf4";
+  g.fill();
+  g.strokeStyle = "#ffc861";
+  g.lineWidth = 1.2;
+  g.stroke();
+}
+
 /** Prajnastra: a clear blue shaft carrying an open, unblinking eye of wisdom. */
 function prajna(g: CanvasRenderingContext2D, f: Frame, time: number): void {
   g.globalCompositeOperation = "lighter";
@@ -406,6 +435,7 @@ export function drawAstraArrow(g: CanvasRenderingContext2D, a: Arrow, time: numb
     case "aindra": aindra(g, f, !a.astra); break;
     case "narayana": narayana(g, f, time); break;
     case "brahma": brahma(g, f, time); break;
+    case "anjalika": anjalika(g, f, time); break;
     case "prajna": prajna(g, f, time); break;
     case "sauparna": sauparna(g, f, time); break;
   }

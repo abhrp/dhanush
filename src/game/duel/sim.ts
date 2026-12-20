@@ -398,7 +398,7 @@ export class DuelSim {
     const prev = new Map<number, { x: number; y: number }>();
     for (const a of this.arrows) {
       prev.set(a.id, { x: a.x, y: a.y });
-      if (a.astra === "naga") this.seekHead(a, dt);
+      if (a.astra === "naga" || a.astra === "anjalika") this.seekHead(a, dt);
       if (a.astra && ASTRA[a.astra].counters) this.seekAstra(a, dt);
       integrate(a, dt, air);
       if (a.astra === "aindra" && !a.split) this.maybeSplit(a);
@@ -463,7 +463,7 @@ export class DuelSim {
     return this.earthSplitAt !== null && Math.abs(x - CHASM_X) < CHASM_HALF;
   }
 
-  /** Nagastra: turns toward the head once it is close. */
+  /** Nagastra and Anjalikastra: turn toward the head once they are close. */
   private seekHead(a: Arrow, dt: number): void {
     const target = this.fighters[opponentOf(a.side)];
     const head = { x: target.x + target.facing * LOCAL.head.x, y: GROUND_Y + LOCAL.head.y };
@@ -554,7 +554,10 @@ export class DuelSim {
     };
     const once = this.rules.astraStrikesOnce;
     // Under astraStrikesOnce any astra whose power takes him is a strike (Narayana's discs count for themselves).
-    if (once && zone !== "body" && arrow.astra !== "narayana" && arrow.astra !== "brahma") this.award(arrow.side, 1);
+    if (once && zone !== "body" && arrow.astra !== "narayana" && arrow.astra !== "brahma") {
+      if (this.mortalTo(arrow)) return this.fell(arrow.side, arrow.astra);
+      this.award(arrow.side, 1);
+    }
     switch (arrow.astra) {
       case "agneya":
         if (zone !== "body" && !once) this.award(arrow.side, 1); // the flames reach him
@@ -707,7 +710,8 @@ export class DuelSim {
       type: "hit", shooter: arrow.side, zone, x, y, angle, ...(arrow.from && { from: arrow.from }), ...(glance && { glance }),
     });
 
-    if (strikes && arrow.astra !== "brahma") this.award(arrow.side, 1); // (the Brahmastra ends it: burst)
+    if (strikes && this.mortalTo(arrow)) this.fell(arrow.side, arrow.from!);
+    else if (strikes && arrow.astra !== "brahma") this.award(arrow.side, 1); // (the Brahmastra ends it: burst)
     if (zone === "horses") this.woundTeam(target);
     if (arrow.astra) this.burst({ ...arrow, astra: arrow.astra }, zone, x, y);
   }
@@ -729,8 +733,13 @@ export class DuelSim {
   /** Whether an arrow that struck the body breaks on the armour: all but every few that count (rules.ts strikesPerBlood). */
   private glances(arrow: Arrow, strikes: boolean): boolean {
     const { strikesPerBlood: every } = this.rules;
-    if (every === 1 || arrow.astra === "brahma") return false;
+    if (every === 1 || arrow.astra === "brahma" || (strikes && this.mortalTo(arrow))) return false;
     return !strikes || this.atWard(arrow.side) || (this.fighters[arrow.side].score + 1) % every !== 0;
+  }
+
+  /** Whether this arrow would fell one whom no arrow can fell: any astra does (its shards and discs too), once the earth has split. */
+  private mortalTo(arrow: Arrow): boolean {
+    return this.earthSplitAt !== null && !!arrow.from && opponentOf(arrow.side) === this.rules.warded;
   }
 
   /** Whether `side`'s next strike would fell one whom no arrow can fell. */

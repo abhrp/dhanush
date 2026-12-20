@@ -485,6 +485,18 @@ export class AstraLayer {
       this.bloom(this.tex().glow, e.x, e.y, 70, 70, 0xe9d8ff, { life: 0.7, fadeIn: 0.05, fadeOut: 0.6, grow: 2.5 });
       return true;
     }
+    if (e.astra === "anjalika" && (e.kind === "ring" || e.kind === "glory")) {
+      // At the bow a swelling of gold; where it strikes, a flare with a long streak, and the air thrown back.
+      const t = this.tex();
+      if (e.kind === "ring") this.bloom(t.ring, e.x, e.y, 50, 50, 0xffc861, { life: 0.9, fadeIn: 0.02, fadeOut: 0.7, grow: e.phase === "burst" ? 9 : 4 });
+      if (e.phase === "loose") this.bloom(t.glow, e.x, e.y, 110, 110, 0xffe2a0, { life: 0.8, fadeIn: 0.05, fadeOut: 0.6, grow: 2 });
+      if (e.kind === "glory") {
+        this.bloom(t.glow, e.x, e.y, 240, 240, 0xfff0c8, { life: 1.5, fadeIn: 0.03, fadeOut: 1.2, grow: 2 });
+        this.bloom(t.glow, e.x, e.y, 900, 40, 0xffd890, { life: 1.1, fadeIn: 0.03, fadeOut: 0.9, grow: 1.4 });
+        this.shock.add(e.x, e.y, 340, 0.7, 12);
+      }
+      return true;
+    }
     if (e.astra === "prajna" && (e.kind === "ring" || e.kind === "glory")) {
       this.prajna(e);
       return true;

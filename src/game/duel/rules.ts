@@ -1,4 +1,4 @@
-import { ASTRA, type AstraDef } from "../data/astras";
+import { ASTRA, type AstraDef, type AstraId } from "../data/astras";
 import type { DuelDef } from "../data/duels";
 import type { Side } from "./layout";
 
@@ -12,8 +12,13 @@ export interface DuelRules {
   astraStrikesOnce: boolean;
   /** Strikes an archer must have landed before he can invoke the Brahmastra, except to answer one. */
   brahmaAfter: number;
-  /** The side no arrow can fell: strikes on him stop one short, and only the Brahmastra ends it. */
+  /**
+   * The side no arrow can fell: strikes on him stop one short, and only the
+   * Brahmastra ends it, or any astra once the earth has split.
+   */
   warded: Side | null;
+  /** The astra his opponent is given when the earth splits. */
+  splitGift: AstraId | null;
 }
 
 export const COMMON_RULES: DuelRules = {
@@ -22,6 +27,7 @@ export const COMMON_RULES: DuelRules = {
   astraStrikesOnce: false,
   brahmaAfter: ASTRA.brahma.minHits!,
   warded: null,
+  splitGift: null,
 };
 
 /** Arjuna against Karna, the duel all Kurukshetra waited for: five times as long, and Karna falls to no arrow. */
@@ -31,6 +37,7 @@ export const KARNA_RULES: DuelRules = {
   astraStrikesOnce: true,
   brahmaAfter: 15,
   warded: "enemy",
+  splitGift: "anjalika",
 };
 
 /** Only on Arjuna's own journey: Karna's, against Arjuna, is an ordinary duel. */

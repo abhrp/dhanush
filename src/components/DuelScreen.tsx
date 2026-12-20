@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ARCHERS, HEROES, isHero, type HeroId } from "@/game/data/archers";
-import { ASTRA, ASTRAS, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
+import { ANJALIKA, ASTRA, ASTRAS, astrasAt, newAt, opponentKit, type AstraId, type KitEntry } from "@/game/data/astras";
 import { difficultyFor } from "@/game/data/difficulty";
 import { BATTLEFIELD, JOURNEYS, sentences } from "@/game/data/duels";
 import { cueAt, voiceLine } from "@/game/data/voice";
@@ -106,7 +106,7 @@ export default function DuelScreen() {
   // While the introduction is read: the HUD's astra titles shaped once, off screen (G8.4).
   useEffect(() => {
     if (status !== "intro") return;
-    const t = window.setTimeout(() => warmAstraTitles(ASTRAS), 300);
+    const t = window.setTimeout(() => warmAstraTitles([...ASTRAS, ANJALIKA]), 300);
     return () => window.clearTimeout(t);
   }, [status]);
 
@@ -841,7 +841,7 @@ export default function DuelScreen() {
             return (
               <button
                 key={k.id}
-                className={`${styles.astra} ${chosen === k.id ? styles.astraOn : ""} ${k.answers ? styles.astraAnswer : ""}`}
+                className={`${styles.astra} ${chosen === k.id ? styles.astraOn : ""} ${k.answers || k.gift ? styles.astraAnswer : ""}`}
                 style={{ "--astra": def.color, "--astra-glow": def.glow } as React.CSSProperties}
                 disabled={!k.ready}
                 aria-pressed={chosen === k.id}

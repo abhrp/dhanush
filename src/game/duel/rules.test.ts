@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASTRA, kitState, opponentKit, type AstraId } from "../data/astras";
+import { ASTRA, ASTRAS, astrasAt, counters, kitState, opponentKit, type AstraId } from "../data/astras";
 import { difficultyFor } from "../data/difficulty";
 import { HEROES } from "../data/archers";
 import { JOURNEYS } from "../data/duels";
@@ -134,5 +134,87 @@ describe("Arjuna against Karna", () => {
         }
       }
     }
+  });
+});
+
+describe("Karna, once the earth has split", () => {
+  /** Two Brahmastras meet, and the dust settles. */
+  function split(rules = KARNA_RULES): DuelSim {
+    const sim = new DuelSim(rules);
+    for (const side of ["enemy", "player"] as const) {
+      const from = shoulderOf(side, sim.fighters[side].x);
+      const to = aimPointOf(opponentOf(side), sim.fighters[opponentOf(side)].x);
+      sim.fire(side, solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, sim.air)!, MAX_SPEED, "brahma");
+    }
+    for (let t = 0; t < 2; t += STEP) sim.step(STEP);
+    expect(sim.earthSplitAt).not.toBeNull();
+    expect(sim.winner).toBeNull();
+    sim.drain();
+    return sim;
+  }
+
+  it("falls to any astra that takes him", () => {
+    for (const astra of ["agneya", "varuna", "vayavya", "sammohana", "naga", "aindra", "narayana", "anjalika"] as const) {
+      const sim = split();
+      const evs = strike(sim, "player", astra);
+      expect(sim.winner, astra).toBe("player");
+      expect(sim.felledBy).toBe(astra);
+      expect(evs.filter((e) => e.type === "won")).toHaveLength(1);
+    }
+    const sim = split();
+    strike(sim, "player", "varuna", true); // beside him, within its power
+    expect(sim.felledBy).toBe("varuna");
+  });
+
+  it("but still to no arrow, and Arjuna to no astra but the Brahmastra", () => {
+    const sim = split();
+    sim.fighters.player.score = 24;
+    for (let i = 0; i < 4; i++) expect(strike(sim, "player").some((e) => e.type === "warded")).toBe(true);
+    expect(sim.winner).toBeNull();
+    strike(sim, "enemy", "naga");
+    expect(sim.winner).toBeNull();
+    expect(sim.fighters.enemy.score).toBe(1);
+  });
+
+  it("in other final duels the split makes no one mortal", () => {
+    const sim = split(COMMON_RULES);
+    strike(sim, "player", "varuna");
+    expect(sim.winner).toBeNull();
+  });
+
+  it("the Anjalikastra takes the spent Brahmastra's place, once, and is in no other list", () => {
+    const used = { brahma: 1 };
+    const kit = kitState(10, used, 3, null, 15, "anjalika");
+    expect(kit).toHaveLength(astrasAt(10).length);
+    expect(kit.at(-1)).toEqual({ id: "anjalika", left: 1, ready: true, gift: true });
+    expect(kitState(10, { ...used, anjalika: 1 }, 3, null, 15, "anjalika").at(-1)).toMatchObject({ id: "anjalika", ready: false, reason: "spent" });
+    for (let l = 1; l <= 10; l++) expect(astrasAt(l).some((a) => a.id === "anjalika")).toBe(false);
+    expect(opponentKit(10, 9).attacks).not.toContain("anjalika");
+    expect(ASTRAS.some((a) => counters(a.id, "anjalika"))).toBe(false);
+  });
+
+  it("the Anjalikastra finds him though he dodges", () => {
+    const d = difficultyFor(10);
+    let felled = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const rng = createRng(seed);
+      const sim = split();
+      const ai = new AiArcher(sim, "enemy", d, rng, opponentKit(10, d.astras));
+      for (let t = 0; t < 1 + rng() * 2; t += STEP) {
+        ai.update(STEP);
+        sim.step(STEP);
+      }
+      const { player, enemy } = sim.fighters;
+      Object.assign(player, { nock: 0, stun: 0, disarm: 0 });
+      const from = shoulderOf("player", player.x);
+      const to = aimPointOf("enemy", enemy.x);
+      expect(sim.fire("player", solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, sim.air)!, MAX_SPEED, "anjalika")).toBe(true);
+      for (let t = 0; t < 2 && !sim.winner; t += STEP) {
+        ai.update(STEP);
+        sim.step(STEP);
+      }
+      if (sim.felledBy === "anjalika") felled++;
+    }
+    expect(felled).toBeGreaterThanOrEqual(34);
   });
 });

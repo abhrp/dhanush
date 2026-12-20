@@ -180,6 +180,13 @@ export class AstraFx {
         this.flash("#ffd36b", 0.4, 1);
         this.shake = 8;
         break;
+      case "anjalika":
+        this.add("glory", x, y, 1.6, def.color);
+        this.add("ring", x, y, 1, def.glow);
+        fx.burst(x, y, 110, ["#ffffff", ...GOLD], { speed: 460, life: 1.4, size: 4, gravity: 30, glow: true, jitter: 8 });
+        this.flash("#fff3d0", 0.7, 0.8);
+        this.shake = 12;
+        break;
       case "brahma":
         this.add("brahma", x, y, 3.2, def.color);
         fx.burst(x, y, 140, ["#ffffff", ...GOLD], { speed: 600, life: 2, size: 5, gravity: -40, glow: true, jitter: 20 });
@@ -227,6 +234,10 @@ export class AstraFx {
         break;
       case "narayana":
         this.add("glory", x, y, 0.9, def.color);
+        break;
+      case "anjalika":
+        this.flash("#ffe9b8", 0.3, 1);
+        fx.burst(x, y, 30, GOLD, { speed: 220, life: 0.8, size: 3, gravity: -20, glow: true });
         break;
       case "brahma":
         this.flash("#fff6dc", 0.5, 1.2);
@@ -417,6 +428,9 @@ export class AstraFx {
       case "sauparna":
         fx.burst(a.x, a.y, 1, FIRE.concat(GOLD), { speed: 50, life: 0.5, size: 3.5, gravity: -60, glow: true, jitter: 4 });
         if (chance(10)) fx.burst(a.x, a.y, 1, ["#e0a020"], { speed: 40, life: 1.4, size: 3, gravity: 120 }); // a falling feather
+        break;
+      case "anjalika":
+        fx.burst(a.x, a.y, 2, ["#ffffff", ...GOLD], { speed: 30, life: 0.8, size: 3.4, gravity: 10, glow: true, jitter: 5 });
         break;
       case "brahma":
         fx.burst(a.x, a.y, 3, ["#ffffff", ...GOLD], { speed: 40, life: 1, size: 7, gravity: -20, glow: true, jitter: 6 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_DUEL } from "../data/duels";
+import type { KitEntry } from "../data/astras";
+import { FIRST_DUEL, JOURNEYS } from "../data/duels";
 import { Input } from "../engine/input";
 import type { GameContext } from "../engine/types";
 import { createDuelGame, endSlowMo, type BloodLevel, type DuelEvent } from "./game";
@@ -148,6 +149,44 @@ describe("two Brahmastras meeting", () => {
     game.reset(ctx);
     expect(game.debug().sim.fighters.player.x).toBe(START_X.player);
     expect(game.debug().sim.earthSplitAt).toBeNull();
+  });
+});
+
+describe("Arjuna's duel with Karna", () => {
+  it("puts the Anjalikastra in his hand when the earth splits, at Krishna's word, until the next round", () => {
+    const played: SoundName[] = [];
+    const kits: KitEntry[][] = [];
+    const duel = JOURNEYS.arjuna[9];
+    const game = createDuelGame({ duel, seed: 1, sound: { play: (name) => played.push(name) } });
+    const ctx: GameContext<DuelEvent> = {
+      width: STAGE_W,
+      height: STAGE_H,
+      input: new Input(() => ({ x: 0, y: 0 })),
+      emit: (e) => e.type === "astras" && kits.push(e.kit),
+    };
+    game.reset(ctx);
+    const { sim } = game.debug();
+    game.update(1 / 60, ctx);
+    expect(kits.at(-1)!.at(-1)).toMatchObject({ id: "brahma", reason: "after 15 hits" });
+    for (let i = 0; i < 60 * 2; i++) game.update(1 / 60, ctx); // past the opening conches
+    for (const side of ["player", "enemy"] as const) {
+      const other = side === "player" ? "enemy" : "player";
+      const from = shoulderOf(side, sim.fighters[side].x);
+      const to = aimPointOf(other, sim.fighters[other].x);
+      Object.assign(sim.fighters[side], { nock: 0, stun: 0, disarm: 0 });
+      sim.fire(side, solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, sim.air)!, MAX_SPEED, "brahma");
+    }
+    const conches = () => played.filter((n) => n === "conch").length;
+    const before = conches();
+    for (let i = 0; i < 60; i++) game.update(1 / 60, ctx);
+    expect(sim.earthSplitAt).not.toBeNull();
+    expect(kits.at(-1)!.at(-1)).toEqual({ id: "anjalika", left: 1, ready: true, gift: true });
+    expect(conches()).toBe(before);
+    for (let i = 0; i < 60 * 4; i++) game.update(1 / 60, ctx);
+    expect(conches()).toBe(before + 1);
+    game.reset(ctx);
+    game.update(1 / 60, ctx);
+    expect(kits.at(-1)!.at(-1)).toMatchObject({ id: "brahma" });
   });
 });
 
