@@ -265,6 +265,9 @@ export type SimEvent =
   | { type: "horse"; side: Side; killed: boolean; left: number }
   /** A strike that would have felled `side`, whom no arrow can fell (rules.ts warded). */
   | { type: "warded"; side: Side }
+  /** `side`'s Brahmastra was lost, and comes back after `strikes` more (rules.ts brahmaReturns); then, it has. */
+  | { type: "brahmaLost"; side: Side; strikes: number }
+  | { type: "brahmaBack"; side: Side }
   | { type: "won"; winner: Side };
 
 interface PendingHit {
@@ -289,6 +292,8 @@ export class DuelSim {
   time = 0;
   /** Sim time two Brahmastras met and the earth split, or null. It stays split for the rest of the duel. */
   earthSplitAt: number | null = null;
+  /** Strikes still to land before a lost Brahmastra comes back (rules.ts brahmaReturns), or null if none is lost. */
+  brahmaOwed: number | null = null;
   /** Events since the last drain(). */
   private events: SimEvent[] = [];
   private nextId = 1;
@@ -444,11 +449,24 @@ export class DuelSim {
       removed.add(h.arrow.id);
       if (h.zone !== "gone") this.resolve({ ...h, zone: h.zone });
     }
-    if (removed.size) this.arrows = this.arrows.filter((a) => !removed.has(a.id));
+    if (removed.size) {
+      const lost = this.arrows.find((a) => a.astra === "brahma" && removed.has(a.id) && opponentOf(a.side) === this.rules.warded);
+      if (lost) this.loseBrahma(lost.side);
+      this.arrows = this.arrows.filter((a) => !removed.has(a.id));
+    }
     if (this.born.length) {
       this.arrows.push(...this.born);
       this.born = [];
     }
+  }
+
+  /** A Brahmastra is gone. If it neither felled him nor split the earth, it is owed back to the one who loosed it. */
+  private loseBrahma(side: Side): void {
+    const { brahmaReturns, brahmaAfter } = this.rules;
+    if (brahmaReturns === null || this.winner || this.earthSplitAt !== null) return;
+    // (One loosed early, to answer another, returns no sooner than it would have opened.)
+    this.brahmaOwed = Math.max(brahmaReturns, brahmaAfter - this.fighters[side].score);
+    this.events.push({ type: "brahmaLost", side, strikes: this.brahmaOwed });
   }
 
   /** An astra perishes in the air, and the shards it has split into with it. */
@@ -774,6 +792,11 @@ export class DuelSim {
     const shooter = this.fighters[side];
     for (let i = 0; i < n && this.winner === null; i++) {
       this.fighters[target].recoil = 0.35;
+      // Strikes past the count, on one no arrow can fell, bring it back too.
+      if (this.brahmaOwed !== null && target === this.rules.warded && --this.brahmaOwed === 0) {
+        this.brahmaOwed = null;
+        this.events.push({ type: "brahmaBack", side });
+      }
       if (this.atWard(side)) {
         this.events.push({ type: "warded", side: target });
         return;

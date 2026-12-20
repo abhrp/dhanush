@@ -205,7 +205,9 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
   }
 
   function kit(): KitEntry[] {
-    return kitState(level(), used, sim.fighters.player.score, threat()?.astra ?? null, sim.rules.brahmaAfter, gift());
+    const entries = kitState(level(), used, sim.fighters.player.score, threat()?.astra ?? null, sim.rules.brahmaAfter, gift());
+    const owed = sim.brahmaOwed;
+    return owed === null ? entries : entries.map((k) => (k.id === "brahma" ? { id: k.id, left: 0, ready: false, reason: `${owed} more hits` } : k));
   }
 
   /** The astra the split earth has put in the player's hand, if this duel gives one (rules.ts). */
@@ -463,6 +465,20 @@ export function createDuelGame(initial: DuelOptions): DuelGame {
         fx.burst(e.x, e.y, 26, ["#fff6d8", "#ffd36b", "#ffffff"], { speed: 260, life: 0.35, size: 2.2, gravity: 150, kind: "spark" });
         fx.burst(e.x, e.y, 6, ["#d9c7a3", "#8a5a32"], { speed: 120, life: 0.9, size: 3.5, gravity: 600, kind: "chip" });
         shake = Math.max(shake, 3);
+      }
+      if (e.type === "warded") kitDirty = true; // it counts toward a lost Brahmastra's return
+      if (e.type === "brahmaLost") {
+        kitDirty = true;
+        const returns = `strike ${looks.enemy.name} ${e.strikes} more times, and it returns`;
+        // Destroyed by another astra, it has just been told of; else it missed him.
+        const met = events.some((o) => o.type === "astraClash" && o.player === "brahma");
+        notice = { id: "brahma", text: met && notice ? `${notice.text}. ${returns[0].toUpperCase()}${returns.slice(1)}` : `The Brahmastra is lost: ${returns}`, left: SPLIT_TITLE_TIME };
+      }
+      if (e.type === "brahmaBack") {
+        used = { ...used, brahma: 0 };
+        kitDirty = true;
+        play("conch", sim.fighters.player.x);
+        notice = { id: "brahma", text: "The Brahmastra returns to your hand", left: SPLIT_TITLE_TIME };
       }
       if (e.type === "warded" && !notice && clock - wardTold > WARD_AGAIN) {
         wardTold = clock;

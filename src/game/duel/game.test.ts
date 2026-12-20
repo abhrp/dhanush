@@ -188,6 +188,41 @@ describe("Arjuna's duel with Karna", () => {
     game.update(1 / 60, ctx);
     expect(kits.at(-1)!.at(-1)).toMatchObject({ id: "brahma" });
   });
+
+  it("gives a lost Brahmastra back after 5 more strikes", () => {
+    const kits: KitEntry[][] = [];
+    const game = createDuelGame({ duel: JOURNEYS.arjuna[9], seed: 1 });
+    const ctx: GameContext<DuelEvent> = {
+      width: STAGE_W,
+      height: STAGE_H,
+      input: new Input(() => ({ x: 0, y: 0 })),
+      emit: (e) => e.type === "astras" && kits.push(e.kit),
+    };
+    game.reset(ctx);
+    const { sim } = game.debug();
+    sim.fighters.player.score = 20;
+    const brahma = () => kits.at(-1)!.at(-1);
+    const loose = (angle: number, speed: number, astra?: "brahma") => {
+      Object.assign(sim.fighters.player, { nock: 0, stun: 0, disarm: 0 });
+      sim.fire("player", angle, speed, astra);
+    };
+    sim.fighters.enemy.disarm = 10; // or he would answer it with his own
+    loose(-Math.PI / 3, MAX_SPEED * 0.5, "brahma"); // falls short
+    for (let i = 0; i < 60 * 4 && sim.brahmaOwed === null; i++) game.update(1 / 60, ctx);
+    game.update(1 / 60, ctx);
+    expect(brahma()).toMatchObject({ id: "brahma", ready: false, reason: "5 more hits" });
+    for (let i = 0; i < 60 * 60 && sim.brahmaOwed !== null && !sim.winner; i++) {
+      if (i % 60 === 0) {
+        const from = shoulderOf("player", sim.fighters.player.x);
+        const to = aimPointOf("enemy", sim.fighters.enemy.x);
+        loose(solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, sim.air)!, MAX_SPEED);
+      }
+      game.update(1 / 60, ctx);
+    }
+    game.update(1 / 60, ctx);
+    expect(sim.winner).toBeNull();
+    expect(brahma()).toMatchObject({ id: "brahma", left: 1, ready: true });
+  });
 });
 
 describe("the ending (I7)", () => {

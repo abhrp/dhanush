@@ -112,6 +112,59 @@ describe("Arjuna against Karna", () => {
     expect(sim.fighters.player.score).toBe(1);
   });
 
+  /** Loose a Brahmastra that comes down far from Karna. */
+  function miss(sim: DuelSim): SimEvent[] {
+    Object.assign(sim.fighters.player, { nock: 0, stun: 0, disarm: 0 });
+    sim.fire("player", -Math.PI / 3, MAX_SPEED * 0.5, "brahma");
+    const out: SimEvent[] = [];
+    for (let t = 0; t < 4; t += STEP) {
+      sim.step(STEP);
+      out.push(...sim.drain());
+    }
+    return out;
+  }
+
+  it("a Brahmastra that misses comes back after 5 more strikes, though the count has stopped, as often as it is lost", () => {
+    const sim = new DuelSim(KARNA_RULES);
+    sim.fighters.player.score = 23;
+    for (let round = 0; round < 2; round++) {
+      expect(miss(sim).filter((e) => e.type === "brahmaLost")).toEqual([{ type: "brahmaLost", side: "player", strikes: 5 }]);
+      strike(sim, "enemy"); // his strikes don't count toward it
+      for (let n = 1; n <= 5; n++) {
+        expect(sim.brahmaOwed).toBe(6 - n);
+        expect(strike(sim, "player").some((e) => e.type === "brahmaBack"), `strike ${n}`).toBe(n === 5);
+      }
+      expect(sim.brahmaOwed).toBeNull();
+    }
+    strike(sim, "player", "brahma");
+    expect(sim.felledBy).toBe("brahma");
+    expect(sim.brahmaOwed).toBeNull();
+  });
+
+  it("so does one destroyed by a lesser astra; loosed early, no sooner than it would have opened", () => {
+    const sim = new DuelSim(KARNA_RULES);
+    sim.fighters.player.score = 4;
+    for (const [side, astra] of [["enemy", "naga"], ["player", "brahma"]] as const) {
+      const from = shoulderOf(side, sim.fighters[side].x);
+      const to = aimPointOf(opponentOf(side), sim.fighters[opponentOf(side)].x);
+      sim.fire(side, solveAim(from.x, from.y, to.x, to.y, MAX_SPEED, sim.air)!, MAX_SPEED, astra);
+    }
+    for (let t = 0; t < 2; t += STEP) sim.step(STEP);
+    const evs = sim.drain();
+    expect(evs.some((e) => e.type === "astraClash")).toBe(true);
+    expect(evs.find((e) => e.type === "brahmaLost")).toMatchObject({ strikes: 11 });
+  });
+
+  it("but not Karna's, nor one lost in any other duel", () => {
+    const common = new DuelSim();
+    expect(miss(common).some((e) => e.type === "brahmaLost")).toBe(false);
+    const sim = new DuelSim(KARNA_RULES);
+    sim.fire("enemy", -Math.PI / 2, MAX_SPEED * 0.4, "brahma");
+    for (let t = 0; t < 4; t += STEP) sim.step(STEP);
+    expect(sim.arrows).toHaveLength(0);
+    expect(sim.brahmaOwed).toBeNull();
+  });
+
   it("the Brahmastra waits for 15 strikes, or comes at once to answer another", () => {
     const brahma = (hits: number, threat: AstraId | null = null) =>
       kitState(10, {}, hits, threat, KARNA_RULES.brahmaAfter).find((k) => k.id === "brahma")!;
@@ -148,6 +201,7 @@ describe("Karna, once the earth has split", () => {
     }
     for (let t = 0; t < 2; t += STEP) sim.step(STEP);
     expect(sim.earthSplitAt).not.toBeNull();
+    expect(sim.brahmaOwed).toBeNull(); // spent on the split, not lost
     expect(sim.winner).toBeNull();
     sim.drain();
     return sim;

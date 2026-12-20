@@ -17,6 +17,11 @@ export interface DuelRules {
    * Brahmastra ends it, or any astra once the earth has split.
    */
   warded: Side | null;
+  /**
+   * Strikes after which his opponent's Brahmastra comes back to him, if it
+   * was lost without felling him or splitting the earth: else nothing could.
+   */
+  brahmaReturns: number | null;
   /** The astra his opponent is given when the earth splits. */
   splitGift: AstraId | null;
 }
@@ -27,6 +32,7 @@ export const COMMON_RULES: DuelRules = {
   astraStrikesOnce: false,
   brahmaAfter: ASTRA.brahma.minHits!,
   warded: null,
+  brahmaReturns: null,
   splitGift: null,
 };
 
@@ -37,6 +43,7 @@ export const KARNA_RULES: DuelRules = {
   astraStrikesOnce: true,
   brahmaAfter: 15,
   warded: "enemy",
+  brahmaReturns: 5,
   splitGift: "anjalika",
 };
 
@@ -47,5 +54,7 @@ export function rulesFor(duel: Pick<DuelDef, "player" | "opponent">): DuelRules 
 
 /** What an astra does, as told to the player under these rules. */
 export function powerUnder(rules: DuelRules, def: AstraDef): string {
-  return def.minHits === undefined ? def.power : def.power.replace(`after ${def.minHits} of`, `after ${rules.brahmaAfter} of`);
+  if (def.minHits === undefined) return def.power;
+  const power = def.power.replace(`after ${def.minHits} of`, `after ${rules.brahmaAfter} of`);
+  return rules.brahmaReturns === null ? power : `${power} If it is lost, it returns after ${rules.brahmaReturns} more strikes.`;
 }
